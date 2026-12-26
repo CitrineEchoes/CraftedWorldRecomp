@@ -1930,51 +1930,49 @@ static void tab_audio(void) {
     opt_end();
 }
 
-static void tab_updates(float scale) {
+// Updates, in the Game page (owner 2026-12-25; they had a page of their own, left out 2026-12-06): what the check says, the
+// install, greyed until there is a release to install, and the check at start. What went wrong shows under the picture.
+static void update_rows(void) {
+    if (plat_configure_mode()) return;  // (the configuration program: the game's program can't be replaced under it)
     UpdStatus s;
     updater_status(&s);
-    opt_begin("##updates", scale);
-    char value[96];
+    if (s.state == UPD_UNCONFIGURED) return;  // (project.mk: no repository)
     opt_section("Updates");
-    snprintf(value, sizeof value, "%s", s.current);
+    char value[96], desc[640];
     opt_disable_next();
-    opt_action("This version", value, "The version of " RT_APP_NAME " you're running.");
+    opt_action("This version", s.current, "The version of " RT_APP_NAME " you're running.");
     const char *what = "";
-    char desc[640];
-    snprintf(desc, sizeof desc, "Looks for a newer release on the project's GitHub page.");
+    bool busy = s.state == UPD_CHECKING || s.state == UPD_DOWNLOADING;
     switch (s.state) {
-    case UPD_UNCONFIGURED: what = "Not set up"; snprintf(desc, sizeof desc, "This build has no update source."); break;
     case UPD_IDLE: what = "Check now"; break;
     case UPD_CHECKING: what = "Checking..."; break;
     case UPD_LATEST: what = "Up to date"; break;
-    case UPD_AVAILABLE: snprintf(value, sizeof value, tr("%s available"), s.latest); what = value; break;
-    case UPD_DOWNLOADING: snprintf(value, sizeof value, tr("Downloading %.0f%%"), s.progress * 100); what = value; break;
-    case UPD_READY: snprintf(value, sizeof value, tr("%s installed"), s.latest); what = value; break;
-    case UPD_FAILED: what = "Didn't work"; snprintf(desc, sizeof desc, "%s", s.error); break;
+    case UPD_AVAILABLE: snprintf(value, sizeof value, tr_fmt("%s available"), s.latest); what = value; break;
+    case UPD_DOWNLOADING: snprintf(value, sizeof value, tr_fmt("Downloading %.0f%%"), s.progress * 100); what = value; break;
+    case UPD_READY: snprintf(value, sizeof value, tr_fmt("%s installed"), s.latest); what = value; break;
+    case UPD_FAILED: what = "Didn't work"; break;
+    default: break;
     }
-    if (s.state == UPD_UNCONFIGURED || s.state == UPD_CHECKING || s.state == UPD_DOWNLOADING) opt_disable_next();
-    if (opt_action("Check for updates", what, desc) && (s.state == UPD_IDLE || s.state == UPD_LATEST || s.state == UPD_FAILED))
+    if (busy || s.state == UPD_READY) opt_disable_next();
+    if (s.state == UPD_FAILED) opt_next_notice(s.error);
+    if (opt_action("Check for updates", what, "Looks for a newer release on the project's GitHub page.") && !busy && s.state != UPD_READY)
         updater_check();
-    if (s.can_install && (s.state == UPD_AVAILABLE || s.state == UPD_FAILED)) {
+    if (s.state == UPD_READY) {
+        opt_next_notice("Progress since your last save will be lost.");
+        if (opt_action("Restart now", "", "Starts the new version. Progress since your last save is lost.")) updater_restart();
+    } else {
+        bool can = s.can_install && (s.state == UPD_AVAILABLE || s.state == UPD_FAILED);
         snprintf(desc, sizeof desc, tr("Downloads %s from GitHub and puts it over this install's program files. Your game "
                                        "files, saves and settings stay. After the restart the game code is rebuilt "
                                        "for the new version if it needs to be (a few minutes, once)."), s.latest);
-        if (opt_action("Download and install", "", desc)) updater_install();
+        if (!can) opt_disable_next();
+        else opt_next_notice(s.state == UPD_FAILED ? s.error : "Your saves and settings stay.");
+        if (opt_action("Download and install", "", desc) && can) updater_install();
     }
-    if (s.state == UPD_READY && opt_action("Restart now", "", "Starts the new version. Progress since your last save is lost."))
-        updater_restart();
-    if (s.page[0] && opt_action("What's new", "", "Opens the release's page on GitHub in your browser.")) SDL_OpenURL(s.page);
-    if (s.state != UPD_UNCONFIGURED) {
-        char repo[600];
-        snprintf(repo, sizeof repo, "https://github.com/%s", updater_repo());
-        if (opt_action("Project page", "", "Opens the project's GitHub page in your browser.")) SDL_OpenURL(repo);
-        if (opt_toggle("Check at start", &g_settings.check_updates, true,
-                       "Looks for a new release each time the game starts (in the background; only GitHub is contacted, "
-                       "and nothing about you or your game is sent)."))
-            settings_save();
-    }
-    steam_shortcut_draw(scale);
-    opt_end();
+    if (opt_toggle("Check at start", &g_settings.check_updates, true,
+                   "Looks for a new release each time the game starts (in the background; only GitHub is contacted, "
+                   "and nothing about you or your game is sent)."))
+        settings_save();
 }
 
 // The DLC added after the install: the player picks its folder, it is copied while the game goes on, and
@@ -2067,6 +2065,7 @@ static void tab_quit(float scale) {
     opt_begin("##quit", scale);
     shader_rows();
     dlc_rows();
+    update_rows();
     if (!plat_configure_mode()) report_rows();
     opt_section("Quit");
     opt_next_notice("Progress since your last save will be lost.");
@@ -2694,9 +2693,8 @@ static void tabs_body(float scale, void (*prelaunch)(float)) {
     // (ids: the pages below; 5-7 were Link's Awakening's and stay unused, so RECOMP_MENU_TAB numbers keep meaning;
     // the old Video page is Display (0) and Graphics (3) now)
     static const char *names[] = {"Display", "Audio", NULL, "Graphics", NULL, NULL, NULL, NULL, "Accessibility", "Game",
-                                  "Updates", "Language", NULL, "Controls", "Layout"};
-    // Display (with Performance's 4, and 12, Overlay, in it: owner 2026-12-24), Graphics, Audio, Controls, Accessibility, Language, Quit (2 was Mods; 10, Updates, left out:
-    // owner 2026-12-06)
+                                  NULL, "Language", NULL, "Controls", "Layout"};
+    // Display (with Performance's 4, and 12, Overlay, in it: owner 2026-12-24), Graphics, Audio, Controls, Accessibility, Language, Game (2 was Mods; 10 was Updates, in Game now)
     // (13 Controls, 8 Accessibility: owner 2026-12-06; 14 Layout, in game only: owner 2026-12-06)
     static const int order[] = {0, 3, 1, 13, 14, 8, 11, 9};
     for (int i : order)
@@ -2932,7 +2930,6 @@ static void tabs_body(float scale, void (*prelaunch)(float)) {
     case 13: tab_controls(); break;
     case 14: controls_layout_page(); break;
     case 9: tab_quit(scale); break;
-    case 10: tab_updates(scale); break;
     case 11: tab_language(); break;
     }
     static const char *scroll_test = getenv("RECOMP_MENU_SCROLL");  // test hook: page scroll, 0..1
@@ -3843,7 +3840,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         if (advanced) ImGui::PopStyleVar(4);
     }
 
-    if (!setup) {  // a new release found at start: a note in the corner for a few seconds (the menu's Updates page has it)
+    if (!setup) {  // a new release found at start: a note in the corner for a few seconds (the menu's Game page has it)
         static double shown_at = -1;
         UpdStatus us;
         updater_status(&us);
@@ -3857,7 +3854,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
             ImGui::PushFont(g_menu_font);
             ImGui::Text(tr_fmt("Update %s available"), us.latest);
             ImGui::PushStyleColor(ImGuiCol_Text, kTextDimV);
-            ImGui::TextUnformatted(tr("F1 > Updates to install it"));
+            ImGui::TextUnformatted(tr("Esc > Game to install it"));
             ImGui::PopStyleColor();
             ImGui::PopFont();
             ImGui::End();

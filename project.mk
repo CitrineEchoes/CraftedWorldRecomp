@@ -22,6 +22,6 @@ APP_DLC =
 APP_DLC_FILE =
 
 # The GitHub repository ("owner/name") whose releases the updater looks at; empty: no update checks, no network request
-APP_UPDATE_REPO =
+APP_UPDATE_REPO = CitrineEchoes/CraftedWorldRecomp
 # The Discord application (its id; its "logo" picture is shown); empty: no Discord
 APP_DISCORD_ID =

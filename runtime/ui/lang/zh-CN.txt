@@ -450,7 +450,7 @@ Up / Down ||| 上 / 下
 Native AA ||| 原生 AA
 Upscaler: %s | Anti-aliasing: %s ||| 超分：%s | 抗锯齿：%s
 Update %s available ||| 有可用更新 %s
-F1 > Updates to install it ||| 在 F1 > 更新 中安装
+Esc > Game to install it ||| 在 Esc > 游戏 中安装
 The one shown first (the default): the highest a multiple of the frame rate. ||| 列表中的第一个（默认）：为帧率整数倍的最高值。
 16:9 for the Switch's picture; Match display to fill your screen. ||| 想要 Switch 的画面用 16:9；想填满屏幕用“匹配显示器”。
 60 FPS (the default, as on the Switch). Your screen's rate if your PC holds it steadily. ||| 60 FPS（默认，与 Switch 相同）。如果电脑能稳定达到，可用屏幕的刷新率。
@@ -697,3 +697,12 @@ Soft ||| 柔和
 Smoothing and upscaling ||| 抗锯齿与画面放大
 Vignette ||| 暗角
 Wider camera ||| 更宽的镜头
+GitHub is busy (rate limit). Try again later. ||| GitHub 繁忙(请求次数限制)。请稍后再试。
+Couldn't reach GitHub. Check the internet connection. ||| 无法连接 GitHub。请检查网络连接。
+The newest release has no download for this system yet. ||| 最新版本还没有适用于此系统的下载。
+The download failed. Check the internet connection and try again. ||| 下载失败。请检查网络连接后重试。
+The download was damaged (its checksum doesn't match). Try again. ||| 下载的文件已损坏(校验和不匹配)。请重试。
+Only the AppImage can update itself. Download the new version from the project page. ||| 只有 AppImage 可以自行更新。请从项目页面下载新版本。
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| 无法替换 AppImage(其文件夹可写吗?)。未做任何更改。
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| 无法替换程序文件(是否有另一个副本正在运行?)。未做任何更改。
+Your saves and settings stay. ||| 你的存档和设置会保留。

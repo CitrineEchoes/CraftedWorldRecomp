@@ -29,10 +29,12 @@ static recompilation and built on your PC from your own copy of the game. It is 
 - One to four players (the game itself has two; three and four are this port's addition, and less tested)
 - Keyboard and mouse or a controller, with vibration (HD rumble on a DualSense, by cable or Bluetooth); the game shows the buttons of what you are playing with
 - The shaders prepared before the first start
+- Updates from inside the program: it looks for a new release at start (only GitHub is contacted, and it can be turned off) and
+  installs it when you ask
 - An installer and a settings menu in English, Spanish, French, German, Italian, Dutch, Portuguese (Brazil), Japanese,
   Korean and Chinese
 
-Not in it: the eShop, amiibo and mods. There are no automatic updates yet.
+Not in it: the eShop, amiibo and mods.
 
 ## What you need
 
@@ -53,7 +55,7 @@ Menu or - and +, pressed together). L / R or Q / E change the category:
 - **Controls** (every key and button) and **Layout** (what each does in the game)
 - **Accessibility**: wide-screen camera and HUD, button prompts, vibration for each player, the left stick, the touch screen
 - **Language**: the menu's and the game's
-- **Game**: reports and quitting the game
+- **Game**: shaders, updates, reports and quitting the game
 
 ## Controls
 

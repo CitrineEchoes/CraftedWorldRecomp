@@ -229,7 +229,8 @@ static int curl_transfer(const char *url, const char *out, bool api, uint64_t to
         snprintf(max_size, sizeof max_size, "%llu", (unsigned long long)limit);
         argv[n++] = "--max-filesize", argv[n++] = max_size;
     }
-    argv[n++] = "-o", argv[n++] = out, argv[n++] = "-w", argv[n++] = "%{http_code}", argv[n++] = "--", argv[n++] = url;
+    argv[n++] = "-o", argv[n++] = rt_cache_path(out),  // (the cache may be elsewhere: cache_path.h, as the reads here)
+    argv[n++] = "-w", argv[n++] = "%{http_code}", argv[n++] = "--", argv[n++] = url;
     argv[n] = NULL;
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
@@ -362,7 +363,7 @@ static void *check_thread(void *arg) {
     pthread_mutex_unlock(&g_lock);
     if (!tag[0]) set_state(UPD_FAILED, "The release list didn't make sense.");
     else if (!newer(tag, APP_VERSION)) set_state(UPD_LATEST, NULL);
-    else if (!zip[0]) set_state(UPD_FAILED, "The newest release has no " DOWNLOAD_NAME " yet.");
+    else if (!zip[0]) set_state(UPD_FAILED, "The newest release has no download for this system yet.");
     else set_state(UPD_AVAILABLE, NULL);
     LOG("[update] newest release %s (this is %s)%s\n", tag[0] ? tag : "?", APP_VERSION, zip[0] ? "" : ", no " DOWNLOAD_NAME);
     g_busy = 0;
@@ -514,7 +515,7 @@ static void *install_thread(void *arg) {
     if (d.h) BCryptDestroyHash(d.h);
     if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     if (st != 200) {
-        set_state(UPD_FAILED, st < 0 ? "The download stopped. Check the internet connection and try again." : "The download failed.");
+        set_state(UPD_FAILED, st < 0 ? "The download failed. Check the internet connection and try again." : "The download failed.");
         remove_tree_w(upd);
         g_busy = 0;
         return NULL;
@@ -694,8 +695,7 @@ static void *install_thread(void *arg) {
     }
     if (st != 200) {
         remove(part);
-        set_state(UPD_FAILED, st < 0 ? "The download didn't work (is curl installed, and the internet reachable?)."
-                                     : "The download failed. Try again later.");
+        set_state(UPD_FAILED, "The download failed. Check the internet connection and try again.");
         g_busy = 0;
         return NULL;
     }

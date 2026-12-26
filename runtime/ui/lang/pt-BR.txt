@@ -450,7 +450,7 @@ Up / Down ||| Cima / Baixo
 Native AA ||| AA nativo
 Upscaler: %s | Anti-aliasing: %s ||| Upscaling: %s | Antisserrilhado: %s
 Update %s available ||| Atualização %s disponível
-F1 > Updates to install it ||| F1 > Atualizações para instalar
+Esc > Game to install it ||| Esc > Jogo para instalar
 The one shown first (the default): the highest a multiple of the frame rate. ||| A primeira da lista (o padrão): a mais alta que seja múltiplo da taxa de quadros.
 16:9 for the Switch's picture; Match display to fill your screen. ||| 16:9 para a imagem do Switch; Igual à tela para preencher a sua.
 60 FPS (the default, as on the Switch). Your screen's rate if your PC holds it steadily. ||| 60 FPS (o padrão, como no Switch). A taxa da sua tela se o seu PC a mantiver estável.
@@ -697,3 +697,12 @@ Soft ||| Suaves
 Smoothing and upscaling ||| Suavização e upscaling
 Vignette ||| Vinheta
 Wider camera ||| Câmera mais ampla
+GitHub is busy (rate limit). Try again later. ||| O GitHub está ocupado (limite de consultas). Tente mais tarde.
+Couldn't reach GitHub. Check the internet connection. ||| Não foi possível acessar o GitHub. Verifique a conexão com a internet.
+The newest release has no download for this system yet. ||| A versão mais nova ainda não tem download para este sistema.
+The download failed. Check the internet connection and try again. ||| O download falhou. Verifique a conexão com a internet e tente de novo.
+The download was damaged (its checksum doesn't match). Try again. ||| O download está danificado (a soma de verificação não confere). Tente de novo.
+Only the AppImage can update itself. Download the new version from the project page. ||| Só o AppImage pode se atualizar sozinho. Baixe a versão nova na página do projeto.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| Não foi possível substituir o AppImage (a pasta dele permite gravação?). Nada foi alterado.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| Não foi possível substituir os arquivos do programa (há outra cópia aberta?). Nada foi alterado.
+Your saves and settings stay. ||| Seus jogos salvos e configurações são mantidos.

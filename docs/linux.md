@@ -28,8 +28,12 @@ If the AppImage won't start with a FUSE error, install your distribution's `fuse
 
 ## Updating
 
-There are no automatic updates yet. Download the new AppImage and put it in the same folder, in the old one's place: your
-game data, saves and settings stay. If the new version needs it, the game code is built again (a few minutes, once).
+The game looks for a new release each time it starts and shows a note when there is one. **Esc > Game > Download and
+install** puts it in the AppImage's place, and **Restart now** starts it. It uses the system's `curl` and contacts only GitHub;
+**Check at start** turns the look at start off.
+
+By hand: download the new AppImage and put it in the same folder, in the old one's place. Either way your game data, saves and
+settings stay. If the new version needs it, the game code is built again (a few minutes, once).
 
 ## Adding it to Steam
 

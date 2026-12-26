@@ -372,7 +372,7 @@ Delete ||| 삭제
 Done ||| 완료
 Enter your name ||| 이름을 입력하세요
 Every setting goes back to the default: the game looks and runs as on the Switch, fullscreen at your display's resolution. ||| 모든 설정이 기본값으로 돌아갑니다: 게임이 Switch처럼 보이고 동작하며, 디스플레이 해상도의 전체 화면으로 실행됩니다.
-F1 > Updates to install it ||| F1 > 업데이트에서 설치하세요
+Esc > Game to install it ||| Esc > 게임에서 설치하세요
 FSR 1 RCAS sharpening. 0% bypasses the pass. ||| FSR 1 RCAS 선명화. 0%이면 이 단계를 건너뜁니다.
 FSR 2 mode ||| FSR 2 모드
 FSR 3.1 mode ||| FSR 3.1 모드
@@ -741,3 +741,12 @@ Soft ||| 부드럽게
 Smoothing and upscaling ||| 안티에일리어싱 및 업스케일링
 Vignette ||| 비네트
 Wider camera ||| 더 넓은 카메라
+GitHub is busy (rate limit). Try again later. ||| GitHub가 혼잡합니다(요청 제한). 나중에 다시 시도하세요.
+Couldn't reach GitHub. Check the internet connection. ||| GitHub에 연결할 수 없습니다. 인터넷 연결을 확인하세요.
+The newest release has no download for this system yet. ||| 최신 버전에 이 시스템용 다운로드가 아직 없습니다.
+The download failed. Check the internet connection and try again. ||| 다운로드에 실패했습니다. 인터넷 연결을 확인하고 다시 시도하세요.
+The download was damaged (its checksum doesn't match). Try again. ||| 다운로드한 파일이 손상되었습니다(체크섬이 일치하지 않음). 다시 시도하세요.
+Only the AppImage can update itself. Download the new version from the project page. ||| AppImage만 스스로 업데이트할 수 있습니다. 프로젝트 페이지에서 새 버전을 다운로드하세요.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| AppImage를 교체할 수 없습니다(폴더에 쓸 수 있나요?). 변경된 것은 없습니다.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| 프로그램 파일을 교체할 수 없습니다(다른 창이 실행 중인가요?). 변경된 것은 없습니다.
+Your saves and settings stay. ||| 저장 데이터와 설정은 그대로 유지됩니다.

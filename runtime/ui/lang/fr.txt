@@ -261,7 +261,7 @@ Change ||| Changer
 Native AA ||| AA natif
 Upscaler: %s | Anti-aliasing: %s ||| Mise à l'échelle : %s | Anticrénelage : %s
 Update %s available ||| Mise à jour %s disponible
-F1 > Updates to install it ||| F1 > Mises à jour pour l'installer
+Esc > Game to install it ||| Esc > Jeu pour l'installer
 Which screen the game shows on. ||| L'écran sur lequel le jeu s'affiche.
 Your main screen. ||| Votre écran principal.
 A window, borderless full screen, or exclusive full screen. ||| Une fenêtre, le plein écran sans bordure ou le plein écran exclusif.
@@ -580,3 +580,12 @@ Soft ||| Douces
 Smoothing and upscaling ||| Lissage et mise à l'échelle
 Vignette ||| Vignettage
 Wider camera ||| Caméra élargie
+GitHub is busy (rate limit). Try again later. ||| GitHub est occupé (limite de requêtes). Réessaie plus tard.
+Couldn't reach GitHub. Check the internet connection. ||| Impossible de joindre GitHub. Vérifie la connexion internet.
+The newest release has no download for this system yet. ||| La dernière version n'a pas encore de téléchargement pour ce système.
+The download failed. Check the internet connection and try again. ||| Le téléchargement a échoué. Vérifie la connexion internet et réessaie.
+The download was damaged (its checksum doesn't match). Try again. ||| Le téléchargement est endommagé (sa somme de contrôle ne correspond pas). Réessaie.
+Only the AppImage can update itself. Download the new version from the project page. ||| Seule l'AppImage peut se mettre à jour elle-même. Télécharge la nouvelle version depuis la page du projet.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| Impossible de remplacer l'AppImage (son dossier est-il accessible en écriture ?). Rien n'a été modifié.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| Impossible de remplacer les fichiers du programme (une autre copie est-elle ouverte ?). Rien n'a été modifié.
+Your saves and settings stay. ||| Tes sauvegardes et tes réglages sont conservés.

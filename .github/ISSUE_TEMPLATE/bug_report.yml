@@ -42,7 +42,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Esc > Updates > This version (or the AppImage's name).
+      description: Esc > Game > This version (or the AppImage's name).
       placeholder: "0.8.0"
     validations:
       required: true

@@ -261,7 +261,7 @@ Change ||| Ändern
 Native AA ||| Natives AA
 Upscaler: %s | Anti-aliasing: %s ||| Hochskalierung: %s | Kantenglättung: %s
 Update %s available ||| Update %s verfügbar
-F1 > Updates to install it ||| F1 > Updates, um es zu installieren
+Esc > Game to install it ||| Esc > Spiel, um es zu installieren
 Which screen the game shows on. ||| Auf welchem Bildschirm das Spiel zu sehen ist.
 Your main screen. ||| Dein Hauptbildschirm.
 A window, borderless full screen, or exclusive full screen. ||| Ein Fenster, randloses Vollbild oder exklusives Vollbild.
@@ -580,3 +580,12 @@ Soft ||| Weich
 Smoothing and upscaling ||| Glättung und Hochskalierung
 Vignette ||| Vignette
 Wider camera ||| Weitere Kamera
+GitHub is busy (rate limit). Try again later. ||| GitHub ist ausgelastet (Abfragelimit). Versuche es später noch einmal.
+Couldn't reach GitHub. Check the internet connection. ||| GitHub ist nicht erreichbar. Prüfe die Internetverbindung.
+The newest release has no download for this system yet. ||| Die neueste Version hat noch keinen Download für dieses System.
+The download failed. Check the internet connection and try again. ||| Der Download ist fehlgeschlagen. Prüfe die Internetverbindung und versuche es noch einmal.
+The download was damaged (its checksum doesn't match). Try again. ||| Der Download ist beschädigt (die Prüfsumme stimmt nicht). Versuche es noch einmal.
+Only the AppImage can update itself. Download the new version from the project page. ||| Nur das AppImage kann sich selbst aktualisieren. Lade die neue Version von der Projektseite herunter.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| Das AppImage konnte nicht ersetzt werden (ist sein Ordner beschreibbar?). Es wurde nichts geändert.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| Die Programmdateien konnten nicht ersetzt werden (läuft noch eine Kopie?). Es wurde nichts geändert.
+Your saves and settings stay. ||| Deine Spielstände und Einstellungen bleiben erhalten.

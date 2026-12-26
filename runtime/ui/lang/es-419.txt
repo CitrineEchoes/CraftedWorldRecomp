@@ -261,7 +261,7 @@ Change ||| Cambiar
 Native AA ||| AA nativo
 Upscaler: %s | Anti-aliasing: %s ||| Escalador: %s | Suavizado de bordes: %s
 Update %s available ||| Actualización %s disponible
-F1 > Updates to install it ||| F1 > Actualizaciones para instalarla
+Esc > Game to install it ||| Esc > Juego para instalarla
 Which screen the game shows on. ||| En qué pantalla se ve el juego.
 Your main screen. ||| Tu pantalla principal.
 A window, borderless full screen, or exclusive full screen. ||| Una ventana, pantalla completa sin bordes o pantalla completa exclusiva.
@@ -602,3 +602,12 @@ Esc cancels ||| Esc cancela
 Automatic (the default). ||| Automática (predeterminado).
 Automatic (the default): your screen's resolution. 75% on a slow graphics card. ||| Automática (predeterminado): la resolución de tu pantalla. 75% con una gráfica lenta.
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| La nitidez de la imagen 3D; cada opción muestra el tamaño al que se dibuja. Automática (predeterminado): justo los píxeles de tu pantalla. 75% y 50%: para equipos más lentos. 125% o más: por encima de tu pantalla, una imagen más nítida que exige más a la gráfica.
+GitHub is busy (rate limit). Try again later. ||| GitHub está ocupado (límite de consultas). Inténtalo más tarde.
+Couldn't reach GitHub. Check the internet connection. ||| No se pudo conectar con GitHub. Comprueba la conexión a internet.
+The newest release has no download for this system yet. ||| La versión más nueva aún no tiene descarga para este sistema.
+The download failed. Check the internet connection and try again. ||| La descarga falló. Comprueba la conexión a internet e inténtalo de nuevo.
+The download was damaged (its checksum doesn't match). Try again. ||| La descarga llegó dañada (su suma de comprobación no coincide). Inténtalo de nuevo.
+Only the AppImage can update itself. Download the new version from the project page. ||| Solo el AppImage puede actualizarse solo. Descarga la versión nueva desde la página del proyecto.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| No se pudo reemplazar el AppImage (¿se puede escribir en su carpeta?). No se cambió nada.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| No se pudieron reemplazar los archivos del programa (¿hay otra copia abierta?). No se cambió nada.
+Your saves and settings stay. ||| Tus partidas y ajustes se conservan.

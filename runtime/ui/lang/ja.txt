@@ -261,7 +261,7 @@ Change ||| 変更
 Native AA ||| ネイティブAA
 Upscaler: %s | Anti-aliasing: %s ||| アップスケール: %s | アンチエイリアス: %s
 Update %s available ||| アップデート %s があります
-F1 > Updates to install it ||| F1 > アップデート でインストールできます
+Esc > Game to install it ||| Esc > ゲーム でインストールできます
 Which screen the game shows on. ||| ゲームを表示する画面です。
 Your main screen. ||| メインの画面。
 A window, borderless full screen, or exclusive full screen. ||| ウィンドウ、ボーダーレス、排他的フルスクリーンから選びます。
@@ -580,3 +580,12 @@ Soft ||| やわらか
 Smoothing and upscaling ||| アンチエイリアスとアップスケール
 Vignette ||| 周辺減光
 Wider camera ||| 広いカメラ
+GitHub is busy (rate limit). Try again later. ||| GitHubが混み合っています(回数制限)。しばらくしてからもう一度お試しください。
+Couldn't reach GitHub. Check the internet connection. ||| GitHubに接続できませんでした。インターネット接続を確認してください。
+The newest release has no download for this system yet. ||| 最新版には、このシステム用のダウンロードがまだありません。
+The download failed. Check the internet connection and try again. ||| ダウンロードに失敗しました。インターネット接続を確認して、もう一度お試しください。
+The download was damaged (its checksum doesn't match). Try again. ||| ダウンロードしたファイルが壊れています(チェックサムが一致しません)。もう一度お試しください。
+Only the AppImage can update itself. Download the new version from the project page. ||| 自動で更新できるのはAppImageだけです。新しいバージョンはプロジェクトのページからダウンロードしてください。
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| AppImageを置き換えられませんでした(フォルダーに書き込めますか?)。何も変更されていません。
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| プログラムのファイルを置き換えられませんでした(別に起動していませんか?)。何も変更されていません。
+Your saves and settings stay. ||| セーブデータと設定はそのまま残ります。

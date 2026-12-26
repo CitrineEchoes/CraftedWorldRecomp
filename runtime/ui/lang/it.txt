@@ -261,7 +261,7 @@ Change ||| Cambia
 Native AA ||| AA nativo
 Upscaler: %s | Anti-aliasing: %s ||| Upscaling: %s | Anti-aliasing: %s
 Update %s available ||| Aggiornamento %s disponibile
-F1 > Updates to install it ||| F1 > Aggiornamenti per installarlo
+Esc > Game to install it ||| Esc > Gioco per installarlo
 Which screen the game shows on. ||| Su quale schermo si vede il gioco.
 Your main screen. ||| Il tuo schermo principale.
 A window, borderless full screen, or exclusive full screen. ||| Una finestra, schermo intero senza bordi o schermo intero esclusivo.
@@ -580,3 +580,12 @@ Soft ||| Morbide
 Smoothing and upscaling ||| Antialiasing e upscaling
 Vignette ||| Vignettatura
 Wider camera ||| Visuale più ampia
+GitHub is busy (rate limit). Try again later. ||| GitHub è occupato (limite di richieste). Riprova più tardi.
+Couldn't reach GitHub. Check the internet connection. ||| Impossibile raggiungere GitHub. Controlla la connessione a internet.
+The newest release has no download for this system yet. ||| La versione più recente non ha ancora un download per questo sistema.
+The download failed. Check the internet connection and try again. ||| Il download non è riuscito. Controlla la connessione a internet e riprova.
+The download was damaged (its checksum doesn't match). Try again. ||| Il download è danneggiato (il checksum non corrisponde). Riprova.
+Only the AppImage can update itself. Download the new version from the project page. ||| Solo l'AppImage può aggiornarsi da sola. Scarica la nuova versione dalla pagina del progetto.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| Impossibile sostituire l'AppImage (la sua cartella è scrivibile?). Non è stato cambiato nulla.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| Impossibile sostituire i file del programma (è aperta un'altra copia?). Non è stato cambiato nulla.
+Your saves and settings stay. ||| I tuoi salvataggi e le tue impostazioni restano.

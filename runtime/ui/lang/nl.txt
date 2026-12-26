@@ -261,7 +261,7 @@ Change ||| Wijzigen
 Native AA ||| Native AA
 Upscaler: %s | Anti-aliasing: %s ||| Opschaling: %s | Anti-aliasing: %s
 Update %s available ||| Update %s beschikbaar
-F1 > Updates to install it ||| F1 > Updates om hem te installeren
+Esc > Game to install it ||| Esc > Spel om hem te installeren
 Which screen the game shows on. ||| Op welk scherm het spel te zien is.
 Your main screen. ||| Je hoofdscherm.
 A window, borderless full screen, or exclusive full screen. ||| Een venster, randloos volledig scherm of exclusief volledig scherm.
@@ -580,3 +580,12 @@ Soft ||| Zacht
 Smoothing and upscaling ||| Randverzachting en opschaling
 Vignette ||| Vignet
 Wider camera ||| Ruimere camera
+GitHub is busy (rate limit). Try again later. ||| GitHub is bezet (limiet bereikt). Probeer het later opnieuw.
+Couldn't reach GitHub. Check the internet connection. ||| GitHub is niet bereikbaar. Controleer de internetverbinding.
+The newest release has no download for this system yet. ||| De nieuwste versie heeft nog geen download voor dit systeem.
+The download failed. Check the internet connection and try again. ||| Het downloaden is mislukt. Controleer de internetverbinding en probeer het opnieuw.
+The download was damaged (its checksum doesn't match). Try again. ||| De download is beschadigd (de controlesom klopt niet). Probeer het opnieuw.
+Only the AppImage can update itself. Download the new version from the project page. ||| Alleen de AppImage kan zichzelf bijwerken. Download de nieuwe versie van de projectpagina.
+Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| De AppImage kon niet worden vervangen (is de map beschrijfbaar?). Er is niets gewijzigd.
+Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| De programmabestanden konden niet worden vervangen (is er nog een kopie open?). Er is niets gewijzigd.
+Your saves and settings stay. ||| Je opgeslagen games en instellingen blijven behouden.
