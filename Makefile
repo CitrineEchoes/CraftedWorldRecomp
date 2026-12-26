@@ -333,10 +333,10 @@ test-settings-player-name: $(SETTINGS_NAME_TEST)
 
 # The Windows runtime's own tests: plain console programs over the real runtime files (no game, no SDL), each printing
 # ok/FAIL and exiting non-zero on a FAIL. `make test-win-native` builds and runs all four: on a Windows host with the
-# build's own compiler (the CI's windows-2022 runner: MSYS2 UCRT64 clang), on a Linux host with clang's MinGW target
+# build's own compiler (MSYS2 UCRT64 clang), on a Linux host with clang's MinGW target
 # under Wine (WINE=... for Proton-GE's, WIN_PREFIX=<a throwaway prefix>).
-#   1. tests/win_alias_test.c       the guest window: placeholders, a section at a module's address and again as a code
-#                                   mod's RW alias, the reboot's reset (runtime/platform/windows_mem.c)
+#   1. tests/win_alias_test.c       the guest window: commits, first touches, which pages were written, the reboot's
+#                                   reset (runtime/platform/windows_mem.c)
 #   2. tests/win_bsd_reboot_test.c  bsd:u / bsd:s: a blocking Recv and a blocking Accept return when a reboot's stop
 #                                   runs (bsd_reboot_stop), as tests/bsd_test.c's reboot section does on Linux
 #   3. tests/win_fs_test.c          fsp-srv: a file / folder opened through it can be deleted once the guest closes it,

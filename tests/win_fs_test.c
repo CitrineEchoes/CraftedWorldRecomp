@@ -9,7 +9,7 @@
 // (runtime/ipc.c), and the objects it returns carry their own handlers, called through Service.handler. Everything
 // happens in a temporary folder; no game files, no guest thread.
 //
-// `make test-win-native` builds and runs it on Windows natively (MSYS2 UCRT64 clang, the CI's windows-2022 runner) or,
+// `make test-win-native` builds and runs it on Windows natively (MSYS2 UCRT64 clang) or,
 // cross-built by MinGW, under Wine on a Linux host.
 #include <windows.h>
 #include <io.h>

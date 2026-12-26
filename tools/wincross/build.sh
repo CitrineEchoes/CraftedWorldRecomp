@@ -12,8 +12,8 @@
 # Everything is pinned by sha256. The builds run in containers with the repository at /src, so no path of this
 # machine ends up in the files (tools/dist_check_paths.sh checks).
 # Needs: podman, the build container (tools/linux/appimage.sh x86_64 once).
-# Not checked here (the CI's real Windows machine does): the Windows-only runtime tests (make test-win-native), the
-# upscaler DLLs' signatures (their pinned hashes are), and the slim zig.exe's own build (tools/zig_slim.sh step 3).
+# Not checked here (the CI's real Windows machine does): the upscaler DLLs' signatures (their pinned hashes are), and the
+# slim zig.exe's own build (tools/zig_slim.sh step 3). The Windows runtime's tests are run by hand (make test-win-native).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 R=$PWD

@@ -6,7 +6,7 @@
 //
 // Windows-only on purpose: the host's sockets are Winsock's (SOCKET, closesocket, WSAStartup), and a blocked call is
 // ended by the shutdown/close just as a Linux one is. `make test-win-native` builds and runs it on Windows natively
-// (MSYS2 UCRT64 clang, the CI's windows-2022 runner) or, cross-built by MinGW, under Wine on a Linux host.
+// (MSYS2 UCRT64 clang) or, cross-built by MinGW, under Wine on a Linux host.
 //
 // The same runtime files as tests/bsd_test.c's rule (bsd.c, sfdnsres.c, kernel.c, tests/bsd_test_stubs.c), the same
 // way: the service handlers are called directly with IpcReq structs over host memory (guest addresses are host

@@ -7,7 +7,7 @@
 // run, where Wine's ntdll exports it - it says so and skips the check instead of failing. That skip is also what proves
 // the probe works: it finds the export where it does exist.
 //
-// `make test-win-native` builds and runs it on Windows natively (MSYS2 UCRT64 clang, the CI's windows-2022 runner) or,
+// `make test-win-native` builds and runs it on Windows natively (MSYS2 UCRT64 clang) or,
 // cross-built by MinGW, under Wine on a Linux host.
 #include <windows.h>
 

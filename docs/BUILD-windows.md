@@ -31,8 +31,8 @@ on a Linux PC with podman, in the AppImage's build container (run `tools/linux/a
 clang's MinGW target with a sysroot of the CI's MSYS2 UCRT64 packages (`tools/wincross/sysroot.py`, pinned in
 `tools/wincross/packages.lock`; `--update` takes newer ones), the LGPL FFmpeg cross-compiled, zig for Windows with its
 runtime built ahead of time by the same zig for Linux, and the Python Software Foundation's Python 3.12 for Windows for
-the generator. Not checked there (the CI's Windows machine does): `make test-win-native`, the upscaler DLLs'
-signatures (their pinned hashes are), and the slim zig.exe's own probe build. Test the zip on a Windows PC.
+the generator. Not checked there (the CI's Windows machine does): the upscaler DLLs' signatures (their pinned hashes
+are), and the slim zig.exe's own probe build. `make test-win-native` is run by hand. Test the zip on a Windows PC.
 
 ## Notes
 - Guest window 0x70_0000_0000..0x73_2000_0000 is reserved with VirtualAlloc and committed per region (kernel
