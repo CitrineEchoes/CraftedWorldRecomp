@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=@APP_NAME@
+Comment=@APP_GAME@, recompiled for PC (bring your own game)
+Exec=@APP_EXE@
+Icon=@APP_ID@
+Categories=Game;
+Terminal=false
+Actions=Configure;
+
+[Desktop Action Configure]
+Name=@APP_CONFIG_NAME@
+Exec=@APP_EXE@ --configure

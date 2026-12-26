@@ -1,0 +1,742 @@
+// Yoshi's Crafted World (Unreal Engine 4, main build 7253a3bbe715d092): the runtime's hooks for it (main.c yoshi_boot).
+// The main module has almost no symbols (591), so the places below are addresses in that build, found by hand.
+#include <math.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/mman.h>
+
+#include "../rt.h"
+#include "../settings.h"
+#include "../hle.h"
+
+GuestFn dispatch_lookup(uint64_t addr);
+uint64_t loader_find_symbol(const char *name);
+void rt_print_guest_chain(const Cpu *c);
+
+// ---- (debug) RECOMP_FREECHECK=1: UE4's GMalloc (its binned allocator) watched for a block freed twice
+// GMalloc's vtable (0x7005b666c0): +0x18 Malloc(size, align), +0x20 Realloc(p, size, align), +0x28 Free(p). The game
+// calls them through the vtable, so they pass rt_dispatch, where these wrappers sit (hle_override). A pointer freed
+// here is remembered until an allocation hands it out again; freeing it again before that is a double free: logged
+// with the guest call chain of both frees. (Calls inside the allocator - Realloc's own Malloc/Free - aren't seen.)
+#define YM_MALLOC 0x7000abf434ull
+#define YM_REALLOC 0x7000abfde4ull
+#define YM_FREE 0x7000ac0464ull
+
+#define FC_BITS 22
+#define FC_SIZE (1u << FC_BITS)
+#define FC_TOMB 1ull
+static uint64_t *g_fc_keys;                 // freed pointers (0: empty, 1: deleted)
+static uint64_t *g_fc_lr;                   // the guest lr of the free that put each one there
+static pthread_mutex_t g_fc_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_fc_reports;
+static __thread int t_fc_depth;  // (inside a hooked call: the allocator's own nested calls aren't counted twice)
+
+static uint32_t fc_hash(uint64_t p) { return (uint32_t)((p >> 4) * 0x9E3779B97F4A7C15ull >> (64 - FC_BITS)); }
+static int64_t fc_find(uint64_t p) {
+    for (uint32_t h = fc_hash(p), n = 0; n < FC_SIZE; h = (h + 1) & (FC_SIZE - 1), n++) {
+        if (!g_fc_keys[h]) return -1;
+        if (g_fc_keys[h] == p) return h;
+    }
+    return -1;
+}
+static void fc_add(uint64_t p, uint64_t lr) {
+    for (uint32_t h = fc_hash(p), n = 0; n < FC_SIZE; h = (h + 1) & (FC_SIZE - 1), n++)
+        if (g_fc_keys[h] <= FC_TOMB) { g_fc_keys[h] = p; g_fc_lr[h] = lr; return; }
+}
+// live GMalloc blocks {pointer, size, lr of the allocation} (pointer 1: deleted), for the memcpy overflow check
+static uint64_t (*g_live)[7];  // {p, size, lr, caller lrs (frame chain) x4}
+static int64_t live_find(uint64_t p) {
+    for (uint32_t h = fc_hash(p), n = 0; n < FC_SIZE; h = (h + 1) & (FC_SIZE - 1), n++) {
+        if (!g_live[h][0]) return -1;
+        if (g_live[h][0] == p) return h;
+    }
+    return -1;
+}
+static uint64_t g_fp_in;  // (the frame pointer at the allocation: x29)
+static void live_add(uint64_t p, uint64_t size, uint64_t lr) {
+    if (!p) return;
+    int64_t i = live_find(p);
+    if (i < 0)
+        for (uint32_t h = fc_hash(p), n = 0; n < FC_SIZE; h = (h + 1) & (FC_SIZE - 1), n++)
+            if (g_live[h][0] <= 1) { i = h; break; }
+    if (i < 0) return;
+    g_live[i][0] = p, g_live[i][1] = size, g_live[i][2] = lr;
+    uint64_t fp = g_fp_in;
+    for (int k = 0; k < 4; k++) {
+        bool ok = fp >= 0x7000000000ull && fp < 0x7400000000ull && !(fp & 7);
+        g_live[i][3 + k] = ok ? *(uint64_t *)(fp + 8) : 0;
+        fp = ok ? *(uint64_t *)fp : 0;
+    }
+}
+static void live_del(uint64_t p) {
+    int64_t i = p ? live_find(p) : -1;
+    if (i >= 0) g_live[i][0] = 1;
+}
+static void fc_allocated(uint64_t p) {  // (lock held)
+    int64_t i = p ? fc_find(p) : -1;
+    if (i >= 0) g_fc_keys[i] = FC_TOMB;
+}
+static void fc_freed(Cpu *c, uint64_t p, const char *what) {  // (lock held)
+    if (!p) return;
+    int64_t i = fc_find(p);
+    if (i < 0) { fc_add(p, c->x[30]); return; }
+    if (g_fc_reports++ < 20) {
+        LOG("[freecheck] DOUBLE FREE of %llx (%s), first freed from lr %llx; now from:\n", (unsigned long long)p, what,
+            (unsigned long long)g_fc_lr[i]);
+        rt_print_guest_chain(c);
+    }
+}
+
+static void ym_malloc(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_MALLOC);
+    uint64_t size = c->x[1], lr = c->x[30];
+    static int nzero;
+    if (!size && !t_fc_depth && nzero++ < 15) {
+        LOG("[freecheck] Malloc(0) from:\n");
+        rt_print_guest_chain(c);
+    }
+    uint64_t fp = c->x[29];
+    t_fc_depth++;
+    f(c);
+    if (--t_fc_depth) return;
+    pthread_mutex_lock(&g_fc_lock);
+    fc_allocated(c->x[0]);
+    g_fp_in = fp;
+    live_add(c->x[0], size, lr);
+    pthread_mutex_unlock(&g_fc_lock);
+}
+static void ym_realloc(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_REALLOC);
+    uint64_t old = c->x[1], size = c->x[2];
+    Cpu in = *c;  // (the chain of a double free is the caller's)
+    // The old block counts as freed before the call: once the call frees it another thread can get it at once, and a
+    // mark made afterwards would call that thread's own free a double one.
+    if (!t_fc_depth && old) {
+        pthread_mutex_lock(&g_fc_lock);
+        fc_freed(&in, old, size ? "realloc" : "realloc to 0"), live_del(old);
+        pthread_mutex_unlock(&g_fc_lock);
+    }
+    t_fc_depth++;
+    f(c);
+    if (--t_fc_depth) return;
+    pthread_mutex_lock(&g_fc_lock);
+    if (!old || size) {
+        fc_allocated(c->x[0]);
+        g_fp_in = in.x[29];
+        live_add(c->x[0], size, in.x[30]);
+    }
+    pthread_mutex_unlock(&g_fc_lock);
+}
+static void ym_free(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_FREE);
+    uint64_t p = c->x[1];
+    if (!t_fc_depth) {
+        pthread_mutex_lock(&g_fc_lock);
+        fc_freed(c, p, "free");
+        live_del(p);
+        pthread_mutex_unlock(&g_fc_lock);
+    }
+    t_fc_depth++;
+    f(c);
+    t_fc_depth--;
+}
+
+// memcpy / memmove / memset(dst, ., n) into a live GMalloc block past its end: logged with the block's allocation
+static void overflow_check(Cpu *c, const char *what) {
+    uint64_t dst = c->x[0], n = c->x[2];
+    if (c->x[30] == 0x700248659cull && getenv("RECOMP_LOCKMIP")) LOG("[lockmip] copy %#llx\n", (unsigned long long)n);
+    if (!n || t_fc_depth) return;
+    pthread_mutex_lock(&g_fc_lock);
+    for (uint64_t q = dst & ~15ull, k = 0; k < 256; q -= 16, k++) {  // (the block holding dst: up to 4 KB back)
+        int64_t i = live_find(q);
+        if (i < 0) continue;
+        uint64_t end = q + g_live[i][1];
+        if (dst < end && dst + n > end && g_fc_reports++ < 20) {
+            LOG("[freecheck] OVERFLOW: %s %#llx bytes to %llx, past the end of block %llx (%#llx bytes, allocated via "
+                "%llx < %llx < %llx < %llx); from:\n", what, (unsigned long long)n, (unsigned long long)dst,
+                (unsigned long long)q, (unsigned long long)g_live[i][1], (unsigned long long)g_live[i][2],
+                (unsigned long long)g_live[i][3], (unsigned long long)g_live[i][4], (unsigned long long)g_live[i][5]);
+            rt_print_guest_chain(c);
+        }
+        break;
+    }
+    pthread_mutex_unlock(&g_fc_lock);
+}
+#define MEMWRAP(name)                                                                  \
+    static uint64_t g_##name##_addr;                                                   \
+    static void ym_##name(Cpu *c) {                                                    \
+        static GuestFn f;                                                              \
+        if (!f) f = dispatch_lookup(g_##name##_addr);                                  \
+        overflow_check(c, #name);                                                      \
+        f(c);                                                                          \
+    }
+MEMWRAP(memcpy)
+MEMWRAP(memmove)
+MEMWRAP(memset)
+
+// the RHI's texture-mip lock (f_70027f5a84): the staging size it computes (0: 16 bytes, which the copy overruns)
+#define YM_LOCKMIP 0x70027f5a84ull
+static void ym_lockmip(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_LOCKMIP);
+    uint64_t t = c->x[2], mip = c->x[3] & 0xffffffff;
+    uint64_t res = *(uint64_t *)(t + 0x68);
+    uint32_t fmt = *(uint32_t *)(res + 0x38), flags = *(uint8_t *)(res + 0x3e);
+    uint64_t tab = *(uint64_t *)0x7006036a80ull + fmt * 0x28ull;
+    uint64_t sizes = *(uint64_t *)(t + 0x120);
+    static int n;
+    uint32_t w = *(uint32_t *)(t + 0x80), h = *(uint32_t *)(t + 0x84);
+    f(c);
+    pthread_mutex_lock(&g_fc_lock);
+    int64_t li = live_find(c->x[0]);
+    uint64_t got = li >= 0 ? g_live[li][1] : 0;
+    pthread_mutex_unlock(&g_fc_lock);
+    if (n++ < 3000) {
+        LOG("[lockmip] staging %#llx bytes for:\n", (unsigned long long)got);
+        LOG("[lockmip] tex %llx kind %u fmt %u flags %#x mip %llu %ux%u x%u, block %ux%u %u bytes; sizes %x %x %x %x\n",
+            (unsigned long long)t, *(uint32_t *)(t + 0x60), fmt, flags, (unsigned long long)mip, *(uint32_t *)(t + 0x80),
+            *(uint32_t *)(t + 0x84), *(uint32_t *)(t + 0x88), *(uint32_t *)(tab + 8), *(uint32_t *)(tab + 0xc),
+            *(uint32_t *)(tab + 0x14), sizes ? ((uint32_t *)sizes)[0] : 0, sizes ? ((uint32_t *)sizes)[1] : 0,
+            sizes ? ((uint32_t *)sizes)[2] : 0, sizes ? ((uint32_t *)sizes)[3] : 0);
+    }
+}
+
+// (debug) RECOMP_TEXDEBUG=1: UTexture::UpdateResource calls that leave no resource (Resource at +0x68)
+#define YM_UPDATERES 0x7002481adcull
+static void ym_updateres(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_UPDATERES);
+    uint64_t t = c->x[0], vt = *(uint64_t *)t;
+    f(c);
+    static int n, total;
+    total++;
+    if (getenv("RECOMP_TEXDEBUG")[0] == '2')
+        LOG("[tex] UpdateResource(%llx) -> %llx\n", (unsigned long long)t, (unsigned long long)*(uint64_t *)(t + 0x68));
+    if (!*(uint64_t *)(t + 0x68) && n++ < 50)
+        LOG("[tex] UpdateResource(%llx, vtable %llx, flags %x) left no resource (call %d)\n", (unsigned long long)t,
+            (unsigned long long)vt, *(uint32_t *)(t + 8), total);
+}
+
+#define YM_CREATERES 0x70024842f0ull  // (UTexture2D::CreateResource: vtable +0x248)
+static void ym_createres(Cpu *c) {
+    static GuestFn f;
+    if (!f) f = dispatch_lookup(YM_CREATERES);
+    uint64_t t = c->x[0];
+    f(c);
+    static int n;
+    if (!c->x[0] || getenv("RECOMP_TEXDEBUG")[0] == '2')
+        if (n++ < 300) {
+            uint64_t pd = *(uint64_t *)(t + 0xe8);
+            uint32_t sx = pd ? *(uint32_t *)pd : 0, sy = pd ? *(uint32_t *)(pd + 4) : 0, fmt = pd ? *(uint32_t *)(pd + 0xc) : 0;
+            uint32_t mips = pd ? *(uint32_t *)(pd + 0x18) : 0;
+            uint8_t sup = *(uint8_t *)(*(uint64_t *)0x7006036a80ull + fmt * 0x28ull + 0x20);
+            uint32_t maxdim = **(uint32_t **)0x700603a2c8ull;
+            LOG("[tex] CreateResource(%llx) -> %llx: platform data %llx %ux%u fmt %u (supported %u) mips %u (max dim %u)\n",
+                (unsigned long long)t, (unsigned long long)c->x[0], (unsigned long long)pd, sx, sy, fmt, sup, mips, maxdim);
+        }
+}
+// What RECOMP_FREECHECK knows of a block: logged (heaps.c: a block given back to the wrong allocator)
+void yoshi_describe_block(uint64_t p) {
+    if (!g_live) return;
+    pthread_mutex_lock(&g_fc_lock);
+    int64_t li = live_find(p), fi = fc_find(p);
+    if (li >= 0)
+        LOG("[freecheck]   %llx: a live GMalloc block of %#llx bytes, allocated via %llx < %llx < %llx < %llx < %llx\n",
+            (unsigned long long)p, (unsigned long long)g_live[li][1], (unsigned long long)g_live[li][2],
+            (unsigned long long)g_live[li][3], (unsigned long long)g_live[li][4], (unsigned long long)g_live[li][5],
+            (unsigned long long)g_live[li][6]);
+    else if (fi >= 0)
+        LOG("[freecheck]   %llx: a GMalloc block freed from lr %llx\n", (unsigned long long)p, (unsigned long long)g_fc_lr[fi]);
+    else LOG("[freecheck]   %llx: not a GMalloc block\n", (unsigned long long)p);
+    pthread_mutex_unlock(&g_fc_lock);
+}
+
+// ---- The game's resolution (menu: Internal resolution). Unreal draws at the size of the console command
+// "r.SetRes 1920x1080f", which the game gives itself (docked; 1280x720 handheld) with a string of its own: with the
+// string changed, the engine makes every target at the size asked for - no scaling of ours in between, which its
+// lighting didn't take. The size comes from frame_placement (nvn/vulkan/device.c: the setting and the window), and a new
+// one is given to the engine on the game's thread, by the function the game uses when the console is docked.
+#define YM_SETRES_TEXT 0x7004758e14ull    // UTF-32, 19 characters and the end
+#define YM_APPLY_RES 0x700061ca74ull      // (this, handheld): runs the command
+#define YM_WEAK_GET 0x7000dd78c0ull       // (weak pointer) -> its object or 0
+#define YM_MODE_SLOTS 0x7006051aa0ull     // two {world, the object of the mode} pairs of weak pointers
+static _Atomic uint32_t g_ym_want;        // w << 16 | h (0: nothing asked yet)
+static uint32_t g_ym_have = 1920u << 16 | 1080;
+static bool g_ym_res_ok;
+
+static bool ym_text_write(uint64_t at, const char *old, const char *text) {  // (old: what must be there, from its start)
+    uint32_t *t = (uint32_t *)(uintptr_t)at;
+    for (int i = 0; old[i]; i++) if (t[i] != (uint8_t)old[i]) return false;
+    uintptr_t a = (uintptr_t)t & ~4095ull, e = ((uintptr_t)(t + strlen(text) + 1) + 4095) & ~4095ull;
+    if (mprotect((void *)a, e - a, PROT_READ | PROT_WRITE)) return false;
+    for (int i = 0;; i++) { t[i] = (uint8_t)text[i]; if (!text[i]) break; }
+    return true;
+}
+static bool ym_set_res_text(int w, int h) {
+    char s[32];
+    snprintf(s, sizeof s, "r.SetRes %04dx%04df", w, h);  // (always 19 long)
+    return strlen(s) == 19 && ym_text_write(YM_SETRES_TEXT, "r.SetRes ", s);
+}
+// The size the setting asks for now (every frame, any thread)
+void yoshi_want_res(double w, double h) {
+    extern uint64_t renderer_present_count(void);
+    // RECOMP_YOSHI_RES=<w>x<h>[@<frame>][;<w>x<h>@<frame>...] (tests): from that frame on
+    int iw = (int)(w / 2 + 0.5) * 2, ih = (int)(h / 2 + 0.5) * 2;
+    for (const char *e = getenv("RECOMP_YOSHI_RES"); e && *e;) {
+        int ew, eh;
+        long from = 0;
+        if (sscanf(e, "%dx%d@%ld", &ew, &eh, &from) >= 2 && (long)renderer_present_count() >= from) iw = ew, ih = eh;
+        if ((e = strchr(e, ';'))) e++;
+    }
+    if (iw < 320 || ih < 180 || iw > 7680 || ih > 4320) return;
+    atomic_store(&g_ym_want, (uint32_t)iw << 16 | (uint32_t)ih);
+}
+// ---- The images a second (menu: Frame rate). The game's own function sets the engine to 30 in the title and on the map and
+// to 60 in the levels: 60 everywhere, or the menu's higher rate, which is the vsync timer's too (hle/game_fps.c game_fps_hz).
+// The engine runs a fixed step of 1 / rate, so the game's speed goes by the rate given here. RECOMP_YOSHI_FPS=0: as the game has it
+#define YM_ENGINE 0x7006036ae8ull  // -> GEngine's place
+int game_fps_hz(void);
+static uint64_t g_ym_rate_this;
+static int g_ym_rate;
+void yoshi_frame_rate(Cpu *c, GuestFn orig) {  // (this, at 30?)
+    static int on = -1;
+    if (on < 0) on = !getenv("RECOMP_YOSHI_FPS") || atoi(getenv("RECOMP_YOSHI_FPS"));
+    uint64_t self = c->x[0];
+    uint8_t want30 = (uint8_t)c->x[1], *f = (uint8_t *)(uintptr_t)self, also = f[0x41];
+    if (!on) { orig(c); LOG("[yoshi] the game's rate: %d\n", want30 || also ? 30 : 60); return; }
+    c->x[1] = 0, f[0x41] = 0;
+    orig(c);
+    f[0x40] = want30, f[0x41] = also;  // (what the game asked for: it may look)
+    g_ym_rate_this = self, g_ym_rate = game_fps_hz();
+    uint64_t at = *(uint64_t *)(uintptr_t)YM_ENGINE, e = at ? *(uint64_t *)(uintptr_t)at : 0;
+    if (e && g_ym_rate > 60) {
+        *(float *)(uintptr_t)(e + 0x76c) = (float)g_ym_rate;
+        if (*(float *)(uintptr_t)(e + 0x764) < g_ym_rate) *(float *)(uintptr_t)(e + 0x764) = (float)g_ym_rate;
+    }
+    LOG("[yoshi] rate: %d (the game's: %d)\n", g_ym_rate, want30 || also ? 30 : 60);
+}
+
+// The engine's step is 1 / FixedFrameRate however long the frame took: a PC that doesn't reach the rate would play in slow
+// motion. So the step follows the clock: exactly 1 / rate while the frames keep up, longer once the game has fallen
+// behind by more than a frame or two, 1/30 s at most (the game's own step on the map). Nothing is made up for a stop
+// (loading). RECOMP_YOSHI_STEP=0: always 1 / rate; RECOMP_LOG_STEP=1: the game's time against the clock's
+static void ym_step(void) {
+    static int on = -1, log;
+    if (on < 0) on = !getenv("RECOMP_YOSHI_STEP") || atoi(getenv("RECOMP_YOSHI_STEP")), log = getenv("RECOMP_LOG_STEP") != NULL;
+    uint64_t at = *(uint64_t *)(uintptr_t)YM_ENGINE, e = at ? *(uint64_t *)(uintptr_t)at : 0;
+    static uint64_t last;
+    static double behind, step, real_sum, game_sum;
+    static int n;
+    uint64_t now = plat_now_ns();
+    double dt = (now - last) / 1e9;
+    if (dt < 0.0005) return;  // (asked again in the same frame)
+    last = now;
+    if (!e || !g_ym_rate) return;
+    double base = 1.0 / g_ym_rate;
+    if (step < base) step = base;
+    if (dt > 0.1) behind = 0, step = base;
+    else {
+        real_sum += dt, game_sum += step, n++;
+        behind += dt - step;
+        if (behind < 0) behind = 0;
+        double over = behind - 1.5 * base;
+        if (over <= 0) behind *= 0.99;  // (a late frame now and then: forgotten)
+        step = on && over > 0 ? base + over * 0.15 : base;
+        if (step > 1.0 / 30) step = 1.0 / 30, behind = fmin(behind, 0.25);
+    }
+    *(float *)(uintptr_t)(e + 0x76c) = step == base ? (float)g_ym_rate : (float)(1.0 / step);
+    if (log && real_sum >= 2) {
+        LOG("[yoshi] step: %.1f fps of %d, the game at %.1f%% of its speed\n", n / real_sum, g_ym_rate, 100 * game_sum / real_sum);
+        real_sum = game_sum = 0, n = 0;
+    }
+}
+
+// ---- The picture's shape (menu: Aspect ratio). Each camera's view: wider than 16:9 shows more at the sides (the field of view
+// is the horizontal one), taller shows more above and below. The engine keeps the camera's shape with bars otherwise.
+float game_wide_shape(void);
+void game_wide_frame(void);
+void yoshi_camera_view(Cpu *c, GuestFn orig) {  // UCameraComponent::GetCameraView(this, dt, FMinimalViewInfo *)
+    uint64_t v = c->x[1];
+    orig(c);
+    float *fov = (float *)(uintptr_t)(v + 0x18), *aspect = (float *)(uintptr_t)(v + 0x28), *ortho = (float *)(uintptr_t)(v + 0x1c);
+    static float test = -1;  // RECOMP_YOSHI_FOV=<degrees> (tests; the "Improved Camera" mods: 64, and 80 for ultrawide)
+    if (test < 0) test = getenv("RECOMP_YOSHI_FOV") ? (float)atof(getenv("RECOMP_YOSHI_FOV")) : 0;
+    static int log = -1;
+    if (log < 0) log = getenv("RECOMP_LOG_CAMERA") != NULL;
+    static float seen;
+    if (log && fabsf(*fov - seen) > 0.5f) seen = *fov, LOG("[yoshi] camera: fov %.2f aspect %.3f\n", *fov, *aspect);
+    if (test > 0) *fov = test;
+    if (g_settings.wide_view && *fov > 1 && *fov < 120) {  // (Wider camera: the mods' 64 degrees over the levels' 53.3)
+        const float r = 3.14159265f / 360;
+        *fov = atanf(tanf(*fov * r) * 1.244f) / r;
+    }
+    float k = game_wide_shape();
+    if (k == 1.0f || fabsf(*aspect - 16.0f / 9) > 0.02f) return;
+    *aspect *= k;
+    if (k > 1 && *fov > 1 && *fov < 170) {
+        const float r = 3.14159265f / 360;
+        *fov = atanf(tanf(*fov * r) * k) / r, *ortho *= k;
+    }
+}
+
+// The interface's pieces that cover the picture, made for 16:9 (1280x720 units): at another shape the cardboard curtains
+// left a strip of the scene uncovered. UWidget::UpdateRenderTransform(this) puts a widget's transform on screen; for
+// these it gets one that covers the whole picture, the widget's own one (which the animations write) left as it is.
+#define YM_NAMES 0x700604f9f0ull  // -> the engine's name table: chunks of 16384 names
+#define YM_UPDATE_TRANSFORM 0x70019a265cull
+static float g_ui_w = 1280, g_ui_h = 720;  // the interface's canvas
+void yoshi_canvas(float *w, float *h) { *w = g_ui_w, *h = g_ui_h; }  // (hle/input.c: the touch screen's units too)
+static const char *ym_name(uint64_t obj) {
+    uint64_t tab = obj ? *(uint64_t *)(uintptr_t)YM_NAMES : 0;
+    uint32_t i = tab ? *(uint32_t *)(uintptr_t)(obj + 0x18) : 0;
+    uint64_t chunk = tab && i < 256 * 16384 ? ((uint64_t *)(uintptr_t)tab)[i / 16384] : 0;
+    uint64_t e = chunk ? ((uint64_t *)(uintptr_t)chunk)[i % 16384] : 0;
+    return e ? (const char *)(uintptr_t)(e + 0x10) : "";
+}
+// COVER: the whole picture, around its middle; BOTTOM: its height, anchored to the picture's bottom edge
+// (its cardboard gets the width: STRIP, FLAKE - the title and the figures keep their shape and place; STRIP too: the band of a finished errand, the paper of the capsules won); TAPE: its width.
+// The Collection screen, a 16:9 page in the middle: LEFT: to the picture's left edge, CORNER: and its bottom; SIDE: the board under the tabs, its
+// height; PAPER: from the tabs to the right edge.
+// LOADING: "Loading...", placed from the picture's middle: on the strip of cardboard at the bottom, as BOTTOM puts it, and in the corner.
+enum { YM_COVER = 1, YM_COVER_BOTTOM, YM_TAPE, YM_LEFT, YM_CORNER, YM_SIDE, YM_PAPER, YM_LOADING, YM_STRIP, YM_FLAKE,
+       YM_HUD_LEFT, YM_HUD_RIGHT, YM_HUD_EDGE_LEFT, YM_HUD_EDGE_RIGHT, YM_RESULT };
+// RESULT: the results' green board, to the sides and the bottom (it has room above), its light band staying behind the flowers.
+// The menu's "HUD position", in pictures wider than 16:9. The game keeps a level's counters in a 16:9 box in the middle
+// (HUD_LEFT / _RIGHT: the side of it they are on) and its notices at the picture's own edges (HUD_EDGE_*): all of them go
+// to the same place between the two. slide: how far a piece's animation moves it out to hide it - hidden, it is past
+// the picture's real edge at every position, not in sight beside the box.
+static bool ym_guest(uint64_t p) { return p >= 0x7000000000ull && p < 0x7310000000ull && !(p & 7); }
+static int ym_cover_kind(uint64_t w, float *slide) {
+    static const struct { const char *widget, *in; int kind; float slide; } covers[] = {
+        {"LoadingBgGp", "Loading_Short_C", YM_COVER}, {"LoadingBgGp", "Loading_Long_C", YM_COVER_BOTTOM},
+        {"LoadingSlideBGGp", "SlideWipe_C", YM_COVER}, {"LoadingTextGp", "Loading_Text_C", YM_LOADING},
+        {"TopParts", "Loading_Long_C", YM_STRIP}, {"WhiteParts", "Loading_Long_C", YM_STRIP}, {"BottomParts", "Loading_Long_C", YM_STRIP},
+        {"BossTopParts", "Loading_Long_C", YM_STRIP}, {"BossBottomParts", "Loading_Long_C", YM_STRIP},
+        {"FlakeParts", "Loading_Long_C", YM_FLAKE},
+        {"TapeTop", "DemoLetterBox_C", YM_TAPE}, {"TapeBottom", "DemoLetterBox_C", YM_TAPE},
+        {"InvalidationBox_1", "Collection_C", YM_TAPE}, {"InvalidationBox_0", "Collection_C", YM_SIDE},
+        {"TabGp", "Collection_C", YM_LEFT}, {"ReturnButton", "Collection_C", YM_CORNER},
+        {"ChangeMaskGp", "Collection_List_C", YM_PAPER},
+        {"ResultWindowImg", "CourseResult2_C", YM_RESULT},
+        {"ModelBase", "QuestClear_C", YM_STRIP}, {"GachaPopupBase", "GachaGacha_Result_C", YM_STRIP},
+        {"Coin", "CourseWidget_C", YM_HUD_LEFT, 320}, {"score", "CourseWidget_C", YM_HUD_RIGHT, 320}, {"Time", "CourseWidget_C", YM_HUD_RIGHT, 300},
+        {"CollectionWindowGp", "CollectionWindow_C", YM_HUD_EDGE_LEFT, 180}, {"ChallengeWindowGp", "BossChallengeWindow_C", YM_HUD_EDGE_LEFT, 180},
+        {"HideAndSeekGp", "HideAndSeekWindow_C", YM_HUD_EDGE_RIGHT},
+    };
+    uint32_t num = *(uint32_t *)(uintptr_t)(w + 0x1c);
+    const char *n = ym_name(w);
+    char full[64];
+    if (num && (n[0] == 'I')) snprintf(full, sizeof full, "%.40s_%u", n, num - 1), n = full;  // (a name's number is kept apart)
+    for (size_t i = 0; i < sizeof covers / sizeof *covers; i++) {
+        if ((n[0] ^ covers[i].widget[0]) & ~0x20 || strcasecmp(n, covers[i].widget)) continue;  // (the engine's names: any case)
+        uint64_t tree = *(uint64_t *)(uintptr_t)(w + 0x20), user = ym_guest(tree) ? *(uint64_t *)(uintptr_t)(tree + 0x20) : 0;
+        uint64_t cls = ym_guest(user) ? *(uint64_t *)(uintptr_t)(user + 0x10) : 0;
+        if (ym_guest(cls) && !strcmp(ym_name(cls), covers[i].in)) { *slide = covers[i].slide; return covers[i].kind; }
+    }
+    return 0;
+}
+#define YM_OBJECTS 0x7006207820ull  // -> the engine's objects: 24 bytes each, by the index an object has at +0xc
+static bool ym_alive(uint64_t obj) {
+    uint64_t list = *(uint64_t *)(uintptr_t)YM_OBJECTS;
+    uint32_t i = *(uint32_t *)(uintptr_t)(obj + 0xc);
+    return list && i < *(uint32_t *)(uintptr_t)(YM_OBJECTS + 0xc) && *(uint64_t *)(uintptr_t)(list + 24ull * i) == obj;
+}
+// RECOMP_LOG_WIDGETS=<class> (tests; *<part>: every class with that in its name): the pieces of that interface class, with their transform and slot, when one of its covers is placed
+static void ym_log_widgets(const char *in) {
+    uint64_t list = *(uint64_t *)(uintptr_t)YM_OBJECTS;
+    uint32_t n = *(uint32_t *)(uintptr_t)(YM_OBJECTS + 0xc);
+    for (uint32_t i = 0; list && i < n; i++) {
+        uint64_t w = *(uint64_t *)(uintptr_t)(list + 24ull * i);
+        uint64_t tree = ym_guest(w) ? *(uint64_t *)(uintptr_t)(w + 0x20) : 0, user = ym_guest(tree) ? *(uint64_t *)(uintptr_t)(tree + 0x20) : 0;
+        uint64_t cls = ym_guest(user) ? *(uint64_t *)(uintptr_t)(user + 0x10) : 0;
+        if (!ym_guest(cls) || (*in == '*' ? !strstr(ym_name(cls), in + 1) : strcmp(ym_name(cls), in)) || strcmp(ym_name(tree), "WidgetTree")) continue;
+        uint64_t slot = *(uint64_t *)(uintptr_t)(w + 0x28), type = *(uint64_t *)(uintptr_t)(w + 0x10);
+        char t[512];
+        int at = 0;
+        const float *f = (const float *)(uintptr_t)(w + 0x90);
+        at += snprintf(t + at, sizeof t - at, "move %.1f %.1f scale %.2f %.2f", f[0], f[1], f[2], f[3]);
+        if (ym_guest(slot)) {
+            uint64_t parent = *(uint64_t *)(uintptr_t)(slot + 0x28), st = *(uint64_t *)(uintptr_t)(slot + 0x10);
+            at += snprintf(t + at, sizeof t - at, " | %s in %s |", ym_guest(st) ? ym_name(st) : "?", ym_guest(parent) ? ym_name(parent) : "?");
+            for (int k = 0; k < 12; k++) at += snprintf(t + at, sizeof t - at, " %.4g", ((const float *)(uintptr_t)(slot + 0x38))[k]);
+        }
+        LOG("[widget] %s: %s (%s) %s\n", ym_name(cls), ym_name(w), ym_guest(type) ? ym_name(type) : "?", t);
+    }
+}
+static uint64_t g_covers[32];  // (those seen: put on screen again when the picture's shape changes)
+void yoshi_widget_transform(Cpu *c, GuestFn orig) {
+    uint64_t w = c->x[0];
+    float slide = 0;
+    int kind = ym_cover_kind(w, &slide);
+    if (!kind) { orig(c); return; }
+    int free = -1;
+    static int full;
+    if (full) for (int i = full = 0; i < 32; i++) if (!ym_alive(g_covers[i])) g_covers[i] = 0;  // (a past level's)
+    for (int i = 0; i < 32; i++) {
+        if (g_covers[i] == w) { free = -1; break; }
+        if (!g_covers[i] && free < 0) free = i;
+        if (i == 31 && free < 0) full = 1;
+    }
+    if (free >= 0) {
+        g_covers[free] = w;
+        const char *in = getenv("RECOMP_LOG_WIDGETS");
+        if (in) ym_log_widgets(in);
+    }
+    float *t = (float *)(uintptr_t)(w + 0x90), own[4];  // translation, scale
+    memcpy(own, t, sizeof own);
+    float dx = (g_ui_w - 1280) / 2, dy = (g_ui_h - 720) / 2, k = fmaxf(g_ui_w / 1280, g_ui_h / 720);
+    switch (kind) {
+    case YM_COVER_BOTTOM: k = g_ui_h / 720, t[1] -= dy / k;  // fall through
+    case YM_COVER:
+        for (int i = 0; i < 4; i++) t[i] *= k;
+        break;
+    case YM_FLAKE: t[0] += 95 * (g_ui_w / 1280 - 1);  // (1470 wide from the left edge: its middle is 95 right of the picture's)  fall through
+    case YM_STRIP: t[2] *= g_ui_w / 1280; break;
+    case YM_TAPE: t[0] += dx, t[2] *= g_ui_w / 1280; break;
+    case YM_CORNER: t[1] += dy;  // fall through
+    case YM_LEFT: t[0] -= dx; break;
+    case YM_HUD_LEFT: case YM_HUD_RIGHT: case YM_HUD_EDGE_LEFT: case YM_HUD_EDGE_RIGHT: {
+        float side = kind == YM_HUD_LEFT || kind == YM_HUD_EDGE_LEFT ? -1 : 1, at = g_settings.hud_edges / 100.0f;
+        float hidden = slide > 0 ? fminf(fmaxf(t[0] * side / slide, 0), 1) : 0;
+        at += (1 - at) * hidden;
+        t[0] += side * dx * (kind <= YM_HUD_RIGHT ? at : at - 1);
+        break;
+    }
+    case YM_RESULT:  // (1280 x 800, its middle 320 from the 16:9 box's top, the band's 272)
+        t[2] *= g_ui_w / 1280, t[1] += 48 * dy / 448, t[3] *= 1 + dy / 448;
+        break;
+    case YM_SIDE: t[3] *= 1 + 2 * dy / 600; break;  // (600 high)
+    case YM_LOADING: t[0] += dx, t[1] += dy - 52 * (g_ui_h / 720 - 1); break;  // (its middle is 52 over the bottom edge at 16:9)
+    case YM_PAPER: {  // (it goes from 493 left of the middle to 723 right of it)
+        float l = 493 + dx * 1.07f, r = fmaxf(723, g_ui_w / 2);
+        t[0] += (r - l) / 2 - 115, t[2] *= (l + r) / 1216;
+        break;
+    }
+    }
+    orig(c);
+    memcpy(t, own, sizeof own);
+}
+// The map's menu with its amiibo button disabled, as amiibo aren't supported: greyed like the game's own disabled ones.
+// (Not hidden: the cursor stops on disabled buttons too.) The widgets' set-up(this), once a menu is made
+#define YM_MENU_VTABLE 0x70058bc598ull      // UIButtonMenuBase
+#define YM_BUTTON_DISABLE 0x70006962a8ull   // (button, bool)
+void yoshi_menu_set_up(Cpu *c, GuestFn orig) {
+    uint64_t w = c->x[0];
+    orig(c);
+    if (*(uint64_t *)(uintptr_t)w != YM_MENU_VTABLE || strcmp(ym_name(*(uint64_t *)(uintptr_t)(w + 0x10)), "MainMenu2_C")) return;
+    uint64_t b = *(uint64_t *)(uintptr_t)(w + 0x3e0);  // (Button_06)
+    if (!ym_guest(b)) return;
+    Cpu keep = *c;
+    c->x[0] = b, c->x[1] = 1;
+    guest_call(c, YM_BUTTON_DISABLE);
+    *c = keep;
+}
+static void ym_covers(Cpu *c) {
+    static float w = 1280, h = 720;
+    static int hud = 100;
+    if (w == g_ui_w && h == g_ui_h && hud == g_settings.hud_edges) return;
+    w = g_ui_w, h = g_ui_h, hud = g_settings.hud_edges;
+    Cpu keep = *c;
+    for (int i = 0; i < 32; i++) {
+        if (!g_covers[i]) continue;
+        float slide;
+        if (!ym_alive(g_covers[i]) || !ym_cover_kind(g_covers[i], &slide)) { g_covers[i] = 0; continue; }  // (no longer there)
+        c->x[0] = g_covers[i];
+        guest_call(c, YM_UPDATE_TRANSFORM);
+    }
+    *c = keep;
+}
+
+// The interface's scale in a picture of this size: UUserInterfaceSettings::GetDPIScaleBasedOnSize(this, {w, h}) -> s0. The
+// game's own curve goes by the height alone, with steps: at 1280x800 the title's logo ran out of the picture. Here
+// always the size it has at 1920x1080, as large as fits both ways.
+void yoshi_ui_scale(Cpu *c, GuestFn orig) {
+    int w = (int32_t)c->x[1], h = (int32_t)(c->x[1] >> 32);
+    static int log = -1, lw, lh;
+    if (log < 0) log = getenv("RECOMP_LOG_UI_SCALE") != NULL;
+    if (w < 64 || h < 64) { orig(c); return; }
+    float s, own = 0;
+    if (log && (w != lw || h != lh)) {
+        Cpu keep = *c;
+        orig(c), memcpy(&own, &c->v[0], 4);
+        *c = keep;
+    }
+    c->x[1] = 1080ull << 32 | 1920;
+    orig(c);
+    memcpy(&s, &c->v[0], 4);
+    s *= fminf(w / 1920.0f, h / 1080.0f);
+    g_ui_w = fmaxf(1280, 720.0f * w / h), g_ui_h = fmaxf(720, 1280.0f * h / w);
+    c->v[0] = 0, memcpy(&c->v[0], &s, 4);
+    if (log && (w != lw || h != lh)) lw = w, lh = h, LOG("[yoshi] interface at %dx%d: %.3f (the game's own %.3f)\n", w, h, s, own);
+}
+
+static uint64_t g_ym_pop;
+void yoshi_players_boot(void), yoshi_players_frame(Cpu *c);  // (hle/yoshi_players.c)
+
+// ---- The engine's own settings (Unreal's console variables), for the menu's Graphics page. Found by name in the engine's list
+// and set as its console sets them, which the game's own changes don't override; the game's value and priority are kept and
+// come back when the option does. On the game's thread.
+#define YM_CONSOLE_MANAGER 0x7006036bb0ull  // -> the engine's pointer to its IConsoleManager
+#define YM_BY_CONSOLE 0x09000000u           // ECVF_SetByConsole: the highest priority
+typedef struct { const char *name; uint64_t var; bool on; float want, own; uint32_t flags; } YmVar;
+static uint64_t ym_virtual(Cpu *c, uint64_t obj, uint32_t slot) {
+    c->x[0] = obj;
+    guest_call(c, *(uint64_t *)(uintptr_t)(*(uint64_t *)(uintptr_t)obj + slot));
+    return c->x[0];
+}
+static const uint32_t *ym_text(const char *t, uint32_t *out, int max) {  // (UTF-32)
+    int n = 0;
+    for (; t[n] && n < max - 1; n++) out[n] = (uint8_t)t[n];
+    out[n] = 0;
+    return out;
+}
+static void ym_var_set(Cpu *c, YmVar *v, float value) {
+    static uint32_t text[32];
+    char t[32];
+    snprintf(t, sizeof t, "%g", value);
+    c->x[1] = (uint64_t)(uintptr_t)ym_text(t, text, 32), c->x[2] = YM_BY_CONSOLE;
+    ym_virtual(c, v->var, 0x68);  // Set(text, priority)
+}
+static void ym_var(Cpu *c, YmVar *v, bool on, float value) {
+    if (on == v->on && (!on || value == v->want)) return;
+    Cpu save = *c;
+    static uint32_t name[64];
+    if (!v->var) {
+        uint64_t slot = *(uint64_t *)(uintptr_t)YM_CONSOLE_MANAGER, mgr = slot ? *(uint64_t *)(uintptr_t)slot : 0;
+        if (!mgr) return;
+        c->x[1] = (uint64_t)(uintptr_t)ym_text(v->name, name, 64);
+        v->var = ym_virtual(c, mgr, 0x90);  // FindConsoleVariable
+        if (!v->var) { LOG("[yoshi] setting %s: not found\n", v->name); v->on = on, v->want = value; *c = save; return; }
+    }
+    if (on && !v->on) {
+        ym_virtual(c, v->var, 0x78);  // GetFloat
+        memcpy(&v->own, &c->v[0], 4);
+        v->flags = (uint32_t)ym_virtual(c, v->var, 0x20);  // GetFlags
+    }
+    ym_var_set(c, v, on ? value : v->own);
+    if (!on) c->x[1] = v->flags, ym_virtual(c, v->var, 0x28);  // SetFlags: the game may change it again
+    if (on) LOG("[yoshi] setting %s: %g (the game's: %g, flags %x)\n", v->name, value, v->own, v->flags);
+    else LOG("[yoshi] setting %s: the game's %g\n", v->name, v->own);
+    v->on = on, v->want = value;
+    *c = save;
+}
+static void ym_settings(Cpu *c) {
+    static YmVar dof = {"r.DepthOfFieldQuality"}, bloom = {"r.BloomQuality"}, tone = {"r.Tonemapper.Quality"},
+                 sharpen = {"r.Tonemapper.Sharpen"}, dyn = {"r.DynamicResolution.Quality"}, screen = {"r.ScreenPercentage"},
+                 shadow = {"r.ShadowQuality"}, shadow_max = {"r.Shadow.MaxResolution"}, shadow_csm = {"r.Shadow.MaxCSMResolution"},
+                 shadow_px = {"r.Shadow.TexelsPerPixel"}, shadow_spot = {"r.Shadow.TexelsPerPixelSpotlight"},
+                 shadow_point = {"r.Shadow.TexelsPerPixelPointlight"}, aa = {"r.PostProcessAAQuality"};
+    static const float amounts[] = {0, 0.5f, 1, 2};
+    static const float filters[] = {0, 1, 0, 2, 5};  // (YSHADOW_*)
+    int sh = g_settings.yoshi_shadows;
+    bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
+    ym_var(c, &dof, !g_settings.background_blur, 0);
+    ym_var(c, &bloom, !g_settings.glow, 0);
+    ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
+    ym_var(c, &tone, !g_settings.vignette, 1);
+    ym_var(c, &sharpen, g_settings.sharpen > 0, amounts[g_settings.sharpen & 3]);
+    ym_var(c, &dyn, !g_settings.game_dynres, 0);
+    ym_var(c, &screen, !g_settings.game_dynres, 100);
+    ym_var(c, &shadow, sh != YSHADOW_GAME, filters[sh]);
+    ym_var(c, &shadow_max, big, 4096);
+    ym_var(c, &shadow_csm, big, 4096);
+    ym_var(c, &shadow_px, big, 4);
+    ym_var(c, &shadow_spot, big, 4);
+    ym_var(c, &shadow_point, big, 4);
+    // RECOMP_YOSHI_VARS="<name> <value>;<name> <value>" (tests)
+    static YmVar test[16];
+    static char names[1024];
+    static float values[16];
+    static int tests = -1;
+    if (tests < 0) {
+        tests = 0;
+        snprintf(names, sizeof names, "%s", getenv("RECOMP_YOSHI_VARS") ? getenv("RECOMP_YOSHI_VARS") : "");
+        for (char *q = names, *r; q && *q && tests < 16; q = r) {
+            if ((r = strchr(q, ';'))) *r++ = 0;
+            char *sp = strchr(q, ' ');
+            if (!sp) continue;
+            *sp = 0;
+            test[tests].name = q, values[tests++] = (float)atof(sp + 1);
+        }
+    }
+    for (int i = 0; i < tests; i++) ym_var(c, &test[i], true, values[i]);
+}
+static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the engine asks for messages once a frame
+    GuestFn orig = dispatch_lookup(g_ym_pop);
+    if (orig) orig(c); else c->x[0] = 0;
+    game_wide_frame();
+    { extern void heaps_log_free(Cpu *c, bool now); heaps_log_free(c, false); }
+    static int rate_on = -1;
+    if (rate_on < 0) rate_on = !getenv("RECOMP_YOSHI_FPS") || atoi(getenv("RECOMP_YOSHI_FPS"));
+    if (rate_on) ym_step();
+    if (g_ym_rate_this && game_fps_hz() != g_ym_rate) {  // (the menu's Frame rate changed)
+        Cpu keep = *c;
+        c->x[0] = g_ym_rate_this, c->x[1] = *(uint8_t *)(uintptr_t)(g_ym_rate_this + 0x40);
+        guest_call(c, 0x700061c61cull);
+        *c = keep;
+    }
+    ym_covers(c);
+    yoshi_players_frame(c);
+    static int log_at = -1, log_n;  // RECOMP_LOG_WIDGETS_AT=<frame> (tests): RECOMP_LOG_WIDGETS's classes (a comma between) then
+    if (log_at < 0) log_at = getenv("RECOMP_LOG_WIDGETS_AT") ? atoi(getenv("RECOMP_LOG_WIDGETS_AT")) : 0;
+    if (log_at > 0 && ++log_n == log_at && getenv("RECOMP_LOG_WIDGETS")) {
+        char list[512], *at = list, *one;
+        snprintf(list, sizeof list, "%s", getenv("RECOMP_LOG_WIDGETS"));
+        while ((one = strsep(&at, ","))) LOG("[widget] == %s\n", one), ym_log_widgets(one);
+    }
+    if (g_ym_res_ok && g_ym_rate_this) ym_settings(c);  // (once the game has its first mode: the engine is ready)
+    uint32_t want = atomic_load(&g_ym_want);
+    static uint32_t seen;
+    static int still;  // (a window being resized: once it has kept its size for a moment)
+    if (want != seen) seen = want, still = 0;
+    if (!want || want == g_ym_have || ++still < 15 || !g_ym_res_ok) return;
+    Cpu save = *c;
+    for (int k = 0; k < 2; k++) {
+        c->x[0] = YM_MODE_SLOTS + 16ull * k + 8;
+        guest_call(c, YM_WEAK_GET);
+        uint64_t o = c->x[0];
+        if (!o) continue;
+        int w = (int)(want >> 16), h = (int)(want & 0xFFFF);
+        if (!ym_set_res_text(w, h)) { g_ym_res_ok = false; break; }
+        c->x[0] = o, c->x[1] = 0;
+        guest_call(c, YM_APPLY_RES);
+        g_ym_have = want;
+        LOG("[yoshi] resolution: %d x %d\n", w, h);
+        break;
+    }
+    *c = save;
+}
+
+void yoshi_boot(void) {
+    g_ym_pop = loader_find_symbol("_ZN2nn2oe25TryPopNotificationMessageEPj");
+    g_ym_res_ok = g_ym_pop && ym_set_res_text(1920, 1080);
+    if (g_ym_res_ok) hle_override(g_ym_pop, ym_pop_message, "nn::oe::TryPopNotificationMessage"), yoshi_players_boot();
+    else LOG("[yoshi] resolution: not found in this version, the game's own stays\n");
+    if (getenv("RECOMP_TEXDEBUG")) hle_override(YM_CREATERES, ym_createres, "UTexture2D::CreateResource (texdebug)");
+    if (getenv("RECOMP_TEXDEBUG")) hle_override(YM_UPDATERES, ym_updateres, "UTexture::UpdateResource (texdebug)");
+    if (getenv("RECOMP_FREECHECK")) {
+        g_fc_keys = calloc(FC_SIZE, sizeof *g_fc_keys);
+        g_fc_lr = calloc(FC_SIZE, sizeof *g_fc_lr);
+        g_live = calloc(FC_SIZE, sizeof *g_live);
+        g_memcpy_addr = loader_find_symbol("memcpy");
+        g_memmove_addr = loader_find_symbol("memmove");
+        g_memset_addr = loader_find_symbol("memset");
+        if (g_fc_keys && g_fc_lr && g_live) {
+            if (getenv("RECOMP_LOCKMIP")) hle_override(YM_LOCKMIP, ym_lockmip, "RHI lock texture mip (freecheck)");
+            if (g_memcpy_addr) hle_override(g_memcpy_addr, ym_memcpy, "memcpy (freecheck)");
+            if (g_memmove_addr) hle_override(g_memmove_addr, ym_memmove, "memmove (freecheck)");
+            if (g_memset_addr) hle_override(g_memset_addr, ym_memset, "memset (freecheck)");
+            hle_override(YM_MALLOC, ym_malloc, "GMalloc::Malloc (freecheck)");
+            hle_override(YM_REALLOC, ym_realloc, "GMalloc::Realloc (freecheck)");
+            hle_override(YM_FREE, ym_free, "GMalloc::Free (freecheck)");
+            LOG("[freecheck] on\n");
+        }
+    }
+}

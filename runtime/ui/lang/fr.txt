@@ -1,0 +1,582 @@
+# French (Français) for the in-game menu and the installer - runtime/ui/i18n.mm.
+# One per line: English ||| translation (keep the English exactly as the menu shows it).
+Close ||| Fermer
+Show report file ||| Afficher le fichier du rapport
+Recompiling the game code... ||| Recompilation du code du jeu...
+Left stick press ||| Appui sur le stick gauche
+Right stick press ||| Appui sur le stick droit
+Right paddle 1 ||| Palette droite 1
+Left paddle 1 ||| Palette gauche 1
+Right paddle 2 ||| Palette droite 2
+Left paddle 2 ||| Palette gauche 2
+Touchpad ||| Pavé tactile
+Menu ||| Menu
+Cross ||| Croix
+Circle ||| Rond
+Options ||| Options
+(none) ||| (aucun)
+Shake ||| Secouer
+Screenshot ||| Capture d'écran
+connected ||| connectée
+None ||| Aucun
+Space ||| Espace
+Off ||| Désactivé
+Quality ||| Qualité
+Balanced ||| Équilibré
+Performance ||| Performances
+Sharpness ||| Netteté
+{config} ||| {config}
+Auto ||| Automatique
+Press a button (or a key)... ||| Appuyez sur un bouton (ou une touche)...
+Press a key or mouse button... ||| Appuyez sur une touche ou un bouton de la souris...
+%s is now %s. ||| %s est maintenant %s.
+Cancelled: %s unchanged. ||| Annulé : %s ne change pas.
+Nothing pressed: %s unchanged. ||| Aucun appui : %s ne change pas.
+Action ||| Action
+Controller ||| Manette
+Keyboard ||| Clavier
+Press a button or key (Delete clears)... ||| Appuyez sur un bouton ou une touche (Suppr l'efface)...
+Controller: %s  (%s button names) ||| Manette : %s  (noms de boutons %s)
+No controller connected  (%s button names shown) ||| Aucune manette connectée  (noms de boutons %s affichés)
+Not assigned ||| Non attribué
+Select a binding, then press the new button, key, mouse button or wheel. Esc (or 5 seconds) cancels. A button that's already in use is taken from the other input, which is left unassigned. ||| Choisissez une commande, puis appuyez sur le nouveau bouton, la touche, le bouton de la souris ou tournez la molette. Échap (ou 5 secondes) annule. Un bouton déjà utilisé est retiré à l'autre commande, qui reste sans attribution.
+Controller bindings reset to the defaults. ||| Boutons de la manette réinitialisés.
+Keyboard bindings reset to the defaults. ||| Touches du clavier réinitialisées.
+%s is now %s; %s is now unassigned. ||| %s est maintenant %s ; %s n'a plus d'attribution.
+Left stick ||| Stick gauche
+Right stick ||| Stick droit
+Reset controller to defaults ||| Réinitialiser la manette
+Reset keyboard to defaults ||| Réinitialiser le clavier
+Bindings apply to the game only. Menus keep a fixed layout (A / Cross or Enter selects, B / Circle or Esc goes back), and the in-game menu always opens with F1 or Esc, or the controller's Create + Options (View + Menu, - and +) pressed together - so this page can't be locked out. The game's button icons follow the controller bindings. ||| Les attributions ne valent que dans le jeu. Les menus gardent des boutons fixes (A / Croix ou Entrée valide, B / Rond ou Échap revient), et ce menu s'ouvre toujours avec F1 ou Échap, ou en appuyant à la fois sur Create + Options (View + Menu, - et +) : cette page reste donc toujours accessible. Les icônes de boutons du jeu suivent les attributions de la manette.
+Press a key ||| Appuyez sur une touche
+Press a button ||| Appuyez sur un bouton
+Buttons ||| Boutons
+Defaults ||| Valeurs par défaut
+Walk ||| Marcher
+Run ||| Courir
+Keyboard and Mouse ||| Clavier et souris
+Arrow keys ||| Flèches
+Mouse ||| Souris
+Right button + mouse ||| Bouton droit + souris
+Gyro ||| Gyroscope
+Touchpad press ||| Appui sur le pavé tactile
+Current display ||| Écran actuel
+Display ||| Affichage
+Back ||| Retour
+Start ||| Start
+Recommended: ||| Recommandé :
+Graphics memory ||| Mémoire graphique
+System memory ||| Mémoire du système
+Graphics memory for the picture: ||| Mémoire graphique pour l'image :
+now ||| maintenant
+Graphics memory for the shadow maps: ||| Mémoire graphique pour les textures d'ombre :
+at this resolution ||| à cette résolution
+Monitor ||| Écran
+Moves the game to the selected display. Works in windowed, borderless and exclusive fullscreen. Current display leaves window placement to you. Display numbers follow the connected display list; select again if that list changes. An unavailable display falls back to the primary display. ||| Déplace le jeu vers l'écran choisi. Fonctionne en fenêtre, sans bordure et en plein écran exclusif. Avec Écran actuel, vous placez la fenêtre vous-même. Les numéros suivent la liste des écrans connectés ; choisissez à nouveau si elle change. Si l'écran n'est pas disponible, l'écran principal est utilisé.
+Which graphics card draws the game. Until you pick one, a dedicated card is used over integrated graphics. Choose another for a laptop that starts on the wrong one, or to compare. In use: %s.%s ||| La carte graphique qui dessine le jeu. Tant que vous n'en choisissez pas, une carte dédiée passe avant la puce intégrée. Choisissez-en une autre si un portable démarre sur la mauvaise, ou pour comparer. Utilisée : %s.%s
+\n\nApplies when the game starts again. ||| \n\nPris en compte au prochain démarrage du jeu.
+Graphics card ||| Carte graphique
+Windowed ||| Fenêtre
+Borderless ||| Sans bordure
+Exclusive fullscreen ||| Plein écran exclusif
+Display mode ||| Mode d'affichage
+Borderless uses the desktop's resolution. Exclusive fullscreen requests a monitor display mode. F11 and Alt+Enter toggle between the window and your last fullscreen mode. ||| Sans bordure utilise la résolution du bureau. Le plein écran exclusif demande un mode d'affichage à l'écran. F11 et Alt+Entrée passent de la fenêtre au dernier mode plein écran utilisé.
+Display resolution ||| Résolution d'affichage
+The window's size, or in exclusive fullscreen the monitor's mode - the sizes your monitor offers. The first choice: in a window, the window's current size (it keeps the size you give it); in exclusive fullscreen, the desktop's resolution. Borderless always uses the desktop resolution. ||| La taille de la fenêtre ou, en plein écran exclusif, le mode de l'écran : les tailles que le vôtre propose. Le premier choix : en fenêtre, sa taille actuelle (elle garde celle que vous lui donnez) ; en plein écran exclusif, la résolution du bureau. Sans bordure utilise toujours la résolution du bureau.
+The monitor's ||| De l'écran
+Refresh rate ||| Fréquence d'affichage
+The monitor's refresh rate in exclusive fullscreen (windowed and borderless use the desktop's: change it in your system's display settings). Until you pick one: the highest rate your monitor offers that is a multiple of the frame rate (120 Hz on a 144 Hz monitor at 60 FPS), so every frame is shown for the same time - the smoothest picture. Other rates (144 Hz at 60 FPS) show frames for uneven times: judder. ||| La fréquence de l'écran en plein écran exclusif (en fenêtre et sans bordure, c'est celle du bureau : changez-la dans les réglages d'affichage du système). Tant que vous n'en choisissez pas : la plus élevée de votre écran qui soit un multiple des FPS (120 Hz sur un écran 144 Hz à 60 FPS), pour que chaque image dure le même temps et que le mouvement soit le plus fluide. Avec d'autres (144 Hz à 60 FPS), les images durent des temps inégaux, d'où des à-coups.
+Aspect ratio ||| Format de l'image
+The picture's shape. 16:9: the Switch's. Match display: your screen's own, without black bars. 16:10 shows more above and below; 21:9 and 32:9 show more at the sides. Where your screen's shape is another, black bars fill the rest. Changes at once. ||| La forme de l'image. 16:9 : celle de la Switch. Adapté à l'écran : celle de votre écran, sans bandes noires. 16:10 montre plus en haut et en bas ; 21:9 et 32:9, plus sur les côtés. Si votre écran a une autre forme, des bandes noires remplissent le reste. Change immédiatement.
+Frame rate ||| Images par seconde
+How many images a second the game draws. Above 60, each one is drawn by the game with the camera and the characters where they are in between; the game itself keeps its own speed. Your screen's refresh rate has to be as high for you to see them all. Match display: the rate that suits your screen. ||| Le nombre d'images par seconde que le jeu dessine. Au-dessus de 60, le jeu dessine chacune avec la caméra et les personnages dans leur position intermédiaire ; le jeu lui-même garde sa vitesse. Pour toutes les voir, la fréquence de votre écran doit être aussi élevée. Adapté à l'écran : la valeur qui convient au vôtre.
+Fast (Mailbox) ||| Rapide (Mailbox)
+Adaptive (Relaxed) ||| Adaptative (Relaxed)
+VSync ||| VSync
+On (the default): classic vsync - each frame waits for the screen's next refresh, no tearing (a late frame waits a whole refresh; with G-Sync / FreeSync the screen follows the game instead). Fast (Mailbox): no tearing and no waiting - the screen shows the newest finished frame at each refresh. Adaptive (Relaxed): as On, but a late frame goes out at once (tearing only then). Off: frames go out the moment they're done - the lowest input delay, with tearing. Where the GPU or driver lacks one, the closest it has is used. ||| Activé (par défaut) : vsync classique, chaque image attend le prochain rafraîchissement de l'écran, sans déchirure (une image en retard attend un rafraîchissement entier ; avec G-Sync / FreeSync, c'est l'écran qui suit le jeu). Rapide (Mailbox) : ni déchirure ni attente, l'écran montre à chaque rafraîchissement la dernière image terminée. Adaptative (Relaxed) : comme Activé, mais une image en retard sort aussitôt (déchirure seulement à ce moment). Désactivé : les images sortent dès qu'elles sont prêtes, le délai le plus court, avec des déchirures. Si la carte ou son pilote n'a pas l'un d'eux, le plus proche est utilisé.
+Resolution ||| Résolution
+Rendering at %.0f x %.0f. ||| Rendu en %.0f x %.0f.
+Internal resolution ||| Résolution interne
+Bilinear ||| Bilinéaire
+Anti-aliasing ||| Anticrénelage
+Smooths jagged edges of the game image before it is scaled to the window. SMAA: finds the edges and blends only along them, so textures stay sharp (the better look). FXAA: one quick pass that softens every high-contrast edge - the lightest on the GPU, a little softer. Most useful at a lower internal resolution. (MSAA isn't offered: the game lights its scene in several full-screen passes after the geometry, where MSAA has nothing to work on - a higher internal resolution, 2x and up, is the supersampling that works.) ||| Adoucit les bords en escalier de l'image avant sa mise à l'échelle. SMAA : repère les bords et ne mélange que là, les textures restent nettes (le plus beau). FXAA : une passe rapide qui adoucit tous les bords contrastés ; le plus léger pour la carte graphique, un peu plus flou. Surtout utile avec une résolution interne basse. (Pas de MSAA : le jeu éclaire la scène en plusieurs passes plein écran après la géométrie, où le MSAA ne peut rien faire ; ce qui marche, c'est une résolution interne de 2x ou plus.)
+Smooths jagged edges. Off: the sharpest picture, with stair-stepped edges. Original: the game's own smoothing (FXAA), as on the Switch - quick, and it softens the whole picture a little. SMAA: instead of the game's, blends only along the edges it finds, so textures stay sharper. Changes at once. ||| Lisse les bords crénelés. Désactivé : l'image la plus nette, avec des bords en escalier. Original : le lissage du jeu (FXAA), comme sur la Switch ; rapide, il adoucit un peu toute l'image. SMAA : à la place de celui du jeu, ne mélange que le long des bords trouvés, les textures restent plus nettes. Effet immédiat.
+Upscaling ||| Mise à l'échelle
+Upscale method ||| Méthode de mise à l'échelle
+How the picture is upscaled to the window. Off: the game renders plainly at the internal resolution and is scaled with plain bilinear filtering. AMD FSR 1: edge-aware upscaling and sharpening of each frame. Mitchell-Netravali: a smooth bicubic filter, softer and without added sharpening. For either, set Internal resolution below your screen's (75% for example); at your screen's resolution there is nothing to scale. Changes during play. ||| Comment l'image est agrandie à la taille de la fenêtre. Désactivé : le jeu est rendu à la résolution interne et agrandi par un simple filtre bilinéaire. AMD FSR 1 : agrandit en respectant les bords et accentue chaque image. Mitchell-Netravali : un filtre bicubique doux, plus tendre et sans netteté ajoutée. Pour l'un ou l'autre, réglez la résolution interne sous celle de votre écran (75%, par exemple) ; à la résolution de l'écran, il n'y a rien à agrandir. Change pendant que vous jouez.
+FSR 1 RCAS sharpening. 0% bypasses the pass. ||| Netteté RCAS de FSR 1. À 0%, elle n'est pas appliquée.
+Image ||| Image
+Game ||| Jeu
+Keeps ground, roads and walls seen at a shallow angle sharp into the distance. Only surface textures are raised; shadows and screen effects keep the game's setting. Original: the level the game asks for, as on the Switch. ||| Garde nets au loin le sol, les chemins et les murs vus de biais. Seules les textures des surfaces sont améliorées ; les ombres et les effets d'écran gardent le réglage du jeu. Original: le niveau demandé par le jeu, comme sur Switch.
+Anisotropic filtering ||| Filtrage anisotrope
+High ||| Élevé
+Ultra ||| Ultra
+Surface textures use a sharper level of detail: crisper ground, walls and clothing at a distance and at high resolutions. High: half a level sharper, Ultra: a full level. Fine patterns can shimmer a little more without anti-aliasing. Original: as on the Switch. ||| Les textures utilisent un niveau de détail plus fin : sol, murs et vêtements plus nets au loin et en haute résolution. Élevé : un demi-niveau plus net ; Ultra : un niveau entier. Les motifs fins peuvent scintiller un peu plus sans anticrénelage. Original: comme sur Switch.
+Texture detail ||| Détail des textures
+High (2x) ||| Élevée (2x)
+Ultra (4x) ||| Ultra (4x)
+Shadow quality ||| Qualité des ombres
+Draws the game's shadow maps at 2x or 4x their size: sharper, steadier shadow edges without the stair steps. Costs some GPU time and video memory (Ultra: about 300 MB more). Switch: as on the Switch. Applies after restarting the game. ||| Dessine les textures d'ombre à 2 ou 4 fois leur taille : des bords plus nets et plus stables, sans escaliers. Coûte un peu de temps de calcul et de mémoire vidéo (Ultra : environ 300 Mo de plus). Switch : comme sur Switch. Pris en compte au prochain lancement du jeu.
+Smooth color gradients ||| Dégradés de couleur doux
+Fixes color banding: in night skies, fog, water and dark rooms the game's colors change in visible steps (bands or rings) instead of a smooth fade - on the Switch too. On: the game's picture is kept in more precise colors until it reaches the screen, with a fine, invisible grain there that hides the steps. Costs almost nothing. Off: the picture exactly as on the Switch. ||| Corrige les bandes de couleur : dans les ciels nocturnes, la brume, l'eau et les lieux sombres, les couleurs du jeu changent par paliers visibles (bandes ou anneaux) au lieu d'un dégradé, sur Switch aussi. Activé : l'image garde des couleurs plus précises jusqu'à l'écran, où un grain fin et invisible cache les paliers. Ne coûte presque rien. Désactivé : l'image exactement comme sur Switch.
+Frame rate counter ||| Compteur de FPS
+Show FPS ||| Afficher les FPS
+Shows the frame rate in the top right corner. ||| Affiche le nombre d'images par seconde en haut à droite.
+Performance overlay ||| Panneau de performances
+Shows the frame rate and frame times with a graph, GPU / CPU / memory use, temperatures and power where your PC reports them, and the upscaler and resolution. Hidden while this menu is open. Choose its parts below. ||| Affiche les FPS et la durée des images avec un graphique, l'utilisation de la carte graphique, du processeur et de la mémoire, les températures et la consommation si votre PC les indique, ainsi que la mise à l'échelle et la résolution. Masqué tant que ce menu est ouvert. Choisissez ses éléments ci-dessous.
+Top right ||| En haut à droite
+Top left ||| En haut à gauche
+Bottom right ||| En bas à droite
+Bottom left ||| En bas à gauche
+Small ||| Petite
+Medium ||| Moyenne
+Large ||| Grande
+Overlay position ||| Position du panneau
+The corner of the picture the performance overlay sits in. ||| Le coin de l'image où se trouve le panneau de performances.
+Overlay size ||| Taille du panneau
+The size of the performance overlay's text. ||| La taille du texte du panneau de performances.
+Overlay background ||| Fond du panneau
+How solid the overlay's background is. 0% shows only the text. ||| L'opacité du fond du panneau. À 0%, seul le texte est visible.
+Show GPU ||| Afficher la carte graphique
+GPU use, temperature, power draw, video memory and clock speed. Temperature, power and clock need an NVIDIA card, or Linux with an AMD or Intel one. ||| Utilisation, température, consommation, mémoire vidéo et fréquence de la carte graphique. La température, la consommation et la fréquence demandent une carte NVIDIA, ou Linux avec une AMD ou Intel.
+Show CPU ||| Afficher le processeur
+CPU use, the game's own share of it, and on Linux the CPU's temperature. ||| L'utilisation du processeur, la part du jeu et, sous Linux, sa température.
+Show memory ||| Afficher la mémoire
+The PC's memory in use, and the game's own. ||| La mémoire du PC utilisée, et celle du jeu.
+Show frame time graph ||| Afficher le graphique des durées
+A line of the last frames' times: flat when the game runs evenly, a spike at each hitch. ||| Une ligne avec la durée des dernières images : plate quand le jeu est régulier, un pic à chaque saccade.
+Show hardware names ||| Afficher les noms du matériel
+The names of the graphics card and the processor. ||| Les noms de la carte graphique et du processeur.
+Show upscaler and resolution ||| Afficher échelle et résolution
+The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| La mise à l'échelle et l'anticrénelage utilisés, et la résolution interne du jeu à côté de sa taille à l'écran.
+Optimizations ||| Optimisations
+On + Boost ||| Activé + Boost
+Low latency (NVIDIA Reflex) ||| Faible latence (NVIDIA Reflex)
+Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Moins de délai entre vos actions et l'image : le jeu commence chaque image le plus tard possible au lieu d'en mettre plusieurs en attente. Boost garde aussi la carte graphique à haute fréquence. Toujours activé avec la génération d'images DLSS. Pris en compte au prochain démarrage du jeu.
+NVIDIA graphics cards only: not available with this one. ||| Cartes NVIDIA uniquement : indisponible avec celle-ci.
+Shaders ||| Shaders
+No ||| Non
+Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Oui : les shaders du jeu et les états enregistrés en jouant sont compilés au prochain lancement (une fenêtre montre la progression ; quelques minutes). À utiliser après une mise à jour du pilote graphique ou la visite de nouvelles zones. Non : rien de plus au démarrage.
+Asynchronous shader building ||| Compilation asynchrone des shaders
+On: when something is drawn before its shader is ready, the game keeps running and the object appears a moment later (or the picture is held for a frame) - no stutter. Off: nothing is ever missing, but the game pauses while the shader builds (a short hitch). ||| Activé : si quelque chose est dessiné avant que son shader soit prêt, le jeu continue et l'objet apparaît un instant plus tard (ou l'image est gardée un instant), sans saccade. Désactivé : rien ne manque jamais, mais le jeu s'arrête le temps de compiler le shader (une courte saccade).
+Sound ||| Son
+Volume ||| Volume
+The game's volume. 100% is the game's own level; above it, louder. ||| Le volume du jeu. 100% est le niveau d'origine ; au-dessus, plus fort.
+Stereo ||| Stéréo
+5.1 surround ||| Surround 5.1
+Audio output ||| Sortie audio
+What the game mixes for. 5.1 surround: the game's own 5.1 mix (front, centre, subwoofer, rear) - needs a 5.1 or 7.1 speaker setup in your system's sound settings. Stereo: two channels. Until you pick one: 5.1 when your sound device is set up with 6 or more channels. Applies the next time the game starts. ||| Ce pour quoi le jeu mixe le son. Surround 5.1 : le mixage 5.1 du jeu (avant, centre, caisson, arrière) ; demande une installation 5.1 ou 7.1 dans les réglages de son du système. Stéréo : deux canaux. Tant que vous ne choisissez pas : 5.1 si votre périphérique a 6 canaux ou plus. Pris en compte au prochain démarrage du jeu.
+Mute in background ||| Couper le son en arrière-plan
+No sound while the game's window isn't in front (another window is active). The sound comes back as soon as you switch back. ||| Pas de son quand la fenêtre du jeu n'est pas devant (une autre est active). Le son revient dès que vous y retournez.
+Updates ||| Mises à jour
+This version ||| Cette version
+The version of {app} you're running. ||| La version de {app} que vous utilisez.
+Looks for a newer release on the project's GitHub page. ||| Cherche une version plus récente sur la page GitHub du projet.
+Not set up ||| Non configuré
+This build has no update source. ||| Cette version n'a pas de source de mise à jour.
+Check now ||| Vérifier
+Checking... ||| Vérification...
+Up to date ||| À jour
+%s available ||| %s disponible
+Downloading %.0f%% ||| Téléchargement %.0f%%
+%s installed ||| %s installée
+Didn't work ||| Échec
+Check for updates ||| Rechercher des mises à jour
+Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| Télécharge %s depuis GitHub et remplace les fichiers du programme de cette installation. Les fichiers du jeu, les sauvegardes et les réglages restent. Après le redémarrage, le code du jeu est préparé à nouveau pour la nouvelle version si nécessaire (quelques minutes, une seule fois).
+Download and install ||| Télécharger et installer
+Restart now ||| Redémarrer maintenant
+Starts the new version. Progress since your last save is lost. ||| Lance la nouvelle version. La progression depuis la dernière sauvegarde est perdue.
+What's new ||| Nouveautés
+Opens the release's page on GitHub in your browser. ||| Ouvre la page GitHub de cette version dans votre navigateur.
+Project page ||| Page du projet
+Opens the project's GitHub page in your browser. ||| Ouvre la page GitHub du projet dans votre navigateur.
+Check at start ||| Vérifier au démarrage
+Looks for a new release each time the game starts (in the background; only GitHub is contacted, and nothing about you or your game is sent). ||| Cherche une nouvelle version à chaque démarrage du jeu (en arrière-plan ; seul GitHub est contacté, et rien sur vous ni votre jeu n'est envoyé).
+Quit ||| Quitter
+Quit to Desktop ||| Quitter vers le bureau
+Progress since your last save will be lost. ||| La progression depuis la dernière sauvegarde sera perdue.
+Restore defaults? ||| Rétablir les réglages ?
+Every setting goes back to the default: the game looks and runs as on the Switch, fullscreen at your display's resolution. ||| Tous les réglages reviennent à leur valeur par défaut : le jeu s'affiche et fonctionne comme sur Switch, en plein écran à la résolution de votre écran.
+Kept: your controls, languages, graphics card and volume. Your current settings are saved as a backup file next to settings.ini. ||| Conservés : les commandes, les langues, la carte graphique et le volume. Vos réglages actuels sont enregistrés dans une copie à côté de settings.ini.
+Cancel ||| Annuler
+Restore defaults ||| Rétablir les réglages
+The backup couldn't be written: nothing was changed. ||| La copie n'a pas pu être enregistrée : rien n'a été changé.
+Defaults restored. Your old settings: %s ||| Réglages par défaut rétablis. Vos anciens réglages : %s
+Defaults restored. ||| Réglages par défaut rétablis.
+Menu language ||| Langue du menu
+This menu's own language, and the configuration screen's. Until you pick one: the game's language when the menu has a translation for it, else English. Changes at once. The game's own text language is System language, below. ||| La langue de ce menu et de l'écran de configuration. Tant que vous n'en choisissez pas : celle du jeu si le menu y est traduit, sinon l'anglais. Change immédiatement. La langue des textes du jeu est Langue du système, plus bas.
+System language ||| Langue du système
+Language ||| Langue
+The game's text language. Until you pick one it follows your system's language. The game reads it only as it starts: Restart now (below) applies it. ||| La langue des textes du jeu. Tant que vous n'en choisissez pas, elle suit celle de votre système. Le jeu ne la lit qu'au démarrage : Redémarrer maintenant (plus bas) l'applique.
+Press again to confirm ||| Appuyez encore pour confirmer
+Starts the game again at once, in the language chosen above - the window stays open. Progress since the game last saved is lost. Press twice: the first press asks. ||| Relance aussitôt le jeu dans la langue choisie ci-dessus ; la fenêtre reste ouverte. La progression depuis la dernière sauvegarde du jeu est perdue. Appuyez deux fois : la première demande confirmation.
+Controls ||| Commandes
+Camera ||| Caméra
+Invert camera left / right ||| Inverser caméra gauche / droite
+Invert camera up / down ||| Inverser caméra haut / bas
+Invert first person up / down ||| Inverser vue subjective haut / bas
+Keyboard and mouse ||| Clavier et souris
+Button prompts ||| Icônes de boutons
+The game's button icons. Auto switches them as you play: the keys you bound after you use the keyboard or mouse, the controller's own buttons after you use a controller (on a Steam Deck or a Legion Go 2, the console's). The others always show that device's. ||| Les icônes de boutons du jeu. Automatique les change pendant que vous jouez : vos touches quand vous utilisez le clavier ou la souris, les boutons de votre manette quand vous utilisez une manette (sur un Steam Deck ou une Legion Go 2, ceux de la console). Les autres choix montrent toujours ceux de cet appareil.
+Touch screen ||| Écran tactile
+Touch ||| Tactile
+What the tutorials show when you tap or click: a finger on the screen, or the mouse. Auto: the finger after a tap on a handheld's screen, and in game mode (gamescope, where a tap reaches the game as a mouse click) after any click. Touch or Mouse always show that one. Only what is shown changes: the touch screen and the mouse both keep working whichever you choose. ||| Ce que montrent les tutoriels quand vous touchez ou cliquez : un doigt sur l'écran, ou la souris. Automatique : le doigt après un toucher sur l'écran d'une console portable, et en mode jeu (gamescope, où un toucher arrive au jeu comme un clic de souris) après n'importe quel clic. Tactile ou Souris montrent toujours celui-là. Seul l'affichage change : l'écran tactile et la souris fonctionnent toujours, quel que soit votre choix.
+Motion controls ||| Commandes par mouvement
+Done ||| Terminé
+Motion from a DSU server ||| Mouvement d'un serveur DSU
+Vibration ||| Vibrations
+The controller's rumble, as the game sends it (the Switch's HD rumble on the controller's motors). Off: no rumble at all. DualSense and Switch Pro controllers use their own motors through it. ||| Les vibrations de la manette, telles que le jeu les envoie (les vibrations HD de la Switch sur les moteurs de la manette). Désactivé : aucune vibration. Les manettes DualSense et Switch Pro utilisent leurs propres moteurs.
+Vibration strength ||| Force des vibrations
+How strong the controller's rumble is. ||| La force des vibrations de la manette.
+Switch 2 controllers (Bluetooth) ||| Manettes Switch 2 (Bluetooth)
+The Switch 2 Pro Controller and Joy-Con 2 over Bluetooth, with their gyro and the game's HD rumble - no other program needed. Applies at the next start. Then hold the small Sync button on the controller until its lights sweep; after that any button reconnects it. Don't pair it in Windows' Bluetooth settings: the game connects it. ||| La manette Switch 2 Pro et les Joy-Con 2 en Bluetooth, avec leur gyroscope et les vibrations HD du jeu ; aucun autre programme requis. Pris en compte au prochain démarrage. Maintenez alors le petit bouton de synchronisation de la manette jusqu'à ce que ses voyants défilent ; ensuite, n'importe quel bouton la reconnecte. Ne l'associez pas dans les réglages Bluetooth de Windows : c'est le jeu qui la connecte.
+Adaptive triggers ||| Gâchettes adaptatives
+Sticks ||| Sticks
+Left stick deadzone ||| Zone morte du stick gauche
+How far the left stick moves before it counts. Raise it if the character moves on its own. The default is 5%. ||| La distance que parcourt le stick gauche avant d'être pris en compte. Augmentez-la si le personnage bouge tout seul. La valeur par défaut est 5%.
+Now: %3.0f%% of a full tilt ||| Maintenant : %3.0f%% d'une inclinaison complète
+Left stick range ||| Course du stick gauche
+How much of a full tilt the left stick's end gives. Above 100% a full tilt comes before the stick's end (a worn or small stick that doesn't reach it); below 100% the stick's end gives less. ||| La part d'inclinaison complète que donne le stick gauche en butée. Au-dessus de 100%, l'inclinaison complète arrive avant la butée (pour un stick usé ou petit qui ne l'atteint pas) ; en dessous de 100%, la butée donne moins.
+Restore control defaults ||| Rétablir les commandes
+Vibration, motion (gyro), sticks and deadzones, the mouse and the controller type go back to their defaults - as on the Switch where the Switch has the setting. Your button bindings stay (the buttons above the table reset those). Press twice: the first press asks. ||| Les vibrations, le mouvement (gyroscope), les sticks et leurs zones mortes, la souris et le type de manette reviennent à leur valeur par défaut, comme sur Switch quand elle a ce réglage. Vos attributions de boutons restent. Appuyez deux fois : la première demande confirmation.
+Enter your name ||| Entrez votre nom
+Enter  confirm      Esc  cancel      (%d / %d) ||| Entrée  valider      Échap  annuler      (%d / %d)
+OK ||| OK
+Audio ||| Audio
+Graphics ||| Graphismes
+Accessibility ||| Accessibilité
+Layout ||| Schéma
+Enter ||| Entrée
+Left ||| Gauche
+Right ||| Droite
+Up ||| Haut
+Down ||| Bas
+Select ||| Choisir
+Play ||| Jouer
+Left / Right ||| Gauche / Droite
+Up / Down ||| Haut / Bas
+Move ||| Déplacer
+Category ||| Catégorie
+Change ||| Changer
+Native AA ||| AA natif
+Upscaler: %s | Anti-aliasing: %s ||| Mise à l'échelle : %s | Anticrénelage : %s
+Update %s available ||| Mise à jour %s disponible
+F1 > Updates to install it ||| F1 > Mises à jour pour l'installer
+Which screen the game shows on. ||| L'écran sur lequel le jeu s'affiche.
+Your main screen. ||| Votre écran principal.
+A window, borderless full screen, or exclusive full screen. ||| Une fenêtre, le plein écran sans bordure ou le plein écran exclusif.
+Borderless (the default). ||| Sans bordure (par défaut).
+The size of the window, or of the screen mode in exclusive full screen. ||| La taille de la fenêtre, ou du mode d'affichage en plein écran exclusif.
+How many times a second the screen updates (exclusive full screen only). ||| Combien de fois par seconde l'écran se rafraîchit (plein écran exclusif uniquement).
+The one shown first (the default): the highest a multiple of the frame rate. ||| La première affichée (par défaut) : la plus élevée qui soit un multiple des FPS.
+Lines the frames up with the screen's refreshes, so the picture never tears (splits in two). ||| Aligne les images sur les rafraîchissements de l'écran, pour que l'image ne se coupe jamais en deux.
+On for the smoothest picture (the default). Off for the lowest input delay. Fast if you see tearing. ||| Activé pour l'image la plus fluide (par défaut). Désactivé pour le délai le plus court. Rapide si vous voyez des déchirures.
+The picture's shape. 16:9 is the Switch's. ||| La forme de l'image. 16:9 est celle de la Switch.
+16:9 for the Switch's picture; Match display to fill your screen. ||| 16:9 pour l'image de la Switch ; Adapté à l'écran pour remplir le vôtre.
+How many pixels the game draws: more is sharper but more work for the graphics card. ||| Le nombre de pixels que le jeu dessine : plus il y en a, plus c'est net, mais plus la carte graphique travaille.
+How a lower resolution is stretched to the window. ||| Comment une résolution plus basse est étirée à la taille de la fenêtre.
+Smooths jagged edges. ||| Adoucit les bords en escalier.
+Original (the default), as on the Switch. SMAA for sharper textures. ||| Original (par défaut), comme sur la Switch. SMAA pour des textures plus nettes.
+Draws fewer pixels and rebuilds a sharp picture from them, for more FPS. ||| Dessine moins de pixels et en reconstruit une image nette, pour plus de FPS.
+Off on a fast PC (the default). When you need more FPS: AMD FSR 1 for a sharper picture, Mitchell-Netravali for a softer one. ||| Désactivé sur un PC rapide (par défaut). S'il vous faut plus de FPS : AMD FSR 1 pour une image plus nette, Mitchell-Netravali pour une image plus douce.
+Shortens the delay between pressing a button and seeing it (NVIDIA cards). ||| Réduit le délai entre l'appui sur un bouton et son effet à l'écran (cartes NVIDIA).
+Off (the default). On if you want the lowest input delay. ||| Désactivé (par défaut). Activé si vous voulez le délai le plus court.
+How much FSR 1 sharpens the picture. ||| La netteté que FSR 1 ajoute à l'image.
+90% (the default). ||| 90% (par défaut).
+Off (the default). ||| Désactivé (par défaut).
+Keeps ground and walls sharp when seen at a shallow angle in the distance. ||| Garde nets au loin le sol et les murs vus de biais.
+Original (the default, as on the Switch). 16x for sharper ground at almost no cost. ||| Original (par défaut, comme sur Switch). 16x pour un sol plus net, presque gratuitement.
+Sharper surface textures in the distance. ||| Des textures plus nettes au loin.
+Switch (the default, as on the Switch). ||| Switch (par défaut, comme sur Switch).
+Original (the default, as on the Switch). ||| Original (par défaut, comme sur Switch).
+Sharper, steadier shadow edges. ||| Des bords d'ombre plus nets et plus stables.
+Switch (the default). High or Ultra on a fast graphics card. ||| Switch (par défaut). Élevée ou Ultra avec une carte graphique rapide.
+Removes the visible color bands in skies, fog and dark areas. ||| Supprime les bandes de couleur visibles dans le ciel, la brume et les zones sombres.
+On (the default). ||| Activé (par défaut).
+How many frames a second the game draws. The Switch draws 60. ||| Le nombre d'images par seconde que le jeu dessine. La Switch en dessine 60.
+60 FPS (the default, as on the Switch). Your screen's rate if your PC holds it steadily. ||| 60 FPS (par défaut, comme sur Switch). La fréquence de votre écran si votre PC la tient.
+A small frame rate counter in the corner. ||| Un petit compteur de FPS dans le coin.
+Frame rate, frame times, and how busy the graphics card, CPU and memory are. ||| Les FPS, la durée des images et la charge de la carte graphique, du processeur et de la mémoire.
+Off (the default). On to find out why a scene is slow. ||| Désactivé (par défaut). Activez-le pour savoir pourquoi une scène est lente.
+Where the performance overlay sits. ||| L'emplacement du panneau de performances.
+Bottom left (the default), or as you like. ||| En bas à gauche (par défaut), ou selon vos goûts.
+How big the performance overlay's text is. ||| La taille du texte du panneau de performances.
+As you like. ||| Selon vos goûts.
+How solid the performance overlay's background is. ||| L'opacité du fond du panneau de performances.
+A part of the performance overlay. ||| Un élément du panneau de performances.
+Prepares all of the game's shaders again at the next start (a few minutes). ||| Prépare à nouveau tous les shaders du jeu au prochain démarrage (quelques minutes).
+Only after a graphics driver update, or if stutter comes back. ||| Seulement après une mise à jour du pilote graphique, ou si les saccades reviennent.
+Keeps the game running while a new effect's shader is being prepared, instead of pausing. ||| Le jeu continue pendant que le shader d'un nouvel effet se prépare, au lieu de s'arrêter.
+On (the default): no stutter. ||| Activé (par défaut) : pas de saccades.
+The game's volume. ||| Le volume du jeu.
+100% (the default). ||| 100% (par défaut).
+Stereo or 5.1 surround sound. ||| Son stéréo ou surround 5.1.
+What your sound device has (the default). ||| Ce qu'a votre périphérique audio (par défaut).
+No sound while another window is in front. ||| Pas de son quand une autre fenêtre est devant.
+As you like (off by default). ||| Selon vos goûts (désactivé par défaut).
+Looks for a new version each time the game starts. ||| Cherche une nouvelle version à chaque démarrage du jeu.
+Your system's language (the default). ||| La langue de votre système (par défaut).
+Off (the default). On to play with a Switch 2 Pro Controller or Joy-Con 2. ||| Désactivé (par défaut). Activé pour jouer avec une manette Switch 2 Pro ou des Joy-Con 2.
+5% (the default). Higher if the character moves on its own. ||| 5% (par défaut). Plus si le personnage bouge tout seul.
+5% (the default). Higher if the camera or the map pointer drifts on its own. ||| 5% (par défaut). Plus si la caméra ou le pointeur de la carte bougent tout seuls.
+100% (the default), then to taste. ||| 100% (par défaut), puis selon vos goûts.
+Auto (the default): they switch as you play. ||| Automatique (par défaut) : elles changent pendant que vous jouez.
+(Recommended) ||| (Recommandé)
+Not available on this PC (greyed out): ||| Indisponible sur ce PC (en gris) :
+(Default: %s) ||| (Par défaut : %s)
+Enter text ||| Entrez le texte
+Delete ||| Suppr
+A  type      B  delete      Start / +  OK      (%d / %d) ||| A  écrire      B  effacer      Start / +  OK      (%d / %d)
+Compiling pipelines  %d / %d ||| Compilation des pipelines  %d / %d
+Compiling shaders  %d / %d ||| Compilation des shaders  %d / %d
+That isn't a folder ||| Ce n'est pas un dossier
+Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Choisissez le dossier qui contient exefs et romfs. Les fichiers NSP et XCI ne peuvent pas être utilisés.
+That folder has an NSP or XCI file ||| Ce dossier contient un fichier NSP ou XCI
+Those can't be used. Choose a folder that has exefs and romfs inside. ||| Ils ne peuvent pas être utilisés. Choisissez un dossier qui contient exefs et romfs.
+That folder can't be read ||| Ce dossier ne peut pas être lu
+Choose a folder you have access to. ||| Choisissez un dossier auquel vous avez accès.
+The romfs folder is missing ||| Le dossier romfs est absent
+Choose a folder that has both exefs and romfs inside. ||| Choisissez un dossier qui contient exefs et romfs.
+The exefs folder is missing ||| Le dossier exefs est absent
+The game isn't in that folder ||| Le jeu n'est pas dans ce dossier
+Choose the folder that has exefs and romfs inside. ||| Choisissez le dossier qui contient exefs et romfs.
+That is {app}'s own folder ||| C'est le dossier de {app} lui-même
+Choose the folder with your own copy of the game. ||| Choisissez le dossier de votre copie du jeu.
+This isn't {game} ||| Ce n'est pas {game}
+This copy is version %s ||| Cette copie est la version %s
+{app} needs another version of the game. ||| {app} a besoin d'une autre version du jeu.
+This copy is incomplete ||| Cette copie est incomplète
+The sdk file is missing from exefs. Choose a folder with the complete game. ||| Le fichier sdk est absent d'exefs. Choisissez un dossier avec le jeu complet.
+Looking for the game files... ||| Recherche des fichiers du jeu...
+Installing needs about %.0f GB free on this drive. Free some space or choose another install folder. ||| L'installation demande environ %.0f Go libres sur ce disque. Libérez de l'espace ou choisissez un autre dossier d'installation.
+Not enough free space ||| Espace libre insuffisant
+Copying the game code... ||| Copie du code du jeu...
+Setup didn't finish ||| L'installation ne s'est pas terminée
+Copying the game code failed. ||| La copie du code du jeu a échoué.
+Copying the videos failed. ||| La copie des vidéos a échoué.
+Writing the game data... ||| Écriture des données du jeu...
+Writing the game data failed:  ||| L'écriture des données du jeu a échoué : 
+The game code builder is missing ||| Le programme qui prépare le code du jeu est absent
+Download {app} again and keep everything in its folder together (the zig and recompgen folders). ||| Téléchargez à nouveau {app} et gardez ensemble tout le contenu de son dossier (les dossiers zig et recompgen).
+(the zig folder) doesn't run ||| (le dossier zig) ne fonctionne pas
+The game code builder can't run ||| Le programme qui prépare le code du jeu ne fonctionne pas
+Its compiler (zig\\zig.exe) is probably damaged. Download the release again, extract all of it, and check that your antivirus didn't change the zig folder. ||| Son compilateur (zig\\zig.exe) est sans doute endommagé. Téléchargez à nouveau la version, extrayez-la en entier et vérifiez que votre antivirus n'a pas modifié le dossier zig.
+The game code couldn't be converted ||| Le code du jeu n'a pas pu être converti
+Make sure there's about 2 GB free and try again. ||| Vérifiez qu'il y a environ 2 Go libres et réessayez.
+Game files incomplete ||| Fichiers du jeu incomplets
+Choose your game again. ||| Choisissez à nouveau votre jeu.
+Compiling shaders... ||| Compilation des shaders...
+not here ||| absent
+No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Pas encore de fichiers du jeu : choisissez votre jeu extrait (le dossier avec exefs et romfs).
+Ready to play ||| Prêt à jouer
+Setup didn't start ||| L'installation n'a pas démarré
+Try again. ||| Réessayez.
+Version ||| Version
+Your game ||| Votre jeu
+Confirm ||| Confirmer
+Install ||| Installer
+The game's shaders are turned into ones your GPU runs, once, before playing. Without it they are made the first time each one is needed, which shows as short stutters for a while. It takes a few minutes and is only needed again after an update that changes them, or when you ask for it in the menu. ||| Les shaders du jeu sont convertis pour votre carte graphique, une seule fois, avant de jouer. Sinon, chacun est créé la première fois qu'il sert, ce qui se traduit par de courtes saccades pendant un moment. Cela prend quelques minutes et n'est refait qu'après une mise à jour qui les change, ou si vous le demandez dans le menu.
+Compile the shaders now? ||| Compiler les shaders maintenant ?
+Compile now ||| Compiler maintenant
+Later ||| Plus tard
+Starts without compiling. The shaders are made while you play, which shows as short stutters, and you are asked again at the next start. ||| Démarre sans compiler. Les shaders sont créés pendant que vous jouez, avec de courtes saccades, et la question revient au prochain démarrage.
+Step 1 of 3: translating the game's shaders ||| Étape 1 sur 3 : conversion des shaders du jeu
+Step 2 of 3: compiling them for your GPU ||| Étape 2 sur 3 : compilation pour votre carte graphique
+Step 3 of 3: compiling the recorded pipelines ||| Étape 3 sur 3 : compilation des pipelines enregistrés
+finding the game's shaders... ||| recherche des shaders du jeu...
+%d:%02d so far, about %d:%02d left in this step ||| %d:%02d écoulées, encore environ %d:%02d pour cette étape
+%d:%02d so far ||| %d:%02d écoulées
+Compiling the shaders ||| Compilation des shaders
+Stop and play ||| Arrêter et jouer
+What is compiled so far is kept; the rest is made while you play. ||| Ce qui est déjà compilé est gardé ; le reste est créé pendant que vous jouez.
+The game closed unexpectedly last time ||| Le jeu s'est fermé de façon inattendue la dernière fois
+No error was recorded: the system may have ended the game (for example, when it ran out of memory), or it was forced to close. ||| Aucune erreur n'a été enregistrée : le système a peut-être fermé le jeu (par exemple, faute de mémoire), ou sa fermeture a été forcée.
+Continue to the game ||| Continuer vers le jeu
+Copied: paste it into the bug report (Ctrl+V). ||| Copié : collez-le dans le rapport de bug (Ctrl+V).
+Copying... ||| Copie...
+Could not copy it. Attach the file instead. ||| Copie impossible. Joignez plutôt le fichier.
+To report it: paste its text into the bug report. ||| Pour le signaler : collez son texte dans le rapport de bug.
+Copy the crash report ||| Copier le rapport de plantage
+Copy ||| Copier
+Show the report file ||| Afficher le fichier du rapport
+Open ||| Ouvrir
+Save and close ||| Enregistrer et fermer
+Choose another folder ||| Choisir un autre dossier
+No usable game in %s ||| Pas de jeu utilisable dans %s
+Checking your game... ||| Vérification de votre jeu...
+Drop your game's folder here ||| Déposez ici le dossier de votre jeu
+This takes a moment ||| Un petit instant
+or select to browse for it ||| ou appuyez pour le chercher
+Installs to ||| S'installe dans
+It takes several minutes and is done only once. ||| Cela prend plusieurs minutes et n'est fait qu'une fois.
+You can keep using your PC. ||| Vous pouvez continuer à utiliser votre PC.
+Getting the game ready for this version. A few minutes, only once. ||| Préparation du jeu pour cette version. Quelques minutes, une seule fois.
+About %d min left. You can keep using your PC. ||| Encore environ %d min. Vous pouvez continuer à utiliser votre PC.
+Game data ||| Données du jeu
+Game code ||| Code du jeu
+Copying the levels, music and textures ||| Copie des niveaux, de la musique et des textures
+Converting it for your PC ||| Conversion pour votre PC
+Preparing them for your graphics card, so the game doesn't stutter ||| Préparation pour votre carte graphique, pour que le jeu ne saccade pas
+Waiting ||| En attente
+Try again ||| Réessayer
+Report the problem with {exe}.log, from the install folder. ||| Signalez le problème avec {exe}.log, dans le dossier d'installation.
+Your copy of the game was not changed. ||| Votre copie du jeu n'a pas été modifiée.
+In the game, Esc opens the menu. On a controller, press its two middle buttons together. ||| Dans le jeu, Échap ouvre le menu. Avec une manette, appuyez à la fois sur ses deux boutons centraux.
+If you close this window, the installation stops. ||| Si vous fermez cette fenêtre, l'installation s'arrête.
+That folder can't be used. Choose one you own, in Documents or on another drive. ||| Ce dossier ne peut pas être utilisé. Choisissez-en un à vous, dans Documents ou sur un autre disque.
+Window size ||| Taille de la fenêtre
+On ||| Activé
+Plus ||| Plus
+Minus ||| Moins
+D-pad Up ||| Croix directionnelle: haut
+D-pad Down ||| Croix directionnelle: bas
+D-pad Left ||| Croix directionnelle: gauche
+D-pad Right ||| Croix directionnelle: droite
+Left stick Up ||| Stick gauche: haut
+Left stick Down ||| Stick gauche: bas
+Left stick Left ||| Stick gauche: gauche
+Left stick Right ||| Stick gauche: droite
+Right stick Up ||| Stick droit: haut
+Right stick Down ||| Stick droit: bas
+Right stick Left ||| Stick droit: gauche
+Right stick Right ||| Stick droit: droite
+done ||| terminé
+failed ||| échec
+DLC: {dlc} ||| DLC : {dlc}
+DLC {dlc} ||| DLC {dlc}
+Optional: if you have it, choose its folder ||| Facultatif : si vous l'avez, choisissez son dossier
+Select to change it ||| Sélectionnez pour le changer
+Select to remove it ||| Sélectionnez pour le retirer
+That folder isn't the DLC ||| Ce dossier n'est pas celui du DLC
+Choose another one or go on without it ||| Choisissez-en un autre ou continuez sans
+Continue ||| Continuer
+Copying the DLC... ||| Copie du DLC...
+The DLC couldn't be copied ||| Impossible de copier le DLC
+Add ||| Ajouter
+Preparing %.0f%% ||| Préparation %.0f%%
+Ready after a restart ||| Prêt après un redémarrage
+Added ||| Ajouté
+Adds the DLC {dlc} from your own copy: choose its folder.\n\nThe game isn't installed or converted again. Your saves and settings stay as they are. ||| Ajoute le DLC {dlc} depuis votre propre copie : choisissez son dossier.\n\nLe jeu n'est ni réinstallé ni reconverti. Vos sauvegardes et réglages restent tels quels.
+The DLC's levels are being copied.\n\nYou can keep playing meanwhile. ||| Les niveaux du DLC sont en cours de copie.\n\nVous pouvez continuer à jouer en attendant.
+That folder isn't the DLC {dlc}.\n\nNothing was changed. You can choose another one. ||| Ce dossier n'est pas celui du DLC {dlc}.\n\nRien n'a été modifié. Vous pouvez en choisir un autre.
+The DLC couldn't be copied. Make sure there's about 1 GB free and try again. ||| Impossible de copier le DLC. Vérifiez qu'il reste environ 1 Go libre et réessayez.
+The DLC {dlc} is copied. It will be in the title menu the next time you open the game. ||| Le DLC {dlc} est copié. Il sera dans le menu titre au prochain lancement du jeu.
+The DLC {dlc} is added. You'll find it in the title menu. ||| Le DLC {dlc} est ajouté. Il se trouve dans le menu titre.
+Closes the game and opens it again, with the DLC.\n\nProgress since your last save will be lost. ||| Ferme le jeu et le rouvre, avec le DLC.\n\nLa progression depuis votre dernière sauvegarde sera perdue.
+Shows the game in HDR on an HDR display: the sun, lava, gems, coins and lit skies go brighter than the game's white, as the game's own lighting has them, instead of being flattened into it. Below the highlights the picture stays the game's. Changes at once. ||| Affiche le jeu en HDR sur un écran HDR : le soleil, la lave, les gemmes, les pièces et les ciels éclairés brillent plus que le blanc du jeu, comme son propre éclairage les a, au lieu d'y être écrasés. Sous les hautes lumières, l'image reste celle du jeu. S'applique tout de suite.
+This display offers no HDR right now: turn HDR on in the system's display settings (Windows: Settings > Display > Use HDR), then here. ||| Cet écran ne propose pas de HDR pour l'instant : activez le HDR dans les paramètres d'affichage du système (Windows : Paramètres > Écran > Utiliser le HDR), puis ici.
+Graphics memory for HDR: ||| Mémoire graphique pour le HDR :
+Tone mapper ||| Mappage des tons
+Vanilla ||| Original
+HDR: the game's tone curve up to its highlights, then on up to Peak brightness - the highlights the Switch flattens into white keep their detail and color. Vanilla: the game's own curve, nothing above its white (the SDR picture shown on an HDR display). ||| HDR : la courbe de tons du jeu jusqu'à ses hautes lumières, puis au-delà jusqu'à la luminosité maximale ; les hautes lumières que la Switch écrase en blanc gardent leurs détails et leur couleur. Original : la courbe du jeu, rien au-dessus de son blanc (l'image SDR affichée sur un écran HDR).
+Peak brightness ||| Luminosité maximale
+Your display's brightest, in nits (its HDR peak; Windows' HDR Calibration app measures it). The brightest highlights roll off to it instead of clipping. ||| Le plus lumineux de votre écran, en nits (son pic HDR ; l'application Étalonnage HDR de Windows le mesure). Les hautes lumières les plus fortes s'en approchent en douceur au lieu d'être coupées.
+Game brightness ||| Luminosité du jeu
+How bright the game's white is in the 3D picture ("paper white"). 203: the HDR reference; higher for a bright room. ||| La luminosité du blanc du jeu dans l'image 3D (« blanc papier »). 203 : la référence HDR ; plus haut pour une pièce lumineuse.
+UI brightness ||| Luminosité de l'interface
+How bright the HUD, the game's menus and this menu are. Lower it if they glare next to the scene. ||| La luminosité du HUD, des menus du jeu et de ce menu. Baissez-la s'ils éblouissent à côté de la scène.
+SDR gamma emulation ||| Émulation du gamma SDR
+On: the game's colors as an SDR display shows them (gamma 2.2) - its intended contrast, deeper shadows. Off: the sRGB curve - lifted, grayer shadows. ||| Activé : les couleurs du jeu comme un écran SDR les affiche (gamma 2,2) – le contraste voulu, des ombres plus profondes. Désactivé : la courbe sRGB – des ombres relevées, plus grises.
+Shadows ||| Ombres
+Bloom ||| Flou lumineux
+Calibrate HDR ||| Étalonner le HDR
+Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Trois étapes pour régler le HDR sur votre écran : sa luminosité maximale, celle du jeu et celle des menus.
+Raise the value bit by bit and stop just as the star disappears into the square: the game then knows how bright your display goes. ||| Augmentez la valeur petit à petit et arrêtez-vous dès que l'étoile disparaît dans le carré : le jeu sait alors jusqu'où va la luminosité de votre écran.
+Adjust until the white card looks like a sheet of white paper in your room: bright, but not dazzling. The game's whites are this bright. ||| Réglez jusqu'à ce que la carte blanche ressemble à une feuille de papier blanc dans votre pièce : lumineuse, sans éblouir. Les blancs du jeu ont cette luminosité.
+The HUD, the game's menus and this menu. Adjust until they read well without glaring next to the game. ||| Le HUD, les menus du jeu et ce menu. Réglez jusqu'à ce qu'ils se lisent bien sans éblouir à côté du jeu.
+You can change these values at any time in Display > HDR, or calibrate again from there. ||| Vous pouvez modifier ces valeurs à tout moment dans Affichage > HDR, ou y relancer l'étalonnage.
+If the star never disappears, leave the highest value: your display goes brighter. ||| Si l'étoile ne disparaît jamais, gardez la valeur la plus haute : votre écran va plus loin.
+Start over ||| Recommencer
+Adjust ||| Régler
+Next ||| Suivant
+Skip ||| Passer
+Player 2 ||| Joueur 2
+Player 3 ||| Joueur 3
+Player 4 ||| Joueur 4
+Player 1 ||| Joueur 1
+Wireless ||| Sans fil
+Report a problem ||| Signaler un problème
+Create a report ||| Créer un rapport
+Saved ||| Enregistré
+Couldn't save it ||| Enregistrement impossible
+Couldn't open the folder ||| Impossible d'ouvrir le dossier
+The report was saved here: ||| Le rapport a été enregistré ici :
+Saves a report for a bug report: this PC, your settings and the game's recent logs.\n\nNothing is sent: you choose what to do with it. ||| Enregistre un rapport pour signaler un bug : ce PC, vos réglages et les journaux récents du jeu.\n\nRien n'est envoyé : c'est vous qui décidez quoi en faire.
+Opens its folder, so you can attach the file to the bug report. ||| Ouvre son dossier pour que vous puissiez joindre le fichier au rapport de bug.
+or ||| ou
+Jump ||| Sauter
+Gobble ||| Gober
+Toss Egg ||| Lancer un œuf
+Pause ||| Pause
+Crouch ||| Se baisser
+Ground Pound ||| Attaque rodéo
+Hold it in the air to flutter ||| Maintenez-le en l'air pour planer
+Swallow enemies to make eggs ||| Gobez des ennemis pour créer des œufs
+Aim with the left stick and throw an egg ||| Visez avec le stick gauche et lancez un œuf
+Move Yoshi ||| Déplacer Yoshi
+Open the game's menu ||| Ouvrir le menu du jeu
+Duck down ||| Yoshi se baisse
+In the air, tilt the stick down ||| En l'air, inclinez le stick vers le bas
+Move around ||| Se déplacer
+Type A ||| Type A
+Type B ||| Type B
+Type C ||| Type C
+ Dynamic: %.0f%% of the display right now. |||  Dynamique : %.0f%% de l'écran en ce moment.
+version ||| version
+Your screen's resolution lets the temporal upscaler choose its usual input size. A fixed resolution overrides that size. At or above the display resolution, upscaling is bypassed. Native AA/DLAA applies at equal sizes. ||| Avec la résolution de votre écran, l'upscaler temporel choisit sa taille d'entrée habituelle. Une résolution fixe la remplace. À la résolution de l'écran ou au-dessus, il n'y a pas d'upscaling. L'AA natif/DLAA s'applique à taille égale.
+Preparing shaders ||| Préparation des shaders
+Translating shaders ||| Traduction des shaders
+Compiling shaders ||| Compilation des shaders
+Compiling pipelines ||| Compilation des pipelines
+Once only: the game starts when this ends. ||| Une seule fois : le jeu démarre à la fin.
+Closing this window skips it (stutters while playing). ||| Fermer cette fenêtre l'ignore (saccades en jouant).
+HUD position ||| Position du HUD
+Centered ||| Centré
+Edges ||| Bords
+Where the level's counters go in a picture wider than 16:9: the coins, the time, the score. Edges: at the picture's edges, like the pause menu. Centered: where the Switch has them, in the middle. The steps between bring them closer on very wide screens. The hearts stay with Yoshi. Only with Aspect ratio 21:9 or 32:9. Changes at once. ||| Où vont les compteurs du niveau dans une image plus large que 16:9 : les pièces, le temps et le score. Bords : aux bords de l'image, comme le menu de pause. Centré : là où la Switch les place, au milieu. Les étapes intermédiaires les rapprochent sur les écrans très larges. Les cœurs restent avec Yoshi. Seulement avec le format 21:9 ou 32:9. Change immédiatement.
+Where the counters go on a picture wider than 16:9. ||| Où vont les compteurs dans une image plus large que 16:9.
+Edges (the default). On a very wide screen, 25% or 50% keeps them closer to your eyes. ||| Bords (par défaut). Sur un écran très large, 25% ou 50% les garde plus près des yeux.
+Press {L} + {R} on the controller ||| Appuie sur {L} + {R} sur la manette
+On the keyboard: {Q} + {E} ||| Au clavier : {Q} + {E}
+Press {A} when you're ready ||| Appuie sur {A} quand vous êtes prêts
+P%d ||| J%d
+Choose your game ||| Choisissez votre jeu
+The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| Le dossier de votre propre copie, avec exefs et romfs. Il est seulement lu sur ce PC : rien n'est modifié ni envoyé.
+Ready to install? ||| Prêt à installer ?
+Choose a folder on another drive. ||| Choisissez un dossier sur un autre disque.
+Needs %.0f GB ||| Nécessite %.0f Go
+Needs %.0f GB, %.0f GB free ||| Nécessite %.0f Go, %.0f Go libres
+Disk space ||| Espace disque
+Your saves are kept there too. ||| Vos sauvegardes y sont aussi conservées.
+Installing ||| Installation en cours
+Failed ||| Échec
+Not started ||| Pas commencé
+Game folder ||| Dossier du jeu
+Widescreen ||| Écran large
+Yes ||| Oui
+Compile shaders (next restart) ||| Compiler les shaders (prochain redémarrage)
+It takes a few minutes. ||| Cela prend quelques minutes.
+Applies the next time the game starts. ||| S'applique au prochain démarrage du jeu.
+Applies after restarting the game. ||| S'applique après le redémarrage du jeu.
+Nothing is sent: the report is saved on your PC. ||| Rien n'est envoyé : le rapport est enregistré sur votre PC.
+Your button bindings stay. ||| Les boutons attribués ne changent pas.
+Device ||| Appareil
+Side ||| Côté
+%s is now unassigned. ||| %s n'est plus attribué.
+Default values restored. ||| Valeurs par défaut rétablies.
+Esc cancels ||| Échap pour annuler
+Automatic (the default). ||| Automatique (par défaut).
+Automatic (the default): your screen's resolution. 75% on a slow graphics card. ||| Automatique (par défaut) : la résolution de votre écran. 75% avec une carte graphique lente.
+How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| La netteté de l'image 3D ; chaque choix indique la taille du rendu. Automatique (par défaut) : exactement les pixels de votre écran. 75% et 50% : pour les machines plus lentes. 125% et plus : au-delà de votre écran, une image plus nette qui sollicite davantage la carte graphique.
+Automatic ||| Automatique
+Background blur ||| Flou d'arrière-plan
+Dynamic resolution ||| Résolution dynamique
+Image sharpening ||| Netteté de l'image
+Low ||| Faible
+Original ||| Original
+Shadows and effects ||| Ombres et effets
+Sharp ||| Nettes
+Soft ||| Douces
+Smoothing and upscaling ||| Lissage et mise à l'échelle
+Vignette ||| Vignettage
+Wider camera ||| Caméra élargie

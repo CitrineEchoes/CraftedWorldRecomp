@@ -1,0 +1,3 @@
+# The game functions that run, per module and game build id (tools/hot_functions.py; addresses only), as sections
+# "# <module> <build id>" followed by addresses. runtime/gamebuild.c compiles a generated file that defines none of these
+# without optimization - only with RECOMP_GAME_COLD_FILES=1. None recorded yet: every file is built optimized.
