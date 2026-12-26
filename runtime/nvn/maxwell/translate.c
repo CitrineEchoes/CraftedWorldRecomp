@@ -41,6 +41,8 @@ typedef struct {
 } Str;
 
 static void comp_main(Str *s, uint32_t omap);  // (the HDR composite's main: below)
+static void blur_main(Str *s);  // (Yoshi's background blur: below)
+static void blur_shape(Str *s);
 
 static void sp(Str *s, const char *fmt, ...) {
     va_list ap, ap2;
@@ -68,6 +70,9 @@ typedef struct {
     uint8_t pred_used[8];
     uint32_t in_attr_mask, out_attr_mask;
     uint32_t vs_in_comp[32];
+    bool bokeh;          // (blur_main)
+    bool local_dyn;      // (LDL / STL at an address only the running program knows, or part of a word)
+    int local_words;     // (else: the words at fixed addresses, up to the last one used)
     bool uses_branches, uses_cc, uses_local, uses_shared, uses_vid, uses_iid, uses_frag_coord, uses_front_facing, uses_lane;
     bool uses_point_coord;
     bool uses_vote, uses_indexed_ipa, uses_workgroup_barrier;
@@ -2146,8 +2151,18 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         if (a == RZ) sprintf(addr, "%du", off);
         else sprintf(addr, "(%s + %du)", R(a), (uint32_t)off);
         int nw = size == 5 ? 2 : size >= 6 ? 4 : 1;
-        sp(&c->body, "    { uint la = %s;\n", addr);
-        if (!store) {
+        // A register the game's compiler put in memory, at a fixed address (the usual use in a pixel shader): written as
+        // that word itself, so the driver can keep it in a register again (see uses_local below)
+        bool fixed = c->glsl && !shared && a == RZ && size >= 4 && off >= 0 && !(off & 3) && off / 4 + nw <= LMEM_WORDS;
+        if (!shared && !fixed) c->local_dyn = true;
+        if (fixed && off / 4 + nw > c->local_words) c->local_words = off / 4 + nw;
+        for (int k = 0; fixed && k < nw; k++) {
+            if (store) sp(&c->body, "    lmem[%d] = %s;\n", off / 4 + k, R(d == RZ ? RZ : d + k));
+            else if (d != RZ && d + k < RZ) { c->reg_used[d + k] = 1; sp(&c->body, "    r%d = lmem[%d];\n", d + k, off / 4 + k); }
+        }
+        if (!fixed) sp(&c->body, "    { uint la = %s;\n", addr);
+        if (fixed) {
+        } else if (!store) {
             if (size < 4) {
                 static const char *const ext[] = {"(v >> sh) & 0xFFu", "uint(int(char((v >> sh) & 0xFFu)))", "(v >> sh) & 0xFFFFu",
                                                   "uint(int(short((v >> sh) & 0xFFFFu)))"};
@@ -2170,7 +2185,7 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
                     sp(&c->body, "      %s[((la >> 2) + %du) & %du] = %s;\n", mem, k, words - 1, R(d == RZ ? RZ : d + k));
             }
         }
-        sp(&c->body, "    }\n");
+        if (!fixed) sp(&c->body, "    }\n");
     } else if (c->glsl && c->stage == STAGE_COMPUTE && OPM(0x50d8000000000000ull, 0xfff8000000000000ull)) {  // VOTE
         int mode = (int)bits(w, 48, 2), pd = (int)bits(w, 45, 3);
         const char *value = P((int)bits(w, 39, 3), bits(w, 42, 1));
@@ -2944,7 +2959,14 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     for (int i = 0; i < 7; i++)
         if (c->pred_used[i]) sp(&s, "  bool p%d = false;\n", i);
     if (c->uses_cc) sp(&s, "  uint cc = 0u; bool ccz = false, ccs = false;\n");
-    if (c->uses_local) sp(&s, "  uint lmem[%d]; for (int li_ = 0; li_ < %d; li_++) lmem[li_] = 0u;\n", LMEM_WORDS, LMEM_WORDS);
+    // (fixed addresses only: just the words used. All 256, cleared in a loop, went to the graphics card's memory at every
+    // pixel - 1 KB each - for a program that keeps two registers there: the spotlight of the opening's night, 10 FPS on a
+    // Legion Go 2, 2026-12-26)
+    if (c->uses_local && !c->local_dyn && c->local_words) {
+        sp(&s, "  uint lmem[%d];\n ", c->local_words);
+        for (int i = 0; i < c->local_words; i++) sp(&s, " lmem[%d] = 0u;", i);
+        sp(&s, "\n");
+    } else if (c->uses_local) sp(&s, "  uint lmem[%d]; for (int li_ = 0; li_ < %d; li_++) lmem[li_] = 0u;\n", LMEM_WORDS, LMEM_WORDS);
     if (dbg) sp(&s, maxwell_dbg_pc == 0xffffffffu ? "  float dbgv = 1.0f;\n" : "  float dbgv = -1.0f;\n");
     // RECOMP_VS_HACK=<vertex program address in hex, as in the [draw] log's vs=>[:<bits>[:<pc hex>]] (debug, for
     // bisecting GPU faults): 1 = skip the program (outputs keep their defaults), 2 = texture reads return 1,
@@ -3084,6 +3106,7 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     }
     sp(&s, "}\n");
     if (c->comp_hdr && stage == STAGE_FRAGMENT) comp_main(&s, c->omap_target);
+    if (c->bokeh) (stage == STAGE_VERTEX ? blur_main : blur_shape)(&s);
     info->msl = s.buf;
     info->attr_mask = c->in_attr_mask;
     info->out_mask = stage == STAGE_FRAGMENT ? c->omap_target : c->out_attr_mask;
@@ -3169,6 +3192,133 @@ static void comp_main(Str *s, uint32_t omap) {
           "}\n");
 }
 
+// Yoshi: the background blur (Unreal's bokeh). The game draws a square the size of the blur for each pixel of the half-size
+// picture, added up - 570,000 at 1920x1200, up to 97 pixels wide: 10 to 21 ms of an Intel laptop's 40 ms frame, all of it
+// painting pixels over pixels. It already draws one square for 2x2 pixels where nobody could tell. This goes on the same
+// way: one for 2x2 pixels where the blur is 5 pixels wide or more (the game: 10), 4x4 from 10, 8x8 from 22, 16x16 from 45,
+// with their light added up; none for what is in focus (it added zero). The picture keeps its size, and frames in a row
+// with and without it differ no more than any two (RECOMP_BLUR_AB, 2026-12-26): 25 -> 6 ms. RECOMP_BLUR_MERGE=0: the game's
+// own programs, 1: this one without the larger squares, 2, 3, 4: groups up to 2x2, 4x4, 8x8.
+static int blur_merge(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("RECOMP_BLUR_MERGE"); v = e && *e ? atoi(e) : 5; }
+    return v;
+}
+static void blur_main(Str *s) {
+    char *at = strstr(s->buf, "void main() {");
+    if (!at) return;
+    *at = 0;
+    s->len = (size_t)(at - s->buf);
+    sp(s, "#define LEVELS %d\n#define LEAST2 5.0f\n#define LEAST4 10.0f\n#define LEAST8 22.0f\n#define LEAST16 45.0f\n", blur_merge() - 1);
+    sp(s, "%s",
+          "#define F4(x) uintBitsToFloat(x)\n"
+          "float focus, region;\n"
+          "float blur_of(float d) {  // the blur's size, 0..1 of the largest: the game's formula\n"
+          "  if (d > focus) d = max(0.0f, d - focus - region) + focus;\n"
+          "  float f = F4(cb3[138][3]);\n"
+          "  d *= 1e-5f;\n"
+          "  return clamp(abs((focus * F4(cb1[0][0]) - d) * (F4(cb3[138][2]) * f) / (d * (focus * 1e-5f - f))), 0.0f, 1.0f);\n"
+          "}\n"
+          "float weight_of(float d) {  // 0 in focus .. 1, nearer and farther\n"
+          "  if (d < focus) return clamp((focus - d) / F4(cb3[139][1]), 0.0f, 1.0f);\n"
+          "  return clamp((d - focus - region) / max(F4(cb3[139][2]), F4(cb1[0][1])), 0.0f, 1.0f);\n"
+          "}\n"
+          "// Do n x n tiles blur alike, and enough: one side of the focus, sizes within a tenth\n"
+          "bool alike(ivec2 first, int n, ivec2 tiles, float least) {\n"
+          "  if (any(greaterThan(first + n, tiles))) return false;\n"
+          "  float lo = 1e30f, hi = -1e30f;\n"
+          "  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {\n"
+          "    vec4 d = textureGather(t0, vec2((first + ivec2(x, y)) * 2 + 2) * uintBitsToFloat(cb5[4].zw), 3);\n"
+          "    lo = min(lo, min(min(d.x, d.y), min(d.z, d.w))), hi = max(hi, max(max(d.x, d.y), max(d.z, d.w)));\n"
+          "  }\n"
+          "  if ((lo < focus) != (hi < focus + region)) return false;\n"
+          "  float a = blur_of(lo) * F4(cb5[3][0]) + 2.0f, b = blur_of(hi) * F4(cb5[3][0]) + 2.0f;\n"
+          "  return min(a, b) >= least && abs(a - b) <= max(0.1f * min(a, b), 0.75f);\n"
+          "}\n"
+          "void main() {\n"
+          "  gl_Position = vec4(2.0f, 2.0f, 0.0f, 1.0f);  // (nothing drawn: all four corners there)\n"
+          "  v0 = v1 = vec4(0.0f);\n"
+          "  focus = F4(cb3[138][1]), region = F4(cb3[139][0]);\n"
+          "  ivec2 tiles = ivec2(cb4[0].xy >> 1u);\n"
+          "  bool plain = gl_InstanceIndex >= 1000000;  // (exec.c RECOMP_BLUR_AB: this frame without the larger squares)\n"
+          "  int quad = ((gl_InstanceIndex % 1000000) << 8) + (gl_VertexIndex >> 2), at = quad >> 2, part = quad & 3;\n"
+          "  ivec2 tile = ivec2(at % max(tiles.x, 1), at / max(tiles.x, 1));\n"
+          "  vec2 corner = vec2(gl_VertexIndex & 1, (gl_VertexIndex >> 1) & 1);\n"
+          "  vec2 step_ = vec2(cb4[0].zw) * 2.0f, middle = vec2(tile) * step_ + uintBitsToFloat(cb5[3].zw);\n"
+          "  ivec2 px = ivec2(middle) - 1;\n"
+          "  vec4 t[4];\n"
+          "  for (int i = 0; i < 4; i++) t[i] = texelFetch(t0, px + ivec2(i & 1, i >> 1), 0);\n"
+          "  vec4 lo = min(min(t[0], t[1]), min(t[2], t[3])), hi = max(max(t[0], t[1]), max(t[2], t[3])), dif = hi - lo;\n"
+          "  float size1 = blur_of((lo.a + hi.a) * 0.5f);\n"
+          "  bool two_sides = (lo.a < focus) != (hi.a < focus + region);\n"
+          "  bool split = dif.r + dif.g + dif.b > F4(cb5[2][0]) || two_sides || size1 < F4(cb5[2][1]);\n"
+          "  // The largest group that blurs alike, of 2, 4, 8 or 16 pixels a side (0: as the game draws it)\n"
+          "  int n = 0;\n"
+          "  if (LEVELS > 0 && !plain && !two_sides && cb4[0].zw == uvec2(1u) && size1 * F4(cb5[3][0]) + 2.0f >= LEAST2 && alike(tile, 1, tiles, LEAST2)) n = 2;\n"
+          "  if ((n != 0 || !split) && part != 0) return;\n"
+          "  if (n != 0) {\n"
+          "    const float least[3] = float[3](LEAST4, LEAST8, LEAST16);\n"
+          "    for (int l = 0; l < LEVELS - 1; l++) {  // (each square of the smaller group but the first goes when the larger one is drawn)\n"
+          "      if (!alike(tile & ~(n - 1), n, tiles, least[l])) break;\n"
+          "      if (any(notEqual(tile & (n - 1), ivec2(0)))) return;\n"
+          "      n *= 2;\n"
+          "    }\n"
+          "  }\n"
+          "  vec4 sum;\n"
+          "  float depth;\n"
+          "  if (n != 0) {\n"
+          "    // One square for the n x n pixels: their light added, at their middle\n"
+          "    sum = vec4(0.0f), depth = 0.0f;\n"
+          "    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {\n"
+          "      vec4 c = texelFetch(t0, px + ivec2(x, y), 0);\n"
+          "      float w = weight_of(c.a);\n"
+          "      sum += vec4(c.rgb * w, w) * 0.25f;\n"
+          "      depth += c.a;\n"
+          "    }\n"
+          "    depth /= float(n * n);\n"
+          "    middle += float(n) * 0.5f - 1.0f;\n"
+          "  } else {\n"
+          "    vec4 c = split ? t[part] : (t[0] + t[1] + t[2] + t[3]) * 0.25f;\n"
+          "    depth = c.a;\n"
+          "    float w = weight_of(depth);\n"
+          "    sum = vec4(c.rgb * w, w) * (split ? 0.25f : 1.0f);\n"
+          "    if (split) middle += vec2(part & 1, part >> 1) - 0.5f;\n"
+          "  }\n"
+          "  if (sum.a <= 0.0f) return;  // (in focus: it adds nothing)\n"
+          "  // A group of 4 and more: the blur's shape as many times as groups of 2 (of 4 in a group of 16) would draw it, side by\n"
+          "  // side - the fragment program adds them (blur_shape). One shape alone, 4 pixels from the next, showed as a fine weave.\n"
+          "  vec2 size = blur_of(depth) * uintBitsToFloat(cb5[3].xy) + 2.0f;\n"
+          "  float shapes = float(clamp(n / 2, 1, 4)), apart = float(max(n, 1)) / shapes;\n"
+          "  vec2 whole = size + (shapes - 1.0f) * apart, p = middle + (corner - 0.5f) * whole;\n"
+          "  if (depth < focus) p.y += F4(cb5[1][3]);  // (what is nearer than the focus: the picture's second half)\n"
+          "  v0 = vec4(0.5f + (corner - 0.5f) * whole / size, 0.0f, 0.0f), v1 = sum;\n"
+          "  if (n > 2) v0.z = 100.0f + shapes, v0.w = apart / size.x;\n"
+          "  gl_Position = vec4((p - uintBitsToFloat(cb5[5].zw)) / uintBitsToFloat(cb5[5].xy), 0.0f, 1.0f);\n"
+          "}\n");
+}
+
+// Its fragment program: the blur's shape (a texture) by the square's light; for a group's square, its shapes added up
+static void blur_shape(Str *s) {
+    static const char read[] = "texture(t0, vec2(as_f(r4), as_f(r5)))";
+    char *from = strstr(s->buf, "void main() {"), *at = from ? strstr(from, read) : NULL;
+    if (!at) return;
+    Str o = {0};
+    sp(&o, "%.*s", (int)(from - s->buf), s->buf);
+    sp(&o, "vec4 blur_shape(vec2 uv) {\n"
+           "  if (v0.z < 100.5f) return texture(t0, uv);  // (another program's v0, or a square alone)\n"
+           "  int n = int(v0.z - 99.5f);\n"
+           "  vec4 sum = vec4(0.0f);\n"
+           "  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {\n"
+           "    vec2 at = uv - (vec2(x, y) - float(n - 1) * 0.5f) * v0.w;\n"
+           "    if (all(equal(clamp(at, 0.0f, 1.0f), at))) sum += textureLod(t0, at, 0.0f);\n"
+           "  }\n"
+           "  return sum / float(n * n);\n"
+           "}\n");
+    sp(&o, "%.*sblur_shape(vec2(as_f(r4), as_f(r5)))%s", (int)(at - from), from, at + sizeof read - 1);
+    free(s->buf);
+    *s = o;
+}
+
 ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, const ShaderKey *key) {
     ShaderInfo *info = calloc(1, sizeof *info);
     info->stage = stage;
@@ -3183,6 +3333,12 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
     // compute programs have neither the 0x30-byte NVN header nor an SPH: code starts at the blob
     if (stage == STAGE_COMPUTE) code = blob;
     c->code = code;
+    if (stage == STAGE_VERTEX && c->glsl && blur_merge()) {
+        size_t ext = maxwell_code_extent(blob, max_size, stage);
+        uint64_t hash = 1469598103934665603ull;
+        for (size_t i = 0x30; i < ext; i++) hash = (hash ^ blob[i]) * 1099511628211ull;
+        c->bokeh = hash == 0x5cf742fbe5cc1f70ull;  // (Yoshi 1.0.1: blur_main)
+    }
     if (stage == STAGE_FRAGMENT) {
         // Odyssey 1.0.0's HDR bright pass. Only the color input is filtered; the depth input keeps its guest sampling.
         if (c->glsl && max_size == 0x200) {
@@ -3211,6 +3367,7 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
                 if (lg) fprintf(stderr, "[fs-hash] %016llx extent 0x%zx first %08x %08x\n", (unsigned long long)hash, ext,
                                 *(const uint32_t *)(blob + 0x80), *(const uint32_t *)(blob + 0x84));
             }
+            c->bokeh = blur_merge() && hash == 0xca59f79dc63e44f3ull;  // (Yoshi 1.0.1: blur_shape)
             c->far_smooth = hash == 0x5e59c94e801f4d6cull;  // the distant view's G-buffer shader: 1.4.1
         }
         c->hud_smooth = c->glsl && key->hud_filter;

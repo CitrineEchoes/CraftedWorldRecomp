@@ -299,8 +299,8 @@ static void fail(const char *head, const std::string &hint) {
 }
 
 // the bar's phases: game files, game code, shaders - their ends by the time each takes (2026-12-10, a 20-thread laptop: 7 s,
-// 103 s, 295 s), so the time left shown is about right; at 0.25 / 0.55 it said 2 minutes with 5 to go
-static const float kBarData = 0.05f, kBarCode = 0.28f;
+// 103 s, 295 s), so the time left shown is about right; the packaged compiler takes longer: 600 s of 937 there (2026-12-26)
+static const float kBarData = 0.03f, kBarCode = 0.64f;
 static void data_progress(uint64_t done, uint64_t total) {
     if (total) g_frac = g_files_end * (float)((double)done / (double)total);
 }
@@ -315,7 +315,7 @@ static void code_progress(double f, const char *step) {
 static void shader_progress(int phase, int done, int total) {
     float f = total ? (float)done / (float)total : 0;
     // (0 translating, 1 compiling: nearly all of it, 2 the recorded pipelines: seconds without a release's seed)
-    static const float ends[] = {kBarCode, 0.30f, 0.98f, 1};
+    static const float ends[] = {kBarCode, kBarCode + 0.01f, 0.99f, 1};
     int p = phase < 0 ? 0 : phase > 2 ? 2 : phase;
     g_frac = fmaxf(g_frac.load(), ends[p] + (ends[p + 1] - ends[p]) * f);  // (never back)
     char s[96];
@@ -750,27 +750,77 @@ static int page_say(int icon, const char *title, const char *why, const char *le
 }
 // A long work: the title, the time left, the big percentage and its bar; returns where the rest goes
 ImFont *menu_font_digits(void);  // (menu.mm)
+// Whether the work goes on: the compilers' (or the shader preparation's) CPU time, asked each second by a thread of its own
+// that ends once nobody draws a bar. The bar moves only while it does, so a bar that stands still means a stopped work.
+static std::atomic<uint64_t> g_seen_work{0}, g_seen_bar{0};
+static std::atomic<bool> g_watching{false};
+static void *watch_work(void *) {
+    uint64_t last = plat_children_cpu_ns();
+    while (plat_now_ns() - g_seen_bar.load() < 5000000000ull) {
+        SDL_Delay(1000);
+        uint64_t cpu = plat_children_cpu_ns();  // (less: one of them ended)
+        if (cpu == UINT64_MAX || cpu < last || cpu - last > 20000000ull) g_seen_work = plat_now_ns();
+        last = cpu;
+    }
+    g_watching = false;
+    return NULL;
+}
+extern "C" int work_idle_seconds(float f) {
+    static float shown = -1;
+    uint64_t now = plat_now_ns();
+    if (now - g_seen_bar.load() > 5000000000ull || f != shown) shown = f, g_seen_work = now;
+    g_seen_bar = now;
+    if (!g_watching.exchange(true)) {
+        pthread_t t;
+        if (pthread_create(&t, NULL, watch_work, NULL)) g_watching = false;
+        else pthread_detach(t);
+    }
+    uint64_t seen = g_seen_work.load();
+    return now > seen ? (int)((now - seen) / 1000000000ull) : 0;
+}
+// A light that runs along the bar while the work goes on
+static void pg_bar_light(ImDrawList *dl, float x, float y, float w, float h, float f) {
+    float t = fmodf((float)(SDL_GetTicks() % 1800000) / 1000, 1.8f) / 1.8f, bw = w * 0.16f, at = x - bw + (w + 2 * bw) * t;
+    const ImU32 on = ov_col(255, 255, 255, 0.75f), off = ov_col(255, 255, 255, 0), dim = ov_col(255, 255, 255, 0.28f);
+    for (int part = 0; part < 2; part++) {  // (strong on what is done, faint on the rest)
+        float a = part ? x + w * f : x, b = part ? x + w : x + w * f;
+        if (b <= a) continue;
+        ImU32 c = part ? dim : on;
+        dl->PushClipRect(ImVec2(a, y), ImVec2(b, y + h), true);
+        dl->AddRectFilledMultiColor(ImVec2(at - bw * 0.5f, y), ImVec2(at, y + h), off, c, c, off);
+        dl->AddRectFilledMultiColor(ImVec2(at, y), ImVec2(at + bw * 0.5f, y + h), c, off, off, c);
+        dl->PopClipRect();
+    }
+}
 static float pg_progress(float x, float w, float y0, const char *title, const char *line, float f) {
     float u = ov_unit(), cx = x + w * 0.5f, fs = 58 * u, y = (y0 + 54) * u;
     ImDrawList *dl = ImGui::GetWindowDrawList();
     char pct[16];
     snprintf(pct, sizeof pct, "%.0f%%", floorf(f * 100));
+    int idle = work_idle_seconds(f);
+    char still[200];
+    if (idle >= 30) snprintf(still, sizeof still, tr_fmt("No activity for %d s. Your PC may be out of memory: close other programs."), idle), line = still;
     pg_title(title, line, false, y0);
     ImFont *big = menu_font_digits();
     dl->AddText(big, fs, ImVec2(cx - big->CalcTextSizeA(fs, FLT_MAX, 0, pct).x * 0.5f, y), kAccCol, pct);
     y += fs + 14 * u;
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 4.5f * u), ov_col(255, 255, 255, 0.18f));
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w * f, y + 4.5f * u), kAccCol);
+    if (idle < 10) pg_bar_light(dl, x, y, w, 4.5f * u, f);
     return y + (4.5f + 14) * u;
 }
+static const char kPhaseCode[] = "Game code";  // (its row says how many files too)
 // ... its phases, one row each: done, how far, or waiting. end: where each ends in the whole
 static float pg_phases(float x, float w, float y, float f, const char *const *names, const char *const *what, const float *end, int n) {
     float u = ov_unit();
     for (int i = 0; i < n; i++, y += kRowH * u) {
         float from = i ? end[i - 1] : 0;
         int st = f >= end[i] ? 2 : f >= from ? 1 : 0;
-        char t[16];
-        snprintf(t, sizeof t, "%.0f%%", floorf((f - from) / (end[i] - from) * 100));
+        char t[64];
+        int done = 0, total = 0;
+        if (st == 1 && names[i] == kPhaseCode) gamebuild_files(&done, &total);
+        if (total) snprintf(t, sizeof t, "%d / %d   %.0f%%", done, total, floorf((f - from) / (end[i] - from) * 100));
+        else snprintf(t, sizeof t, "%.0f%%", floorf((f - from) / (end[i] - from) * 100));
         pg_row(names[i], ImVec2(x, y), w, tr(names[i]), tr(what[i]), NULL, false, st == 2 ? tr("Done") : st ? t : tr("Waiting"), st ? kAccCol : kDimCol);
     }
     return y;
@@ -1209,7 +1259,7 @@ static void step_confirm(float x, float w, const GameCheck &c, const std::string
     if (pg_button("Install", ImVec2(x + (w - bw) * 0.5f, y), bw, room, room)) g_want_install = true;
 }
 // The work's phases, as rows: how each one is
-static const char *const kPhase[] = {"Game data", "Game code", "Graphics"};
+static const char *const kPhase[] = {"Game data", kPhaseCode, "Graphics"};
 static const char *const kPhaseWhat[] = {"Copying the levels, music and textures", "Converting it for your PC",
                                          "Preparing them for your graphics card, so the game doesn't stutter"};
 static void step_busy(float x, float w) {

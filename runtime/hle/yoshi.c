@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/mman.h>
 
+#include "../platform.h"
 #include "../rt.h"
 #include "../settings.h"
 #include "../hle.h"
@@ -275,7 +275,7 @@ static bool ym_text_write(uint64_t at, const char *old, const char *text) {  // 
     uint32_t *t = (uint32_t *)(uintptr_t)at;
     for (int i = 0; old[i]; i++) if (t[i] != (uint8_t)old[i]) return false;
     uintptr_t a = (uintptr_t)t & ~4095ull, e = ((uintptr_t)(t + strlen(text) + 1) + 4095) & ~4095ull;
-    if (mprotect((void *)a, e - a, PROT_READ | PROT_WRITE)) return false;
+    if (plat_protect(a, e - a, PLAT_PROT_RW)) return false;
     for (int i = 0;; i++) { t[i] = (uint8_t)text[i]; if (!text[i]) break; }
     return true;
 }

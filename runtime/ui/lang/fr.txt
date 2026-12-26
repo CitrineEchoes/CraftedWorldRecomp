@@ -412,6 +412,7 @@ It takes several minutes and is done only once. ||| Cela prend plusieurs minutes
 You can keep using your PC. ||| Vous pouvez continuer à utiliser votre PC.
 Getting the game ready for this version. A few minutes, only once. ||| Préparation du jeu pour cette version. Quelques minutes, une seule fois.
 About %d min left. You can keep using your PC. ||| Encore environ %d min. Vous pouvez continuer à utiliser votre PC.
+No activity for %d s. Your PC may be out of memory: close other programs. ||| Aucune activité depuis %d s. La mémoire manque peut-être : fermez d'autres programmes.
 Game data ||| Données du jeu
 Game code ||| Code du jeu
 Copying the levels, music and textures ||| Copie des niveaux, de la musique et des textures

@@ -43,6 +43,7 @@ int input_extra_wanted(void);                 // how many joined
 int input_extra_begin(int most);              // a level is set up for that many more at most: how many come
 bool input_extra_in_level(int player);        // (2: player 3, 3: player 4) the level has them, with or without a controller
 bool input_extra_state(int player, void *state, bool menu);
+bool input_extra_read(int player, void *state, bool menu);  // (also where the level hasn't them: the opening's choice)
 uint32_t input_extra_id(int player);
 void input_extra_rumble(int player, float low, float high);
 #ifdef __cplusplus

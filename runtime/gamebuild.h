@@ -17,6 +17,8 @@ typedef struct {
 
 // Builds it (a few minutes). false: why says what went wrong (details in the log).
 bool gamebuild_run(const char *game_dir, const GameBuildOpts *opts, char *why, size_t why_size);
+// Its files compiled so far and all of them (0 while that isn't known yet), from any thread.
+void gamebuild_files(int *done, int *total);
 // The generator and the compiler are there (shipped builds; a source checkout with tools/venv and RECOMP_CC).
 bool gamebuild_available(void);
 

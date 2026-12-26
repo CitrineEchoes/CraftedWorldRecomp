@@ -424,6 +424,7 @@ static bool file_cold(const char *path, const HotSet *h) {
     return !hot;
 }
 
+#define MB (1ull << 20)
 typedef struct {
     char src[1100], obj[1100], log[1100];
     unsigned long long bytes;
@@ -434,6 +435,9 @@ typedef struct {
     bool entry;      // (the library's entry file: the module list)
     char key[40];    // (what its object is made from, hashed: the cache's name for it; "" = not cached)
     int longest;     // its longest function, in lines (generated files; 0 otherwise)
+    uint64_t mem;    // the memory its compiler is expected to need (compile_memory)
+    unsigned long long work;  // (unit_work)
+    bool keyed, retried;  // (looked for in the cache; compiled again, alone, after its compiler failed)
     uint64_t t_start;  // (RECOMP_LOG_GAMEBUILD: when its compile started)
 } Unit;
 
@@ -442,7 +446,7 @@ typedef struct {
     int n, cap;
 } Units;
 
-static int longest_function(const char *path);
+static int longest_function(const char *path, uint64_t *mem);
 static void add_unit(Units *us, const char *src, const char *work, const char *stem, bool generated) {
     if (us->n == us->cap) {
         us->cap = us->cap ? us->cap * 2 : 64;
@@ -457,7 +461,10 @@ static void add_unit(Units *us, const char *src, const char *work, const char *s
     u->entry = false;
     struct stat st;
     u->bytes = stat(src, &st) == 0 ? (unsigned long long)st.st_size : 0;
-    u->longest = generated ? longest_function(src) : 0;
+    u->mem = 150 * MB + u->bytes * 115;  // (its text alone: the module's table, 16 MB of C, takes 1.8 GB)
+    u->longest = generated ? longest_function(src, &u->mem) : 0;
+    u->work = u->mem > 600 * MB && u->longest ? u->mem / 300 : 0;
+    u->keyed = u->retried = false;
     u->cold = u->hit = false;
     u->key[0] = 0;
     u->t_start = 0;
@@ -516,21 +523,34 @@ static void add_cflags(Args *a, const Tools *t, bool cold) {
     else if (t->zig) add(a, cold ? "-O0" : opt);  // (`zig clang` takes the level itself: -Xclang is zig cc's)
 }
 
-// The longest function in a generated C file, in lines: a function starts at a line that begins with a name and ends
+// The memory the compiler needs for a function, in bytes. Nearly every file takes under 250 MB, but one with a jump table
+// has a label on every instruction (gen.py emit_function), and there it grows with their square: measured on every file
+// of Yoshi's Crafted World 1.0.0 (2026-12-26), 1.1 GB with 5,400 labels, 2.5 with 8,000, 4.2 with 10,900. Those with a
+// branch every ten instructions or less need much less: 1.4 GB at most, also with 24,000.
+static uint64_t compile_memory(int labels, int branches) {
+    uint64_t mb = 150 + (uint64_t)labels * (uint64_t)labels * 39 / 1000000, most = branches * 10 >= labels ? 1500 : 4500;
+    return (mb < most ? mb : most) * MB;
+}
+
+// The longest function in a generated C file, in lines, and the memory its compiler needs (*mem, raised to it): a function starts at a line that begins with a name and ends
 // in ") {", ends at a "}" alone at the start of a line (gen.py's layout). 0 if unreadable.
-static int longest_function(const char *path) {
+static int longest_function(const char *path, uint64_t *mem) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     char line[4096];
-    int n = 0, start = -1, best = 0;
+    int n = 0, start = -1, best = 0, labels = 0, branches = 0;
     while (fgets(line, sizeof line, f)) {
         n++;
         size_t l = strcspn(line, "\r\n");
+        if (l > 4 && line[0] == 'L' && line[1] == '_' && !strncmp(line + l - 2, ":;", 2)) labels++;
+        else if (!strncmp(line, "    if (", 8)) branches++;
         if (l >= 3 && ((line[0] >= 'a' && line[0] <= 'z') || (line[0] >= 'A' && line[0] <= 'Z') || line[0] == '_') &&
             !strncmp(line + l - 3, ") {", 3))
-            start = n;
+            start = n, labels = branches = 0;
         else if (line[0] == '}' && start >= 0) {
             if (n - start > best) best = n - start;
+            uint64_t m = compile_memory(labels, branches);
+            if (m > *mem) *mem = m;
             start = -1;
         }
     }
@@ -742,6 +762,12 @@ static bool link_library(const Tools *t, const char *work, const char *tmp, cons
 }
 
 // ------------------------------------------------------------------ the build
+static _Atomic int g_files_done, g_files_total;
+void gamebuild_files(int *done, int *total) { *done = g_files_done, *total = g_files_total; }
+
+// A file's share of the progress: its size, and more for those with a giant function (20 s to minutes each)
+static unsigned long long unit_work(const Unit *u) { return u->bytes + u->work; }
+
 bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size_t why_size) {
     uint64_t t0 = plat_now_ns();
     static bool registered;
@@ -851,8 +877,16 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
     bool tables[NMOD] = {false};
     int next = 0, jobs = o->jobs < 1 ? 1 : o->jobs > 64 ? 64 : o->jobs;
     if (getenv("RECOMP_GAME_JOBS")) jobs = atoi(getenv("RECOMP_GAME_JOBS")) < 1 ? 1 : atoi(getenv("RECOMP_GAME_JOBS")) > 64 ? 64 : atoi(getenv("RECOMP_GAME_JOBS"));  // (tests: a handheld PC's 8)
+    // The memory the build may use: what is free now, less a floor for the rest of the system (0: unknown, no limit).
+    // RECOMP_GAME_MEM_MB (tests): that much instead.
+    const uint64_t MEM_FLOOR = 512 * MB, BIG_COMPILE = 600 * MB, ram = plat_available_ram();
+    uint64_t budget = !ram ? 0 : ram > MEM_FLOOR ? ram - MEM_FLOOR : 1;
+    if (getenv("RECOMP_GAME_MEM_MB")) budget = (uint64_t)atoll(getenv("RECOMP_GAME_MEM_MB")) * MB;
+    LOG("[gamebuild] memory for the build: %llu MB\n", (unsigned long long)(budget / MB));
     struct { PlatProc p; int unit; } run[64];
     int nrun = 0;
+    uint64_t told = t0;
+    g_files_done = g_files_total = 0;
     unsigned long long done_bytes = 0;
     double shown = 0;
     // The library's entry (tools/gamelib_entry.c) comes first and is compiled last, once every module's table exists.
@@ -901,7 +935,8 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
         }
         if (share_sum > 0) gen_frac /= share_sum;
         if (!ok) break;
-        for (int k = 0; k < units.n; k++) written += units.u[k].bytes;
+        for (int k = 0; k < units.n; k++) written += unit_work(&units.u[k]);
+        g_files_done = next - nrun, g_files_total = gens_done ? units.n - nentries : 0;
 
         // compiles (the libraries' entries last: they list the modules' tables, which come at the end). The biggest file
         // waiting goes first: a few files hold enormous functions (7,000-10,000 lines) that take many minutes alone,
@@ -913,10 +948,22 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
         // with every other core idle. RECOMP_GAME_ORDER_OLD=1: by size only, as before (tests).
         static int order_old = -1;
         if (order_old < 0) order_old = getenv("RECOMP_GAME_ORDER_OLD") != NULL;
+        // Only what fits in the memory: six files need 2.5 to 4.2 GB each, they start first, and with 7 at once a handheld
+        // PC with 9.5 GB ran out of it (Legion Go 2, 2026-12-26: "zig cc" aborted). One that doesn't fit waits; smaller
+        // ones go on beside it in what it will leave free. One that never fits beside the generator waits for its end, and one
+        // that never fits at all is compiled last, alone.
+        uint64_t used = 0, small = 0, limit = UINT64_MAX, kept = 0;  // (small: the running ones under BIG_COMPILE)
+        for (int i = 0; i < ngen; i++) if (gens[i].exit < 0) used += (strcmp(gens[i].m->name, "main") ? 200 : 1100) * MB;
+        const uint64_t most = budget > used ? budget - used : 0;  // (what one compile can get now, at best)
+        for (int k = 0; k < nrun; k++) {
+            uint64_t m = units.u[run[k].unit].mem;
+            used += m;
+            if (m <= BIG_COMPILE) small += m;
+        }
         while (nrun < jobs) {
             int pick = -1;
             for (int k = nentries; k < units.n; k++) {
-                if (units.u[k].started) continue;
+                if (units.u[k].started || units.u[k].mem > limit) continue;
                 if (pick < 0) { pick = k; continue; }
                 int gk = !order_old && units.u[k].longest > 3000 ? units.u[k].longest : 0;
                 int gp = !order_old && units.u[pick].longest > 3000 ? units.u[pick].longest : 0;
@@ -926,12 +973,31 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
             {   // made before from the same source and command: the last build's object (above: .gamecache)
                 Unit *pu = &units.u[pick];
                 char c[1200];
-                if (unit_key(&t, pu) && (snprintf(c, sizeof c, "%s" SEP "%s.o", g_cache, pu->key), file_exists(c))) {
+                if (!pu->keyed && (pu->keyed = true) && unit_key(&t, pu) && (snprintf(c, sizeof c, "%s" SEP "%s.o", g_cache, pu->key), file_exists(c))) {
                     snprintf(pu->obj, sizeof pu->obj, "%s", c);
                     pu->hit = pu->started = true;
                     next++, reused++;
-                    done_bytes += pu->bytes;
+                    done_bytes += unit_work(pu);
                     if (!getenv("RECOMP_LOG_GAMEBUILD")) remove(pu->src);
+                    continue;
+                }
+            }
+            uint64_t need = units.u[pick].mem;
+            if (budget && (nrun || !gens_done)) {
+                uint64_t now = plat_available_ram(), room = budget > used ? budget - used : 0;
+                now = now > MEM_FLOOR ? now - MEM_FLOOR : 0;
+                if (now < room) room = now;
+                if (need > room) {
+                    if (need > most) {  // (not now: those that can)
+                        limit = need - 1;
+                        continue;
+                    }
+                    if (need <= BIG_COMPILE) break;
+                    // (its place kept for when the big ones running end: smaller ones in what is left beside it)
+                    kept = need;
+                    limit = most > small + kept ? most - small - kept : 0;
+                    if (limit > room) limit = room;
+                    if (limit > BIG_COMPILE) limit = BIG_COMPILE;
                     continue;
                 }
             }
@@ -941,11 +1007,27 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
             units.u[pick].t_start = plat_now_ns();
             run[nrun].p = p, run[nrun].unit = pick;
             nrun++, next++;
+            used += need;
+            if (need <= BIG_COMPILE) small += need;
+            if (kept) {
+                limit = most > small + kept ? most - small - kept : 0;
+                if (limit > BIG_COMPILE) limit = BIG_COMPILE;
+            }
         }
         for (int k = 0; k < nrun; k++) {
             int r = finished(run[k].p);
             if (r < 0) continue;
             Unit *u = &units.u[run[k].unit];
+            if (r != 0 && !u->retried && !g_quitting) {  // (most likely out of memory: once more, with no other beside it)
+                char last[300];
+                log_tail(u->log, last, sizeof last);
+                LOG("[gamebuild] compiling %s failed (exit %d; %llu MB of RAM free): %s - again, alone\n", u->src, r,
+                    (unsigned long long)(plat_available_ram() / MB), last);
+                u->retried = true, u->started = false, u->mem = UINT64_MAX / 2;
+                next--;
+                run[k--] = run[--nrun];
+                continue;
+            }
             if (r != 0) {
                 char last[300];
                 log_tail(u->log, last, sizeof last);
@@ -953,7 +1035,7 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
                 snprintf(why, why_size, "the game code didn't compile");
                 ok = false;
             }
-            done_bytes += u->bytes;
+            done_bytes += unit_work(u);
             // RECOMP_LOG_GAMEBUILD=1 (measurements): each file's compile - when it started and ended in the build, its
             // size and its longest function - and the generated C kept (for reading what a slow file holds)
             static int log_units = -1;
@@ -973,6 +1055,21 @@ bool gamebuild_run(const char *game_dir, const GameBuildOpts *o, char *why, size
                 "last build; by %.0f s\n", units.n - nentries, units.n - nentries - reused, cold, reused,
                 (plat_now_ns() - t0) / 1e9);
             break;
+        }
+
+        // each minute, what is going on: a build that seems stopped can then be told from a slow one
+        if (plat_now_ns() - told > 60000000000ull) {
+            told = plat_now_ns();
+            char names[400] = "";
+            size_t o = 0;
+            for (int k = 0; k < nrun && o < sizeof names - 64; k++) {
+                const Unit *u = &units.u[run[k].unit];
+                const char *b = strrchr(u->src, SEP[0]);
+                o += snprintf(names + o, sizeof names - o, " %s %.0f s,", b ? b + 1 : u->src, (told - u->t_start) / 1e9);
+            }
+            LOG("[gamebuild] %.0f s: %d of %d files%s, %llu MB of RAM free, children's CPU %.0f s; compiling%s\n", (told - t0) / 1e9,
+                next - nrun, units.n - nentries, gens_done ? "" : " so far", (unsigned long long)(plat_available_ram() / MB),
+                plat_children_cpu_ns() / 1e9, names);
         }
 
         // progress: the generator's share (its functions written), the compiler's (bytes of C compiled, of an

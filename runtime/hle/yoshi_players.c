@@ -5,6 +5,7 @@
 // controller (nvn/yoshi_glyphs.c: the character + 0x1000, which the game has no text with).
 // The help blocks' messages are one for both: the first set, drawn for the player who hit the block while it is open.
 #include "../input_bind.h"
+#include <uchar.h>
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -332,6 +333,7 @@ static bool grow(Cpu *c, uint64_t list, uint32_t size, uint32_t n) {
     *(uint32_t *)(uintptr_t)(list + 8) = n;
     return true;
 }
+static void yoshi_text(uint64_t name, char *s, size_t room) { snprintf(s, room, "%s %u", text_of((uint32_t)name), (uint32_t)(name >> 32)); }
 // The save has two players' choices of a Yoshi (24 bytes each: at +0x28, how many at +0x30): two more, each with the first
 // Yoshi nobody else has. (yoshis: pointers at +0x28, how many at +0x30, an id at +0x28 in each)
 static void test_choices(Cpu *c, uint64_t yoshis, uint64_t save) {
@@ -340,13 +342,16 @@ static void test_choices(Cpu *c, uint64_t yoshis, uint64_t save) {
     if (!grow(c, save + 0x28, 24, 4)) return;
     uint64_t (*choice)[3] = (uint64_t (*)[3])(uintptr_t)rd(save + 0x28);
     for (uint32_t k = have; k < 4; k++) {
-        for (uint32_t i = 0; i < rd32(yoshis + 0x30); i++) {
+        bool found = false;
+        for (int own = 1; own >= 0 && !found; own--) for (uint32_t i = 0; i < rd32(yoshis + 0x30) && !found; i++) {
             uint64_t y = rd(rd(rd(yoshis + 0x28) + 8ull * i) + 0x28);
+            char s[64];
+            yoshi_text(y, s, sizeof s);
             bool used = false;
             for (uint32_t j = 0; j < k; j++) used |= choice[j][0] == y;
-            if (!used) { choice[k][0] = y; break; }
+            if (!used && (!own || (k >= 2 && !strcmp(s, g_settings.p34_yoshis[k - 2])))) choice[k][0] = y, found = true;
         }
-        LOG("[3p] player %u: Yoshi %llx (%llx %llx)\n", k + 1, (unsigned long long)choice[k][0], (unsigned long long)choice[k][1], (unsigned long long)choice[k][2]);
+        LOG("[3p] player %u: Yoshi %s %u\n", k + 1, text_of((uint32_t)choice[k][0]), (uint32_t)(choice[k][0] >> 32));
     }
 }
 // The level's camera keeps a record of 0x90 bytes a player (at +0x1e0: its manager, EPlayerID at +8, the Yoshi at +0xc,
@@ -555,6 +560,57 @@ void yoshi_nearest_player(Cpu *c, GuestFn orig) {
 // The EPlayerID of the player with that index: the game's loops over the players know two (tools/gen.py YOSHI_PLAYER_IDS)
 uint32_t yoshi_player_id(uint32_t index) {
     return index < (players_want > 2 ? (uint32_t)players_want : 2u) ? index + 1 : 0;
+}
+// "The other player" of one (its EPlayerID): 2 for 1, 1 for any other - who may climb on whom, and who is carried (tools/gen.py
+// YOSHI_OTHER_PLAYERS). With 3 or 4: the one it carries or is on, else the nearest that is about, else the nearest
+static uint8_t landed_on[5];  // (each player's: on whom it wants to climb)
+#define YP_WISHES(y) (rd32((y) + 0xe6c) & 4)  // (the Yoshi will climb on another at its next step)
+uint32_t yoshi_other_player(Cpu *c, uint32_t id) {
+    uint64_t w, self;
+    uint32_t two = id == 1 ? 2 : 1;
+    if (players_want < 3 || !(w = world()) || !(self = player(c, w, (int)id)) || !obj_ok(rd(self + 0x160))) return two;
+    uint64_t with = ask(c, 0x70004bbbecull, self, 0);  // (who carries it)
+    if (!with) with = ask(c, 0x70004c2790ull, self, 0);  // (whom it carries)
+    if (!with && id <= 4 && landed_on[id] && YP_WISHES(self) && player(c, w, landed_on[id])) return landed_on[id];
+    uint32_t best = 0;
+    float least = 0, a[3], b[3];
+    bool active = false;
+    memcpy(a, (void *)(uintptr_t)(rd(self + 0x160) + 0x190), sizeof a);
+    for (uint32_t i = 1; i <= 4; i++) {
+        uint64_t y = i == id ? 0 : player(c, w, (int)i);
+        if (!y || !obj_ok(rd(y + 0x160))) continue;
+        if (y == with) return i;
+        memcpy(b, (void *)(uintptr_t)(rd(y + 0x160) + 0x190), sizeof b);
+        float d = (b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]);
+        bool on = about(c, y);
+        if (!best || (on && !active) || (on == active && d < least)) best = i, least = d, active = on;
+    }
+    return best ? best : two;
+}
+// What keeps the Yoshis from going through one another, and sees who lands on whom, knows of one pair: here it goes over every two
+#define YP_PAIR_TICK 0x7000136310ull
+static void pair_tick(Cpu *c) {
+    uint64_t keeper = c->x[0], w = players_want > 2 ? world() : 0, y[5] = { 0 };
+    if (!w) { dispatch_lookup(YP_PAIR_TICK)(c); return; }
+    Cpu keep = *c;
+    guest_call(c, 0x700064fb18ull);  // (its actor's own tick)
+    *c = keep;
+    uint64_t was[2] = { rd(keeper + 0x434), rd(keeper + 0x43c) };
+    for (int i = 1; i <= 4; i++) {
+        y[i] = player(c, w, i);
+        if (!y[i] || !obj_ok(rd(y[i] + 0x160)) || !about(c, y[i])) y[i] = 0;
+        if (!y[i] || !YP_WISHES(y[i])) landed_on[i] = 0;
+    }
+    for (int i = 1; i < 4; i++) for (int k = i + 1; k <= 4; k++) {
+        if (!y[i] || !y[k]) continue;
+        bool a = YP_WISHES(y[i]), b = YP_WISHES(y[k]);
+        ask(c, 0x7000dd7608ull, keeper + 0x434, y[i]), ask(c, 0x7000dd7608ull, keeper + 0x43c, y[k]);  // (FWeakObjectPtr's =)
+        ask(c, 0x7000136334ull, keeper, 0);
+        if (!a && YP_WISHES(y[i])) landed_on[i] = (uint8_t)k;
+        if (!b && YP_WISHES(y[k])) landed_on[k] = (uint8_t)i;
+    }
+    *(uint64_t *)(uintptr_t)(keeper + 0x434) = was[0], *(uint64_t *)(uintptr_t)(keeper + 0x43c) = was[1];
+    *c = keep;
 }
 // A level's goal: where one of them lands (x0 the scene's landing point, w1 which, w2 of how many, x8 the FTransform): apart for exactly two,
 // else all in the middle. In a row, a little closer than two
@@ -777,33 +833,12 @@ void yoshi_controllers_watch(Cpu *c, GuestFn orig) {
     LOG("[players] player %d's controller is gone: asked for\n", missing & ~refused & 1 ? 3 : 4);
     if (!input_players_screen()) refused = missing;
 }
-// "2 players" where the game asks how many (0x7000585288, tools/gen.py: that window's texts, by number; an FText at x8): the
-// button that opens the players' screen, for 2 to 4 - its 2 becomes 2-4 in every language
-#define PLAYERS_TEXTS 0x7004b42fc4ull  // (its cases, from there)
+// "2 players" where the game asks how many (0x7000585288, tools/gen.py: that window's texts): the button that opens the
+// players' screen, for 2 to 4
+static void players_texts(Cpu *c);
 void yoshi_players_text(Cpu *c, GuestFn orig) {
-    uint32_t which = (uint32_t)c->x[1];
-    uint64_t to = c->x[8];
+    players_texts(c);
     orig(c);
-    if (which > 3 || PLAYERS_TEXTS + (uint64_t)(int64_t)(int32_t)rd32(PLAYERS_TEXTS + 4 * which) != 0x7000585370ull) return;
-    Cpu keep = *c;
-    c->x[0] = to, guest_call(c, YP_TEXT_STRING);
-    uint64_t str = c->x[0];
-    static uint32_t s[96];
-    uint32_t n = 0, len = str && rd(str) ? rd32(str + 8) : 0;
-    bool done = false;
-    for (uint32_t i = 0; i < len && n < 90; i++) {
-        uint32_t ch = rd32(rd(str) + 4ull * i);
-        s[n++] = ch;
-        if (!done && (ch == '2' || ch == 0xff12)) s[n++] = ch == '2' ? '-' : 0xff0d, s[n++] = ch + 2, done = true;
-    }
-    static struct { uint64_t data; uint32_t num, max; } arg;
-    static uint64_t text[3];
-    if (done && len < 88) {
-        arg.data = (uint64_t)(uintptr_t)s, arg.num = arg.max = n;
-        c->x[0] = (uint64_t)(uintptr_t)&arg, c->x[8] = (uint64_t)(uintptr_t)text, guest_call(c, YP_STRING_TEXT);
-        c->x[0] = to, c->x[1] = (uint64_t)(uintptr_t)text, guest_call(c, 0x7000b003e8ull);  // FText::operator=
-    }
-    *c = keep;
 }
 // The camera's target: where it looks at for each (+0x240; the EPlayerID first; 0x70000fda5c)
 void yoshi_camera_target(Cpu *c, GuestFn orig) {
@@ -1163,14 +1198,17 @@ static void set_text(Cpu *c, uint64_t w, const char *text) {
     guest_call(c, YP_SET_TEXT);
     *c = keep;
 }
-static bool text_numbers(Cpu *c, uint64_t w, int *a, int *b) {  // ("10/20")
+static void text_ascii(Cpu *c, uint64_t w, char *s, uint32_t room) {  // (what a text piece says)
     Cpu keep = *c;
     c->x[0] = w + 0x128, guest_call(c, YP_TEXT_STRING);
     uint64_t str = c->x[0];
     *c = keep;
-    char s[16] = { 0 };
-    if (!str || !rd(str)) return false;
-    for (uint32_t i = 0; i < rd32(str + 8) && i < 15; i++) s[i] = (char)rd32(rd(str) + 4ull * i);
+    memset(s, 0, room);
+    if (str && rd(str)) for (uint32_t i = 0; i < rd32(str + 8) && i < room - 1; i++) s[i] = (char)rd32(rd(str) + 4ull * i);
+}
+static bool text_numbers(Cpu *c, uint64_t w, int *a, int *b) {  // ("10/20")
+    char s[16];
+    text_ascii(c, w, s, sizeof s);
     return sscanf(s, "%d/%d", a, b) == 2;
 }
 static int player_life(Cpu *c, int id) {
@@ -1643,6 +1681,64 @@ static void test_show(Cpu *c) {
         snprintf(g_window_shot_request, sizeof g_window_shot_request, "build/show_%s.png", leaf);
     }
 }
+// The two texts that say "two" of the players, 2-4 in every language: the title's window (as "2 players") and the question at
+// the opening's end ("How many Yoshis should go?": "Two"). Changed in the game's own table of texts, which a change of the
+// language fills again: looked at when a scene begins and when that window asks for its texts.
+static void players_texts(Cpu *c) {
+    static const struct { const char32_t *two, *four; } words[] = {
+        {U"2", U"2-4"}, {U"\uff12", U"\uff12\uff0d\uff14"}, {U"Two", U"2-4"}, {U"Dos", U"2-4"}, {U"Deux", U"2-4"}, {U"Due", U"2-4"},
+        {U"Zwei", U"2-4"}, {U"Twee", U"2-4"}, {U"\u0414\u0432\u0430", U"2-4"},  // (Два)
+        {U"\u3075\u305f\u308a", U"2-4\u4eba"}, {U"\ub458\uc774\uc11c", U"2-4\uba85\uc774\uc11c"},  // (ふたり, 둘이서)
+        {U"\u53cc\u4eba", U"2-4\u4eba"}, {U"\u96d9\u4eba", U"2-4\u4eba"},  // (双人, 雙人)
+    };
+    static const char *const keys[] = {"playernumselect_mode_01", "demo_opening_00_choice_player_two"};
+    for (int k = 0; k < 2; k++) {
+        static char32_t key[48];
+        static struct { uint64_t data; uint32_t num, max; } arg;
+        static uint64_t text[3];
+        uint32_t n = 0;
+        do key[n] = (unsigned char)keys[k][n]; while (keys[k][n++]);
+        arg.data = (uint64_t)(uintptr_t)key, arg.num = arg.max = n;
+        Cpu keep = *c;
+        c->x[0] = (uint64_t)(uintptr_t)&arg, c->x[8] = (uint64_t)(uintptr_t)text;
+        guest_call(c, 0x7000691764ull);  // (the game's text of a key)
+        c->x[0] = (uint64_t)(uintptr_t)text, guest_call(c, YP_TEXT_STRING);
+        uint64_t str = c->x[0];  // (the table's own string: its characters and the 0 at their end)
+        *c = keep;
+        uint32_t len = str && rd(str) ? rd32(str + 8) : 0;
+        char32_t now[64];
+        if (len < 2 || len > 56) continue;
+        memcpy(now, (void *)(uintptr_t)rd(str), 4 * len);
+        for (size_t i = 0; i < sizeof words / sizeof *words; i++) {
+            uint32_t two = 0, four = 0;
+            while (words[i].two[two]) two++;
+            while (words[i].four[four]) four++;
+            if (len <= two || memcmp(now, words[i].two, 4 * two) || (two == 1 && (now[1] == '-' || now[1] == 0xff0d))) continue;
+            uint32_t to = len - two + four;
+            memmove(now + four, now + two, 4 * (len - two)), memcpy(now, words[i].four, 4 * four);
+            if (rd32(str + 12) < to) {
+                c->x[0] = rd(str), c->x[1] = 4ull * to, c->x[2] = 0;
+                guest_call(c, 0x7000ac5fe8ull);  // FMemory::Realloc
+                *(uint64_t *)(uintptr_t)str = c->x[0], *(uint32_t *)(uintptr_t)(str + 12) = to;
+                *c = keep;
+            }
+            memcpy((void *)(uintptr_t)rd(str), now, 4 * to), *(uint32_t *)(uintptr_t)(str + 8) = to;
+            break;
+        }
+        if (log_on()) {
+            char out[200];
+            int o = 0;
+            for (uint32_t i = 0; i < 56 && now[i] && o < 190; i++) {
+                uint32_t ch = now[i];
+                if (ch < 0x80) out[o++] = (char)ch;
+                else if (ch < 0x800) out[o++] = (char)(0xc0 | ch >> 6), out[o++] = (char)(0x80 | (ch & 63));
+                else out[o++] = (char)(0xe0 | ch >> 12), out[o++] = (char)(0x80 | (ch >> 6 & 63)), out[o++] = (char)(0x80 | (ch & 63));
+            }
+            out[o] = 0;
+            LOG("[players] %s: %s\n", keys[k], out);
+        }
+    }
+}
 // The title, a level being played, or anything else (the map, menus, a paused level): for the mouse and the touch screen
 static void where_frame(Cpu *c) {
     static int wait, was = -1;
@@ -1658,7 +1754,280 @@ static void where_frame(Cpu *c) {
     else if (obj_ok(state) && player(c, w, 1) && !(kinds & (1u << 0 | 1u << 6 | 1u << 7))) where = YOSHI_PLAYING;
     input_yoshi_where(where);
     if (log_on() && (where != was || w != was_w || kinds != was_kinds)) LOG("[players] where: %s (%s, pauses %x)\n", where == YOSHI_TITLE ? "title" : where == YOSHI_PLAYING ? "playing" : "menus", w ? name_of(w) : "-", kinds);
+    if (w && w != was_w) players_texts(c);
     was = where, was_w = w, was_kinds = kinds;
+}
+extern uint64_t renderer_present_count(void);
+// RECOMP_YOSHI_ONTO=<frame>:<player>:<player>,... (tests): the first is put above the second; who carries whom is logged
+static void test_put(Cpu *c, uint64_t y, uint64_t path, float d, const float *at) {
+    Cpu keep = *c;
+    for (int v = 0; v < 3; v++) c->v[v] = 0, memcpy(&c->v[v], &at[v], 4);
+    c->x[0] = y, c->x[1] = c->x[2] = 0, c->x[3] = 1;
+    guest_call(c, 0x7001cc6f90ull);
+    *c = keep;
+    c->x[0] = rd(y + 0x8b0), c->x[1] = path, c->x[2] = 0, c->v[0] = 0, memcpy(&c->v[0], &d, 4);
+    guest_call(c, 0x700049d944ull);
+    *c = keep;
+}
+static void test_onto(Cpu *c) {
+    const char *l = getenv("RECOMP_YOSHI_ONTO");
+    uint64_t w = l ? world() : 0, y[5] = {0};
+    if (!w) return;
+    int n = (int)renderer_present_count(), f, a, b;
+    static uint32_t was;
+    uint32_t now = 0;
+    for (int i = 1; i <= 4; i++) y[i] = player(c, w, i);
+    for (int i = 1; i <= 4; i++) {
+        uint64_t p = y[i] ? ask(c, 0x70004bbbecull, y[i], 0) : 0;
+        for (int k = 1; k <= 4; k++) if (p && p == y[k]) now |= (uint32_t)k << (4 * i);
+    }
+    if (now != was) for (int i = 1; i <= 4; i++) if ((now ^ was) >> (4 * i) & 7) LOG("[ride] %d: player %d is on %u\n", n, i, now >> (4 * i) & 7);
+    was = now;
+    static int done, parted;
+    for (; l; l = strchr(l, ',') ? strchr(l, ',') + 1 : NULL) {
+        if (sscanf(l, "%d:%d:%d", &f, &a, &b) == 3 && n >= f - 100 && n < f - 20) {  // (first all get off, each held in a place of its own)
+            bool off = f - 100 > parted;
+            if (off) parted = f - 100;
+            if (n == f - 21) for (int i = 1; i <= 4; i++) if (y[i]) { const float *q = (const float *)(uintptr_t)(rd(y[i] + 0x160) + 0x190); LOG("[ride] held %d: %.0f %.0f %.0f other %u\n", i, q[0], q[1], q[2], yoshi_other_player(c, (uint32_t)i)); }
+            for (int i = 1; i <= 4; i++) if (y[i] && rd(y[i] + 0x930)) {
+                if (off) { ask(c, 0x700013e480ull, rd(y[i] + 0x930), 0); continue; }
+                static float base[3], along;
+                static uint64_t path;
+                if (!path) path = rd(rd(y[1] + 0x8b0) + 0x138), along = *(float *)(uintptr_t)(rd(y[1] + 0x8b0) + 0x140), memcpy(base, (void *)(uintptr_t)(rd(y[1] + 0x160) + 0x190), 12);
+                float d = 240.0f * (float)(i - 1), at[3] = { base[0] + d, base[1], base[2] + 40 };
+                test_put(c, y[i], path, along + d, at);
+            }
+        }
+        if (sscanf(l, "%d:%d:%d", &f, &a, &b) != 3 || f <= done || n < f || a < 1 || a > 4 || b < 1 || b > 4 || !y[a] || !y[b]) continue;
+        done = f;
+        float at[3];
+        memcpy(at, (void *)(uintptr_t)(rd(y[b] + 0x160) + 0x190), sizeof at), at[2] += 260;
+        test_put(c, y[a], rd(rd(y[b] + 0x8b0) + 0x138), *(float *)(uintptr_t)(rd(y[b] + 0x8b0) + 0x140), at);
+        LOG("[ride] %d: player %d put above %d\n", n, a, b);
+    }
+}
+// The opening's scene where each player chooses a Yoshi (OpYoshiSelectSceneBase). It goes through its players (+0x3f8) with no
+// limit of its own, but its screen has two gloves and two arrows, its gloves the labels "P1Gp" and "P2Gp", and it reads two
+// controllers: with three or four joined, all of them get theirs as the choice begins. Players 3 and 4 have no controller of
+// the engine's there: theirs is read from ours, as the game's own class for menus would give it
+#define YP_OPENING_TICK 0x7000609948ull
+#define YP_OPENING_ENDS 0x7000609880ull   // EndPlay
+#define YP_MENU_PRESSED 0x700068f684ull   // (the menus' input, which of its players): the buttons just pressed
+#define YP_MENU_HELD 0x700068f6acull      // held,
+#define YP_MENU_LEFT 0x700068f6d4ull      // let go,
+#define YP_MENU_REPEAT 0x700068f6fcull    // pressed, and again while held
+#define YP_OPENING_MOST 4
+extern bool menu_input_captured(void);
+static uint64_t choice_demo;
+static int choice_players;  // (more than 2: while the choice has them)
+static struct { uint32_t is[4]; int frames; } choice_pad[2];
+static void test_choice(Cpu *c);
+static uint64_t weak_get(Cpu *c, uint64_t at) { return ask(c, 0x7000dd77b0ull, at, 0) & 1 ? ask(c, 0x7000dd78c0ull, at, 0) : 0; }
+static uint64_t ask3(Cpu *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d) {
+    Cpu keep = *c;
+    c->x[0] = a, c->x[1] = b, c->x[2] = d, guest_call(c, fn);
+    uint64_t r = c->x[0];
+    *c = keep;
+    return r;
+}
+// A glove's or an arrow's class, the way the screen makes its own; put in its list and hidden until it is needed
+static uint64_t choice_widget(Cpu *c, uint64_t scr, uint64_t make, uint32_t kind, uint32_t list, int i, int z) {
+    uint64_t w = ask3(c, make, scr + 0x460, ask(c, rd(rd(scr) + 0x140), scr, 0), rd(scr + kind));
+    if (!obj_ok(w)) return 0;
+    ask(c, 0x7000dd7608ull, rd(scr + list) + 8ull * (uint64_t)i, w);
+    ask3(c, 0x70006bc394ull, scr + 0x460, w, (uint64_t)z);
+    ask(c, 0x70019c3494ull, w, (uint64_t)z);  // AddToViewport
+    ask(c, 0x70006b0894ull, w, 0);
+    return w;
+}
+static void choice_pads(Cpu *c, uint64_t in, int want) {  // (the menus' input: pointer +8, how many +0x10, 0xf0 bytes a player)
+    int have = (int)rd32(in + 0x10);
+    if (have >= want || !grow(c, in + 8, 0xf0, (uint32_t)want)) return;
+    for (int i = have; i < want; i++) {
+        uint8_t *e = (uint8_t *)(uintptr_t)(rd(in + 8) + 0xf0ull * (uint64_t)i);
+        memset(e, 0, 0x24), memset(e + 0xe8, 0, 8), e[0xd4] = (uint8_t)(i + 1);
+    }
+}
+// A glove's labels ("P1Gp": a tinted disc and its text "J1", "P2Gp") are in a list, one for each player: two more, copies of the
+// first with the player's number and a colour of their own
+static void hand_labels(Cpu *c, uint64_t hand) {
+    static const float tint[2][3] = { { 0.03f, 0.35f, 1.0f }, { 1.0f, 0.62f, 0.0f } };  // (the first ones' are green and red)
+    uint64_t one = rd32(hand + 0x410) == 2 ? weak_get(c, rd(hand + 0x408) + 8) : 0, row = one ? panel_of(one) : 0;
+    if (!row || !grow(c, hand + 0x408, 16, 4)) return;
+    for (int id = 3; id <= 4; id++) {
+        int before = copies_n;
+        canvas_copy(c, one, id, 0, 0);
+        uint64_t o = copies_n > before ? copies[before].copy : 0;
+        copies_n = before;  // (the game shows and hides it itself)
+        ask(c, 0x7000dd7608ull, rd(hand + 0x408) + 16ull * (uint64_t)(id - 1) + 8, o);
+        if (!o) continue;
+        ask(c, 0x70006e99b4ull, o, 0);
+        for (uint32_t i = 0; i < rd32(o + P_SLOTS + 8); i++) {
+            uint64_t w = rd(rd(rd(o + P_SLOTS) + 8ull * i) + S_CONTENT);
+            if (strstr(class_of(w), "Image")) for (int k = 0; k < 2; k++) memcpy((void *)(uintptr_t)(w + (k ? 0x1e8 : 0x118)), tint[id - 3], 12);
+            if (strstr(class_of(w), "Text")) {
+                char t[16];
+                text_ascii(c, w, t, sizeof t);
+                for (char *p = t; *p; p++) if (*p == '1') *p = (char)('0' + id);
+                set_text(c, w, *t ? t : id == 3 ? "3" : "4");
+            }
+        }
+    }
+}
+static void choice_more(Cpu *c, uint64_t demo, int want) {
+    uint64_t scr = weak_get(c, demo + 0x3b8), yoshis, save, choice = player_choice(c, 1, &yoshis);
+    if (!scr || !choice || rd32(scr + 0x3f8) < 2 || rd32(scr + 0x430) < 2 || rd32(scr + 0x410) < 2 || rd32(demo + 0x418) < 2) return;
+    save = ask(c, 0x7000019b94ull, ask(c, 0x7000616868ull, world(), 0), 0);
+    test_choices(c, yoshis, save);
+    if (rd32(scr + 0x3f8) == 2) {
+        if (!grow(c, scr + 0x3f0, 8, YP_OPENING_MOST) || !grow(c, scr + 0x408, 8, YP_OPENING_MOST) || !grow(c, scr + 0x428, 8, YP_OPENING_MOST)) return;
+        for (int i = 0; i < YP_OPENING_MOST; i++) {
+            if (i >= 2) {
+                *(uint64_t *)(uintptr_t)(rd(scr + 0x408) + 8ull * (uint64_t)i) = 0xffffffffull;  // (no selector yet)
+                uint64_t hand = choice_widget(c, scr, 0x70005ccfa8ull, 0x370, 0x3f0, i, 0x67);
+                uint64_t arrow = choice_widget(c, scr, 0x7000610468ull, 0x380, 0x428, i, 0x65);
+                if (hand) ask(c, 0x7000698580ull, hand, 0);
+                if (!hand || !arrow) LOG("[3p] the opening: player %d has no %s\n", i + 1, hand ? "arrow" : "glove");
+            }
+            uint64_t hand = weak_get(c, rd(scr + 0x3f0) + 8ull * (uint64_t)i);
+            if (hand) hand_labels(c, hand);
+        }
+    }
+    grow(c, demo + 0x410, 1, YP_OPENING_MOST);
+    memset((void *)(uintptr_t)rd(demo + 0x410), 0, rd32(demo + 0x418));
+    choice_pads(c, ask(c, 0x700058bee0ull, demo, 0), YP_OPENING_MOST);
+    memset(choice_pad, 0, sizeof choice_pad);
+    for (int k = 0; k < 2; k++) choice_pad[k].is[1] = ~0u;  // (what is held as it begins isn't a press)
+    *(uint32_t *)(uintptr_t)(demo + 0x3f8) = (uint32_t)want;
+    choice_players = want;
+    LOG("[3p] the opening: %d players choose\n", want);
+}
+// (the menus' bits: 0x10 A, 0x20 B, 1 up, 2 down, 4 left, 8 right)
+static void choice_read(void) {
+    for (int k = 0; k < 2; k++) {
+        uint64_t s[5] = { 0 };
+        uint32_t now = 0;
+        if (input_extra_read(2 + k, s, menu_input_captured())) {
+            uint64_t b = s[1];
+            now = (b & 1 ? 0x10 : 0) | (b & 2 ? 0x20 : 0) | (b & (1ull << 13 | 1ull << 17) ? 1 : 0) | (b & (1ull << 15 | 1ull << 19) ? 2 : 0)
+                | (b & (1ull << 12 | 1ull << 16) ? 4 : 0) | (b & (1ull << 14 | 1ull << 18) ? 8 : 0);
+        }
+        uint32_t *is = choice_pad[k].is, was = is[1];
+        choice_pad[k].frames = now == was ? choice_pad[k].frames + 1 : 0;
+        is[0] = now & ~was, is[1] = now, is[2] = was == ~0u ? 0 : was & ~now;
+        is[3] = is[0] | (choice_pad[k].frames >= 24 && choice_pad[k].frames % 8 == 0 ? now & 15 : 0);
+    }
+}
+static bool choice_input(Cpu *c, int what) {
+    if (choice_players <= 2 || (int)c->x[1] < 2 || (int)c->x[1] >= (int)rd32(c->x[0] + 0x10)) return false;
+    int id = *(uint8_t *)(uintptr_t)(rd(c->x[0] + 8) + 0xf0ull * (uint32_t)c->x[1] + 0xd4);
+    if (id != 3 && id != 4) return false;
+    c->x[0] = choice_pad[id - 3].is[what];
+    return true;
+}
+static void menu_pressed(Cpu *c) { if (!choice_input(c, 0)) dispatch_lookup(YP_MENU_PRESSED)(c); }
+static void menu_held(Cpu *c) { if (!choice_input(c, 1)) dispatch_lookup(YP_MENU_HELD)(c); }
+static void menu_left(Cpu *c) { if (!choice_input(c, 2)) dispatch_lookup(YP_MENU_LEFT)(c); }
+static void menu_repeat(Cpu *c) { if (!choice_input(c, 3)) dispatch_lookup(YP_MENU_REPEAT)(c); }
+// Where a chosen Yoshi goes: the scene has one place for one player and two for two; for more, a row through the same line
+static void choice_place(uint64_t a) {
+    int id = *(uint8_t *)(uintptr_t)(a + 0x840);
+    float *p = (float *)(uintptr_t)(a + 0x844);
+    if (!*(uint8_t *)(uintptr_t)(a + 0x828) || id < 1 || id > choice_players || p[0] || p[1] || p[2]) return;
+    p[0] = choice_players == 3 ? (float[]){ -255, 15, 285 }[id - 1] : (float[]){ -360, -120, 120, 360 }[id - 1], p[1] = 543;
+}
+static void choice_event(Cpu *c, uint64_t a) {
+    for (uint32_t i = 0; i < rd32(choice_demo + 0x3e0); i++) if (rd(rd(rd(choice_demo + 0x3d8) + 8ull * i) + 0x370) == a) {
+        if (getenv("RECOMP_YOSHI_CHOICE") && !strstr(name_of(c->x[1]), "ReceiveTick") && !strstr(name_of(c->x[1]), "IsBeing")) LOG("[choice] %s: %s\n", name_of(a), name_of(c->x[1]));
+        choice_place(a);
+    }
+}
+// The scene ends: what each player's selector has (+0xf0) goes to the save, which the game does for as many as it has room for
+static void opening_ends(Cpu *c) {
+    uint64_t demo = c->x[0];
+    if (choice_players > 2 && demo == choice_demo) {
+        for (int k = 2; k < choice_players && k < (int)rd32(demo + 0x3d0); k++) {
+            yoshi_text(rd(rd(rd(demo + 0x3c8) + 8ull * (uint64_t)k) + 0xf0), g_settings.p34_yoshis[k - 2], sizeof g_settings.p34_yoshis[0]);
+            LOG("[3p] player %d chose Yoshi %s\n", k + 1, g_settings.p34_yoshis[k - 2]);
+        }
+        settings_save();
+    }
+    choice_players = 0, choice_demo = 0;
+    dispatch_lookup(YP_OPENING_ENDS)(c);
+}
+static void opening_tick(Cpu *c) {
+    choice_demo = c->x[0];
+    uint32_t state = rd32(choice_demo + 0x39c), step = rd32(choice_demo + 0x3a4), *players = (uint32_t *)(uintptr_t)(choice_demo + 0x3f8);
+    int want = 2 + input_extra_wanted();
+    if (want > YP_OPENING_MOST) want = YP_OPENING_MOST;
+    if (state == 4 && step == 0 && *players == 2 && want > 2) choice_more(c, choice_demo, want);
+    if (state <= 3) {  // (the question again, or not yet)
+        if (*players > 2) {
+            uint64_t scr = weak_get(c, choice_demo + 0x3b8);
+            for (uint32_t i = 2; scr && i < *players; i++) for (int k = 0; k < 2; k++) {
+                uint32_t list = k ? 0x428 : 0x3f0;
+                uint64_t w = i < rd32(scr + list + 8) ? weak_get(c, rd(scr + list) + 8ull * i) : 0;
+                if (w) ask(c, 0x70006b0894ull, w, 0);
+            }
+            *players = 2;
+        }
+        choice_players = 0;
+    }
+    if (choice_players > 2) choice_read();
+    test_choice(c);
+    static uint32_t was;
+    uint32_t now = state << 8 | step;
+    if (now != was && log_on()) LOG("[3p] the opening: step %u %u, %u players\n", now >> 8, now & 255, *players);
+    was = now;
+    dispatch_lookup(YP_OPENING_TICK)(c);
+}
+// RECOMP_YOSHI_CHOICE=1 (tests): what the opening's choice of Yoshis has
+static void test_choice(Cpu *c) {
+    static int wait, on = -1;
+    static bool done;
+    if (on < 0) on = getenv("RECOMP_YOSHI_CHOICE") != NULL;
+    if (!on) return;
+    {
+        uint64_t in = ask(c, 0x700058bee0ull, choice_demo, 0);
+        static uint32_t last[2][4];
+        for (uint32_t i = 0; in && i < 1 && i < rd32(in + 0x10); i++) if (memcmp(last[i], (void *)(uintptr_t)(rd(in + 8) + 0xf0ull * i), 16)) {
+            memcpy(last[i], (void *)(uintptr_t)(rd(in + 8) + 0xf0ull * i), 16);
+            LOG("[choice] input %u: %x %x %x %x\n", i, last[i][0], last[i][1], last[i][2], last[i][3]);
+        }
+    }
+    if (done || wait++ % 4) return;
+    uint64_t demo = obj_ok(choice_demo) && rd32(choice_demo + 0x39c) == 4 && rd32(choice_demo + 0x3a4) == 1 && rd32(choice_demo + 0x3d0) ? choice_demo : 0;
+    if (!demo) return;
+    done = true;
+    uint64_t in = ask(c, 0x700058bee0ull, demo, 0), scr = weak_get(c, demo + 0x3b8), loc = weak_get(c, demo + 0x3c0);
+    LOG("[choice] %s %llx players %u shown %u selectors %u yoshis %u input %llx\n", class_of(demo), (unsigned long long)demo, rd32(demo + 0x3f8), rd32(demo + 0x418), rd32(demo + 0x3d0), rd32(demo + 0x3e0), (unsigned long long)in);
+    for (int v = 0x10; in && v <= 0x80; v += 8) LOG("[choice] input +%x: %llx\n", v, (unsigned long long)rd(rd(in) + v));
+    uint64_t sel = rd(rd(demo + 0x3c8));
+    for (int v = 0x230; sel && v <= 0x288; v += 8) LOG("[choice] %s +%x: %llx\n", class_of(sel), v, (unsigned long long)rd(rd(sel) + v));
+    LOG("[choice] screen %s, hands %u, +408 %u, +428 %u, +440 %u, locator %s +390 %s +3a0 %u\n", class_of(scr), rd32(scr + 0x3f8), rd32(scr + 0x410), rd32(scr + 0x430), rd32(scr + 0x448), class_of(loc), class_of(weak_get(c, loc + 0x390)), rd32(loc + 0x3a0));
+    for (uint32_t i = 0; i < rd32(scr + 0x3f8); i++) {
+        uint64_t h = weak_get(c, rd(scr + 0x3f0) + 8ull * i);
+        LOG("[choice] hand %u: %s %s in %s (%s), labels %u\n", i, class_of(h), name_of(h), name_of(panel_of(h)), class_of(panel_of(h)), h ? rd32(h + 0x410) : 0);
+        for (uint32_t k = 0; h && k < rd32(h + 0x410) && k < 8; k++) {
+            uint64_t l = weak_get(c, rd(h + 0x408) + 16ull * k + 8);
+            LOG("[choice]   label %u: %x %s %s\n", k, rd32(rd(h + 0x408) + 16ull * k), class_of(l), name_of(l));
+        }
+    }
+    for (uint32_t i = 0; i < rd32(scr + 0x430); i++) { uint64_t h = weak_get(c, rd(scr + 0x428) + 8ull * i); LOG("[choice] cursor %u: %s %s in %s (%s)\n", i, class_of(h), name_of(h), name_of(panel_of(h)), class_of(panel_of(h))); }
+    for (uint32_t i = 0; i < rd32(loc + 0x3a0); i++) {
+        uint64_t a = weak_get(c, rd(loc + 0x398) + 8ull * i), r = a ? rd(a + 0x160) : 0;
+        const float *p = (const float *)(uintptr_t)(r + 0x190);
+        if (r) LOG("[choice] place %u: %.0f %.0f %.0f\n", i, p[0], p[1], p[2]);
+    }
+    for (uint32_t i = 0; i < rd32(demo + 0x3e0); i++) {
+        uint64_t a = rd(rd(rd(demo + 0x3d8) + 8ull * i) + 0x370), r = a ? rd(a + 0x160) : 0;
+        const float *p = (const float *)(uintptr_t)(r + 0x190);
+        if (r) LOG("[choice] yoshi %u: %s %.0f %.0f %.0f\n", i, name_of(a), p[0], p[1], p[2]);
+    }
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+        if (obj_ok(o) && scr && outer(outer(o)) == scr) LOG("[choice]   %s %s in %s\n", class_of(o), name_of(o), name_of(panel_of(o)));
+    }
 }
 // Once a frame, on the game's thread: player 2's icon shows letters of the second set
 void yoshi_players_frame(Cpu *c) {
@@ -1669,6 +2038,7 @@ void yoshi_players_frame(Cpu *c) {
     test_widgets();
     test_show(c);
     test_refs();
+    test_onto(c);
     test_players(c);
     scene_frame(c);
     screens_frame(c);
@@ -1709,6 +2079,7 @@ static int whose(Cpu *c, uint64_t block, uint64_t causer, uint64_t by) {
 static void actor_event(Cpu *c) {
     GuestFn orig = dispatch_lookup(YP_ACTOR_EVENT);
     uint64_t a = c->x[0], p = c->x[2];
+    if (choice_players > 2 && strstr(class_of(a), "Yoshi")) choice_event(c, a);
     if (rd(a) == YP_BLOCK_VTABLE && p && strstr(name_of(c->x[1]), "damageReceiver")) {
         // (the component, the causer, the damage, by whom, its type)
         int id = whose(c, a, rd(p + 8), rd(p + 0x18));
@@ -1742,6 +2113,14 @@ void yoshi_players_boot(void) {
     {   // (nothing of theirs is done while two play)
         hle_override(YP_DEATH_BEGINS, death_begins, "a Yoshi's death begins (3-4 players)");
         hle_override(YP_OTHER_ABOUT, other_about, "is another player about? (3-4 players)");
+        hle_override(YP_OPENING_TICK, opening_tick, "the opening's choice of Yoshis (3-4 players)");
+        choice_players = 0, choice_demo = 0;
+        hle_override(YP_OPENING_ENDS, opening_ends, "the opening's choice ends (3-4 players)");
+        hle_override(YP_MENU_PRESSED, menu_pressed, "the menus' input: pressed (3-4 players)");
+        hle_override(YP_MENU_HELD, menu_held, "the menus' input: held (3-4 players)");
+        hle_override(YP_MENU_LEFT, menu_left, "the menus' input: let go (3-4 players)");
+        hle_override(YP_MENU_REPEAT, menu_repeat, "the menus' input: repeated (3-4 players)");
+        hle_override(YP_PAIR_TICK, pair_tick, "contact between two Yoshis (3-4 players)");
         hle_override(YP_EGG_BEGINS, egg_begins, "OnBeginWingEgg (3-4 players)");
         hle_override(mode_setup[0], setup_course, "course game mode: players' setup (3-4 players)");
         hle_override(mode_setup[1], setup_other, "game mode: players' setup (3-4 players)");

@@ -608,6 +608,7 @@ void vc_flush(void);
 // ---- RECOMP_GPUPROF_AT=<frame>: GPU time per pass / dispatch / copy of that frame, logged as "[gpuprof]".
 // A timestamp (ALL_COMMANDS: after everything before it) at each mark; a row = the work since the previous mark.
 bool g_gpuprof_frame;
+bool g_gpuprof_slow;  // (asked by device.c slow_scene_note, not by RECOMP_GPUPROF_AT: each draw timed, the dearest shaders alone in the log)
 #define GP_MAX 8192  // (marks a frame: a stage's first frame has ~5,000 draws)
 static VkQueryPool gp_qp;
 static int gp_n;
@@ -692,6 +693,33 @@ static void gp_mark(VkCommandBuffer cb, const char *fmt, ...) {
     gp_draws[gp_n] = 0;
     gp_n++;
 }
+// The dearest rows of a slow frame, those with the same label together
+static void gpuprof_dearest(const uint64_t *t, double per) {
+    static struct { const char *label; double ms; int n; } sum[512];
+    int ns = 0;
+    double all = 0, idle = 0;
+    for (int i = 0; i + 1 < gp_n; i++) {
+        double ms = (double)(t[i + 1] - t[i]) * per;
+        if (!strncmp(gp_label[i], "(submission", 11)) { idle += ms; continue; }
+        all += ms;
+        int k = 0;
+        while (k < ns && strcmp(sum[k].label, gp_label[i])) k++;
+        if (k == ns) {
+            if (ns == 512) continue;
+            sum[ns].label = gp_label[i], sum[ns].ms = 0, sum[ns++].n = 0;
+        }
+        sum[k].ms += ms, sum[k].n++;
+    }
+    LOG("[gpuslow] %.1f ms of GPU work in this frame, %.1f ms at submissions' starts, %d marks; the dearest:\n", all, idle, gp_n);
+    for (int j = 0; j < 12; j++) {
+        int best = -1;
+        for (int k = 0; k < ns; k++) if (sum[k].n && (best < 0 || sum[k].ms > sum[best].ms)) best = k;
+        if (best < 0 || sum[best].ms < 0.3) break;
+        LOG("[gpuslow] %7.2f ms x%-3d %s\n", sum[best].ms, sum[best].n, sum[best].label);
+        sum[best].n = 0;
+    }
+}
+uint64_t vk_gpu_wait_ns(void) { return cum_wait; }
 void renderer_flush(void);
 void vk_gpuprof_report(void) {
     if (!gp_n) return;
@@ -699,6 +727,11 @@ void vk_gpuprof_report(void) {
     static uint64_t t[GP_MAX];
     if (vkGetQueryPoolResults(g_vk.dev, gp_qp, 0, (uint32_t)gp_n, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS) {
         double per = g_vk.props.limits.timestampPeriod / 1e6, total = (t[gp_n - 1] - t[0]) * per;
+        if (g_gpuprof_slow) {
+            gpuprof_dearest(t, per);
+            g_gpuprof_slow = false, gp_n = 0;
+            return;
+        }
         LOG("[gpuprof] %d marks, %.2f ms first to last (rows: the work after each mark, until the next)\n", gp_n, total);
         for (int i = 0; i + 1 < gp_n; i++) {
             double ms = (t[i + 1] - t[i]) * per;
@@ -5791,28 +5824,35 @@ static _Atomic int pm_cur[NT_MAX];
 // The driver crashing in the preparation: the shader it was on goes into crash_file and the process ends as a round does, so
 // the next one goes over the same programs again (quick: the driver's cache has them) without that shader.
 static __thread volatile uint64_t t_building;  // (the shader this thread has the driver compile)
-#ifndef _WIN32
 #include <signal.h>
-static void pm_crash(int sig) {
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+static bool pm_crash_note(void) {
     uint64_t key = t_building;
-    if (key) {
-        int fd = open(crash_file, O_WRONLY | O_CREAT | O_APPEND, 0644);
-        if (fd >= 0) {
-            bool wrote = write(fd, &key, sizeof key) == sizeof key;
-            close(fd);
-            static const char msg[] = "[prep] the driver crashed on a shader: the next round leaves it out\n";
-            if (write(2, msg, sizeof msg - 1)) {}
-            if (wrote) _exit(2);
-        }
-    }
+    if (!key) return false;
+    int fd = open(crash_file, O_WRONLY | O_CREAT | O_APPEND | O_BINARY, 0644);
+    if (fd < 0) return false;
+    bool wrote = write(fd, &key, sizeof key) == sizeof key;
+    close(fd);
+    static const char msg[] = "[prep] the driver crashed on a shader: the next round leaves it out\n";
+    if (write(2, msg, sizeof msg - 1)) {}
+    return wrote;
+}
+static void pm_crash(int sig) {
+    if (pm_crash_note()) _exit(2);
     signal(sig, SIG_DFL);
     raise(sig);
 }
-#endif
 static void pm_crash_guard(void) {
     shader_crashes(0);
-#ifndef _WIN32
     if (crash_n >= 1024) return;  // (something else is wrong)
+#ifdef _WIN32
+    // (an exception in the driver, abort(), or - under Wine - the process ended by winevulkan)
+    extern void plat_on_crash(bool (*note)(void), int code);
+    plat_on_crash(pm_crash_note, 2);
+    signal(SIGABRT, pm_crash);
+#else
     static const int sigs[] = {SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL};
     for (size_t i = 0; i < sizeof sigs / sizeof *sigs; i++) signal(sigs[i], pm_crash);
 #endif
@@ -5829,6 +5869,10 @@ static VkPipeline pm_lib(Prog *p, bool frag, bool *ok) {
 
 static void *pm_worker(void *arg) {
     int slot = (int)(intptr_t)arg;
+#ifdef _WIN32
+    extern void plat_on_crash_thread(void);
+    plat_on_crash_thread();
+#endif
     for (bool first = true;; first = false) {  // (each worker takes one at least: every round gets somewhere)
         if (!first && pm_mem_limit && (long long)plat_private_bytes() > pm_mem_limit) break;
         int i = atomic_fetch_add(&pm_next, 1);
@@ -6710,8 +6754,8 @@ static bool save_prepared_compute(void) {
 
 // The preparation's process: list "all" = the precompile (device.c starts it at the first start and after an update):
 // the archives are translated once, then compiled in rounds - a round's process exits with 2
-// once it holds pm_mem_limit (the next round goes on from the saved offset), with 0 when the list is done, with 3
-// when there was nothing to precompile. Any other list: the programs the game left in it, in one go.
+// once it holds pm_mem_limit (the next round goes on from the saved offset), with 0 when the list is done, with 4
+// when there was nothing to precompile (not 3: what Windows' abort() and Wine's driver crashes exit with). Any other list: the programs the game left in it, in one go.
 static int prepare_recorded_pipelines(void);
 
 int vk_prepare_main(const char *list) {
@@ -6728,7 +6772,7 @@ int vk_prepare_main(const char *list) {
     bool all = !strcmp(list, "all");
     if (all) {
         struct stat st;
-        if (stat(PRECOMPILE_LIST, &st) != 0 && !precompile_collect(PRECOMPILE_LIST, nt)) return 3;
+        if (stat(PRECOMPILE_LIST, &st) != 0 && !precompile_collect(PRECOMPILE_LIST, nt)) return 4;
         list = PRECOMPILE_LIST;
         const char *e = getenv("RECOMP_PRECOMPILE_MEM_MB");  // (a round's memory; default 3 GB)
         pm_mem_limit = (e ? atoll(e) : 3072) << 20;
@@ -11339,6 +11383,51 @@ have_pipe:
 
     if (prof) prof_vtx += SDL_GetTicksNS() - prof_t2_;
     // ---- draw
+    {   // RECOMP_LOG_HASH_DRAW=<fragment hash>[,...] (debug, the hashes [gpuprof] / [gpuslow] show): those draws' GLSL once,
+        // and their counts, blending, textures and constants every 300 frames
+        static uint64_t want[8], at[8];
+        static int nw = -1;
+        if (nw < 0) {
+            nw = 0;
+            for (const char *q = getenv("RECOMP_LOG_HASH_DRAW"); q && *q && nw < 8;) {
+                want[nw++] = strtoull(q, (char **)&q, 16);
+                while (*q == ',') q++;
+            }
+        }
+        for (int i = 0; i < nw; i++) {
+            uint64_t f = renderer_present_count();
+            if (g_cur_fs_hash != want[i] || (at[i] && f < at[i])) continue;
+            if (!at[i]) LOG("[hash-draw] %016llx vs:\n%s\n[hash-draw] %016llx fs:\n%s\n[hash-draw] end\n", (unsigned long long)want[i],
+                            prog_translate(pr, 0, &pr->vkey)->msl, (unsigned long long)want[i], prog_translate(pr, 1, &pr->fkey)->msl);  // (the first ones' text is freed)
+            for (int sg = 0; !at[i] && sg < 2; sg++) {  // (the hash the translator recognises a program by)
+                const uint8_t *code = (const uint8_t *)(uintptr_t)pr->code[sg];
+                size_t ext = maxwell_code_extent(code, pr->cmax[sg], sg ? STAGE_FRAGMENT : STAGE_VERTEX);
+                uint64_t h = 1469598103934665603ull;
+                for (size_t b = 0x30; b < ext; b++) h = (h ^ code[b]) * 1099511628211ull;
+                LOG("[hash-draw] %s program hash %016llx, blend func %d %d %d %d op %d %d\n", sg ? "fs" : "vs", (unsigned long long)h, st.blend[0][1],
+                    st.blend[0][2], st.blend[0][3], st.blend[0][4], st.blend[0][5], st.blend[0][6]);
+            }
+            at[i] = f + 300;
+            LOG("[hash-draw] %016llx frame %llu: count %u inst %u blend %#x viewport %g %g %g %g scissor %d %d %d %d\n", (unsigned long long)want[i],
+                (unsigned long long)f, use_index ? icount : count, inst, (unsigned)st.color_state[0], (double)st.viewport[0][0], (double)st.viewport[0][1],
+                (double)st.viewport[0][2], (double)st.viewport[0][3], (int)st.scissor[0][0], (int)st.scissor[0][1], (int)st.scissor[0][2], (int)st.scissor[0][3]);
+            for (int sg = 0; sg < 2; sg++) for (int k = 0; k < 18; k++) {
+                const ShaderInfo *si = sg ? pr->fi : pr->vi;
+                if (k < 3 || !(si->cbuf_mask & (1u << k)) || !st.ubuf[sg][k - 3].addr) continue;
+                Range rg = st.ubuf[sg][k - 3];  // (the game's buffers begin at the program's c3)
+                uint64_t n = rg.size < si->cbuf_size[k] ? rg.size : si->cbuf_size[k];
+                const float *v = (const float *)(uintptr_t)rg.addr;
+                for (uint64_t w = n > 2400 ? 2144 / 16 : 0; w < n / 16 && w < 150; w++)
+                    LOG("[hash-draw]  %s cb%d[%d] %g %g %g %g | %08x %08x\n", sg ? "fs" : "vs", k, (int)w, (double)v[w * 4], (double)v[w * 4 + 1],
+                        (double)v[w * 4 + 2], (double)v[w * 4 + 3], ((const uint32_t *)v)[w * 4], ((const uint32_t *)v)[w * 4 + 1]);
+            }
+        }
+    }
+    if (g_cur_fs_hash == 0x2781a4320c185a73ull) {  // RECOMP_BLUR_AB=1 (tests): the background blur with the larger squares only
+        static int ab = -1;                        // in every fourth frame (translate.c blur_main), to compare frames in a row
+        if (ab < 0) ab = getenv("RECOMP_BLUR_AB") != NULL;
+        if (ab && renderer_present_count() % 4 != 2) base_inst += 1000000;
+    }
     if (g_vk.checkpoints)
         vk_checkpoint(cb, "draw%s vs=%llx fs=%llx count %u inst %u rt %d %ux%u f%#x", use_index ? " indexed" : "",
                       (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr,
@@ -11411,6 +11500,8 @@ have_pipe:
             snprintf(gp_label[gp_n - 1] + l, sizeof gp_label[0] - l, ", first fs %016llx", (unsigned long long)g_cur_fs_hash);
         }
         gp_draws[gp_n - 1]++;
+        if (g_gpuprof_slow) gp_mark(vk_cmd(), "draw %ux%u fmt %#x", st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->width : 0,
+                                    st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->height : 0, st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->format : 0);
     }
 }
 

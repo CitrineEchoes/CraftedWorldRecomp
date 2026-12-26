@@ -562,6 +562,30 @@ static void invalid_parameter(const wchar_t *expr, const wchar_t *fn, const wcha
     rt_fatal_trace();
 }
 
+// The shader preparation's process: an exception on a thread note() knows what to do with ends the process with this code
+static bool (*g_crash_note)(void);
+static int g_crash_code;
+static LONG WINAPI noted_filter(EXCEPTION_POINTERS *ep) {
+    (void)ep;
+    if (g_crash_note()) TerminateProcess(GetCurrentProcess(), (UINT)g_crash_code);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+// (Wine: a crash in the Linux driver becomes ExitProcess(3) in winevulkan, on the thread that called it - no exception
+// and no abort() to see, but the thread's FLS callback runs)
+static DWORD g_crash_fls = FLS_OUT_OF_INDEXES;
+static void WINAPI noted_exit(void *on) {
+    if (on && g_crash_note()) TerminateProcess(GetCurrentProcess(), (UINT)g_crash_code);
+}
+void plat_on_crash_thread(void) {
+    if (g_crash_fls != FLS_OUT_OF_INDEXES) FlsSetValue(g_crash_fls, &g_crash_fls);
+}
+void plat_on_crash(bool (*note)(void), int code) {
+    g_crash_note = note;
+    g_crash_code = code;
+    g_crash_fls = FlsAlloc(noted_exit);
+    SetUnhandledExceptionFilter(noted_filter);
+}
+
 void plat_crash_handler_install(void) {
     ULONG guarantee = 64 << 10;  // room for the report after a stack overflow
     SetThreadStackGuarantee(&guarantee);
@@ -623,6 +647,8 @@ PlatProc plat_spawn_no_cfg(const char *const argv[], const char *log_path, bool 
     return p;
 }
 
+static HANDLE g_children;  // the job every child is in (plat_spawn)
+
 // no_cfg: NULL = a plain start; else *no_cfg = 0 when the child runs with CFG off, or the error that prevented it (then
 // it is started without the policy)
 static PlatProc spawn_child(const char *const argv[], const char *log_path, bool append_log, unsigned long *no_cfg) {
@@ -649,8 +675,8 @@ static PlatProc spawn_child(const char *const argv[], const char *log_path, bool
     // is given at creation (PROC_THREAD_ATTRIBUTE_JOB_LIST), so the child starts running normally: creating children
     // suspended and resuming them later - with a mitigation policy changed - is what Windows Defender's behaviour
     // model takes for process injection (Trojan:Win32/Bearfoos.A!ml on the shader preparation's start, 2026-11-11).
-    static HANDLE job;
-    if (!job && (job = CreateJobObjectW(NULL, NULL))) {
+    HANDLE job = g_children;
+    if (!job && (g_children = job = CreateJobObjectW(NULL, NULL))) {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {0};
         li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
@@ -695,6 +721,12 @@ static PlatProc spawn_child(const char *const argv[], const char *log_path, bool
     if (!ok) return 0;
     CloseHandle(pi.hThread);
     return (PlatProc)pi.hProcess;
+}
+
+uint64_t plat_children_cpu_ns(void) {  // (the job's: those that ended count too)
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION a;
+    if (!g_children || !QueryInformationJobObject(g_children, JobObjectBasicAccountingInformation, &a, sizeof a, NULL)) return UINT64_MAX;
+    return (uint64_t)(a.TotalUserTime.QuadPart + a.TotalKernelTime.QuadPart) * 100;
 }
 
 void plat_proc_kill(PlatProc p) {  // (what it started ends with this process: the job above)

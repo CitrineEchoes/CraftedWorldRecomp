@@ -6,6 +6,7 @@ Usage: gen.py <name> <nso> <base> <outdir> [--hle hle_symbols.txt] [--chunk N] [
 
 """
 import argparse
+import array
 import bisect
 import json
 import os
@@ -24,6 +25,7 @@ from lifter import Insn, Lifter, Unsupported, bits, emit_asm_batch, hx, sext
 from nso import Nso, R_AARCH64_JUMP_SLOT, R_AARCH64_RELATIVE
 
 SCRATCH_MEM = 0x7300000000
+LIFT_CACHE = 100000  # lifted instructions kept at once
 
 def sext26(w):
     v = w & 0x03FFFFFF
@@ -51,7 +53,11 @@ class Module:
         n = self.nso
         self.lo = base + n.text[0]
         self.hi = base + n.text[0] + n.text[1]
-        self.words = struct.unpack(f'<{n.text[1] // 4}I', bytes(n.image[n.text[0]:n.text[0] + n.text[1]]))
+        # (an array: 4 bytes a word - a tuple of Python ints took 40, 280 MB on a 28 MB module)
+        self.words = array.array('I', bytes(n.image[n.text[0]:n.text[0] + n.text[1] // 4 * 4]))
+        assert self.words.itemsize == 4
+        if sys.byteorder == 'big':
+            self.words.byteswap()
         self.lifter = Lifter(base, simd)
         # (PATCHES_BY_BUILD, below: hand-written replacements by address, for a module's build id)
         # (clang/LLD builds may leave the build id all zeros: the embedded SDK version (~0x130000) then says who it is)
@@ -59,6 +65,7 @@ class Module:
         self.patches = PATCHES_BY_BUILD.get(self.build, {})
         print(f'{name}: build {self.build}, patches {"on" if self.patches else "off"}', file=sys.stderr)
         self.cache = {}
+        self.unsupported = set()
         self.stats = Counter()
         self.mu = None
 
@@ -105,8 +112,13 @@ class Module:
             try:
                 ins = self.lifter.lift(self.word(a), a)
             except Unsupported as e:
-                self.stats['unsupported'] += 1
+                self.unsupported.add(a)
+                self.stats['unsupported'] = len(self.unsupported)
                 ins = Insn('trap', f'rt_udf(c, {hx(a)}); /* {e} */')
+            # The last ones only: every instruction of a big module kept (7 million) was over 4 GB, and a handheld PC
+            # with 9.5 GB of RAM ran out of it while the compilers worked (Legion Go 2, 2026-12-26)
+            if len(self.cache) >= LIFT_CACHE:
+                self.cache.clear()
             self.cache[a] = ins
         return ins
 
@@ -530,6 +542,21 @@ def _player_id_next(gen, addr):
 
 
 # Yoshi's Crafted World 1.0.0: where a loop over the players makes an EPlayerID of an index, "index < 2 ? index + 1 : 0"
+def _other_player(reg):
+    """The cinc of "the other player" (cmp id, #1; mov w8, #1; cinc wD, w8, eq): 2 for 1, 1 for any other. reg: the one with the
+    Yoshi, 0: its id is in w1"""
+    def make(gen, addr):
+        x = gen.word(addr)
+        assert x & 0xffffffe0 == 0x1a881500, hex(addr)
+        who = f'*(uint8_t *)(uintptr_t)(c->x[{reg}] + 0x9cc)' if reg else '(uint8_t)c->x[1]'
+        return f'{{ extern uint32_t yoshi_other_player(Cpu *, uint32_t); c->x[{x & 31}] = yoshi_other_player(c, {who}); }}'
+    return make
+
+# Whom a Yoshi climbs on, carries, pushes or goes through (UPlayerPiggybackComponent and the Yoshi's own moves)
+YOSHI_OTHER_PLAYERS = {
+    0x7000478154: 20, 0x70004bd98c: 19, 0x70004bdd98: 19, 0x70004bdf60: 19, 0x70004be4f0: 20, 0x70004be548: 20,
+    0x70004be6e0: 20, 0x70004eccfc: 0, 0x70004f004c: 20,
+}
 # (cmp wN, #2; csinc wD, wzr, wN, hs): the csinc. yoshi_player_id (runtime/hle/yoshi_players.c) has the 2 - and more with
 # the study of 3 and 4 players. Found by the pattern in the game's own code (not the engine's), 106 of them.
 YOSHI_PLAYER_IDS = (
@@ -560,7 +587,8 @@ PATCHES_BY_BUILD = {
     # Yoshi's Crafted World 1.0.0: nvn.SyncInterval starts at 1, not -1 (the title runs at every second vsync else, before
     # the game sets its rate: runtime/hle/yoshi.c yoshi_frame_rate)
     '7253a3bbe715d092': {0x700280a3bc: lambda gen, addr: 'c->x[2] = 1;', **{a: _player_id for a in YOSHI_PLAYER_IDS},
-                         **{a: _player_id_next for a in YOSHI_PLAYER_IDS_NEXT}},
+                         **{a: _player_id_next for a in YOSHI_PLAYER_IDS_NEXT},
+                         **{a: _other_player(r) for a, r in YOSHI_OTHER_PLAYERS.items()}},
 }
 HLE_BY_BUILD = {}
 ORIGINAL_WRAPPERS_BY_BUILD = {
@@ -688,10 +716,14 @@ def main():
         if not new:
             break
         start_set |= new
+        # (the functions the new boundaries split: their scans are of no more use)
+        order = sorted(start_set)
+        ends = dict(zip(order, order[1:] + [m.hi]))
+        scanned = {k: v for k, v in scanned.items() if ends[k[0]] == k[1]}
     entries = {}
     for i, a in enumerate(order):
         end = order[i + 1] if i + 1 < len(order) else m.hi
-        labels, ext, tables = scanned[(a, end)]
+        labels, ext, tables = scanned.pop((a, end))
         entries[a] = (end, labels, tables)
     print(f'{args.name}: {len(starts)} boundaries, {len(entries)} functions, {rounds} rounds, {dict(m.stats)}, '
           f'{time.time() - t0:.0f}s', file=sys.stderr)
@@ -712,7 +744,7 @@ def main():
             else:
                 a = order[ci]
                 ci += 1
-                end, labels, tables = entries[a]
+                end, labels, tables = entries.pop(a)
                 lines = m.emit_function(a, end, labels, tables, hle)
                 r = getattr(m, '_refs', set())
                 m._refs = set()

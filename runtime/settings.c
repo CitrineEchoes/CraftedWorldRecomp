@@ -238,20 +238,23 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
                                                    "Italian", "Dutch", "Russian", "Korean", "Chinese (Simplified)",
                                                    "Chinese (Traditional)", "Portugu\xc3\xaas (Brasil)",
                                                    "English (UK)", "French (Canada)", "Spanish (Latin America)"};
-// The game's own text languages, all of them and no other (owner 2026-12-10): its RomFS's LocalizedData folders. The
-// game picks one from the system language it reads back (runtime/services/am.c), exactly as it does on the console
-// (sead::RegionLanguageMgr: en-US, es-419, fr-CA the Americas' files; en-GB, es, fr... Europe's; ja Japan's).
+// The game's own text languages, all of them and no other (owner 2026-12-10, 2026-12-26): its Localization/Game folders. The
+// game picks one from the system language it reads back (runtime/services/am.c), exactly as it does on the console.
 const GameLanguage g_game_languages[N_GAME_LANGUAGES] = {
-    {2, "English (US)"},               // USen
-    {13, "English (UK)"},              // EUen
-    {15, "Spanish (Latin America)"},   // USes
-    {3, "Spanish (Spain)"},            // EUes
-    {14, "French (Canada)"},           // USfr
-    {4, "French (France)"},            // EUfr
-    {5, "German"},                     // EUde
-    {6, "Italian"},                    // EUit
-    {7, "Dutch"},                      // EUnl
-    {1, "Japanese"},                   // JPja
+    {2, "English (US)"},
+    {13, "English (UK)"},
+    {15, "Spanish (Latin America)"},
+    {3, "Spanish (Spain)"},
+    {14, "French (Canada)"},
+    {4, "French (France)"},
+    {5, "German"},
+    {6, "Italian"},
+    {7, "Dutch"},
+    {8, "Russian"},
+    {1, "Japanese"},
+    {9, "Korean"},
+    {10, "Chinese (Simplified)"},   // zh-Hans
+    {11, "Chinese (Traditional)"},  // zh-Hant
 };
 static bool game_has_language(const char *code) {
     for (int i = 0; i < N_GAME_LANGUAGES; i++)
@@ -538,6 +541,7 @@ void settings_load(void) {
         else if (!strcmp(key, "p3_vibration_strength")) { int v = atoi(val); g_settings.p3_rumble_strength = v >= 25 && v <= 100 ? v : 100; }
         else if (!strcmp(key, "p4_vibration")) g_settings.p4_rumble = atoi(val) != 0;
         else if (!strcmp(key, "p4_vibration_strength")) { int v = atoi(val); g_settings.p4_rumble_strength = v >= 25 && v <= 100 ? v : 100; }
+        else if (!strcmp(key, "p3_yoshi") || !strcmp(key, "p4_yoshi")) snprintf(g_settings.p34_yoshis[key[1] - '3'], sizeof g_settings.p34_yoshis[0], "%s", val);
         else if (!strcmp(key, "p2_device")) snprintf(g_settings.p2_device, sizeof g_settings.p2_device, "%s", *val ? val : "auto");
         else if (!strcmp(key, "mouse_invert_x")) g_settings.mouse_invert_x = atoi(val) != 0;
         else if (!strcmp(key, "mouse_invert_y")) g_settings.mouse_invert_y = atoi(val) != 0;
@@ -713,6 +717,7 @@ void settings_save(void) {
     fprintf(f, "p4_vibration = %d\n", g_settings.p4_rumble);
     fprintf(f, "p4_vibration_strength = %d\n", g_settings.p4_rumble_strength);
     fprintf(f, "p2_device = %s\n", g_settings.p2_device);
+    for (int i = 0; i < 2; i++) if (*g_settings.p34_yoshis[i]) fprintf(f, "p%d_yoshi = %s\n", 3 + i, g_settings.p34_yoshis[i]);
     fprintf(f, "mouse_invert_x = %d\n", g_settings.mouse_invert_x);
     fprintf(f, "mouse_invert_y = %d\n", g_settings.mouse_invert_y);
     fprintf(f, "button_icons = %s\n", g_settings.prompts == PROMPTS_KEYBOARD ? "keyboard" :

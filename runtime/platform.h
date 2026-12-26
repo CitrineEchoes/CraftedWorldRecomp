@@ -80,6 +80,7 @@ PlatProc plat_spawn_no_cfg(const char *const argv[], const char *log_path, bool 
 #endif
 int plat_proc_wait(PlatProc p, bool block);  // exit code, or -1 while still running (block = false)
 void plat_proc_kill(PlatProc p);             // end it and what it started (then it's gone: no wait)
+uint64_t plat_children_cpu_ns(void);         // CPU time of what this process started and still runs (UINT64_MAX: unknown)
 bool plat_remove_tree(const char *dir);      // rm -rf
 #ifdef _WIN32
 #define PLAT_EXE_SUFFIX ".exe"

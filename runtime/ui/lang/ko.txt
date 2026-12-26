@@ -578,6 +578,7 @@ It takes several minutes and is done only once. ||| 몇 분 걸리며 한 번만
 You can keep using your PC. ||| PC를 계속 사용할 수 있습니다.
 Getting the game ready for this version. A few minutes, only once. ||| 이 버전에 맞게 게임을 준비하는 중입니다. 몇 분 걸리며 한 번만 합니다.
 About %d min left. You can keep using your PC. ||| 약 %d분 남았습니다. PC를 계속 사용할 수 있습니다.
+No activity for %d s. Your PC may be out of memory: close other programs. ||| %d초 동안 활동이 없습니다. 메모리가 부족할 수 있으니 다른 프로그램을 닫아 주세요.
 Game data ||| 게임 데이터
 Game code ||| 게임 코드
 Copying the levels, music and textures ||| 스테이지, 음악, 텍스처를 복사하는 중

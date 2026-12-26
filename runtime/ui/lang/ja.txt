@@ -412,6 +412,7 @@ It takes several minutes and is done only once. ||| 数分以上かかります�
 You can keep using your PC. ||| その間もPCを使えます。
 Getting the game ready for this version. A few minutes, only once. ||| このバージョン用にゲームを準備中です。数分、1回だけです。
 About %d min left. You can keep using your PC. ||| 残り約%d分です。その間もPCを使えます。
+No activity for %d s. Your PC may be out of memory: close other programs. ||| %d秒間動きがありません。メモリ不足の可能性があります。他のプログラムを閉じてください。
 Game data ||| ゲームのデータ
 Game code ||| ゲームのコード
 Copying the levels, music and textures ||| ステージ、音楽、テクスチャをコピー中

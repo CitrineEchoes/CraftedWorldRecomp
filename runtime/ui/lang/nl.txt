@@ -412,6 +412,7 @@ It takes several minutes and is done only once. ||| Het duurt enkele minuten en 
 You can keep using your PC. ||| Je kunt je pc gewoon blijven gebruiken.
 Getting the game ready for this version. A few minutes, only once. ||| Het spel wordt voor deze versie voorbereid. Enkele minuten, eenmalig.
 About %d min left. You can keep using your PC. ||| Nog ongeveer %d min. Je kunt je pc gewoon blijven gebruiken.
+No activity for %d s. Your PC may be out of memory: close other programs. ||| Al %d s geen activiteit. Mogelijk is er te weinig geheugen: sluit andere programma's.
 Game data ||| Spelgegevens
 Game code ||| Spelcode
 Copying the levels, music and textures ||| De levels, muziek en texturen kopiëren

@@ -76,11 +76,12 @@ void opt_begin(const char *id, float scale) {
         g_lr_block_until = ImGui::GetFrameCount() + 1;
     }
     {   // (opt_end) a Down that took the cursor out of the page (to the tab bar): back to where it was
+        // (g_down_from 0: no row had the cursor - after "Restore control defaults" - and SetFocusID stops the game on it)
         ImGuiContext *g = ImGui::GetCurrentContext();
         int age = ImGui::GetFrameCount() - g_down_frame;
         bool inside = false;  // (the new place in the page or a child of it: an ordinary move)
         for (ImGuiWindow *w = g->NavWindow; w; w = w->ParentWindow) if (w == g_down_win) inside = true;
-        if (age >= 1 && age <= 3 && g_down_win && g->NavWindow && !inside &&
+        if (age >= 1 && age <= 3 && g_down_win && g_down_from && g->NavWindow && !inside &&
             g->NavWindow->RootWindow == g_down_win->RootWindow && g->NavId != g_down_from) {
             ImGui::SetFocusID(g_down_from, g_down_win);
             ImGui::SetNavCursorVisible(true);

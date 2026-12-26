@@ -67,7 +67,7 @@ enum { MENU_LANG_AUTO = 0, MENU_LANG_COUNT = N_LANGUAGES };
 extern const char *const g_language_codes[N_LANGUAGES];  // (as settings.ini keeps them)
 extern const char *const g_language_names[N_LANGUAGES];  // the menu's own language's names
 // The languages the game has, in the order its list shows them: an index into g_language_codes, the name shown
-#define N_GAME_LANGUAGES 10
+#define N_GAME_LANGUAGES 14
 typedef struct { int id; const char *name; } GameLanguage;
 extern const GameLanguage g_game_languages[N_GAME_LANGUAGES];
 
@@ -167,6 +167,7 @@ typedef struct {
     int p2_rumble_strength;
     bool p3_rumble, p4_rumble;
     int p3_rumble_strength, p4_rumble_strength;
+    char p34_yoshis[2][64];  // the Yoshis players 3 and 4 chose (the game's save has two players' only): its name's text and number
     char p2_device[96];  // two players, what player 2 plays with: "auto", "keyboard" (and mouse), or a controller's
                          // "<GUID>:<which of the same>" (hle/input_players.c input_p2_choice)
     bool mouse_invert_x;

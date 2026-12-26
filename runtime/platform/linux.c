@@ -1,5 +1,6 @@
 // Linux host layer (runtime/platform.h). x86-64 and aarch64.
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <SDL3/SDL.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -575,6 +576,44 @@ PlatProc plat_spawn(const char *const argv[], const char *log_path, bool append_
     posix_spawnattr_destroy(&at);
     posix_spawn_file_actions_destroy(&fa);
     return rc ? 0 : (PlatProc)pid;
+}
+
+// (/proc: every process below this one - a compiler works in a child of its own)
+uint64_t plat_children_cpu_ns(void) {
+    enum { MAX = 4096 };
+    static __thread struct { int pid, parent; bool ours; uint64_t ticks; } t[MAX];
+    int n = 0;
+    DIR *d = opendir("/proc");
+    if (!d) return UINT64_MAX;
+    for (struct dirent *e; n < MAX && (e = readdir(d));) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        char path[64], buf[1024];
+        snprintf(path, sizeof path, "/proc/%.20s/stat", e->d_name);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        ssize_t l = read(fd, buf, sizeof buf - 1);
+        close(fd);
+        if (l <= 0) continue;
+        buf[l] = 0;
+        char *p = strrchr(buf, ')');  // (the name may hold spaces and brackets)
+        unsigned long long user, sys;
+        int parent;
+        if (!p || sscanf(p + 1, " %*c %d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &parent, &user, &sys) != 3) continue;
+        t[n].pid = atoi(e->d_name), t[n].parent = parent, t[n].ours = false, t[n++].ticks = user + sys;
+    }
+    closedir(d);
+    int self = (int)getpid();
+    uint64_t sum = 0;
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < n; i++) {
+            if (t[i].ours) continue;
+            bool below = t[i].parent == self;
+            for (int k = 0; k < n && !below; k++) below = t[k].ours && t[k].pid == t[i].parent;
+            if (below) t[i].ours = more = true, sum += t[i].ticks;
+        }
+    }
+    return sum * (1000000000ull / (uint64_t)sysconf(_SC_CLK_TCK));
 }
 
 void plat_proc_kill(PlatProc p) {

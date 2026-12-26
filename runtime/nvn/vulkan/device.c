@@ -2222,6 +2222,38 @@ void backend_present(NvnTexture *t) {
     if (!handed) vk_astc_gpu_check_run();  // (RECOMP_ASTC_CHECK only)
     if (!handed) vk_render_unlock();
 }
+
+// A scene the GPU can't keep up with, measured by itself (a Legion Go 2 ran the opening at 10 FPS with its title at 60,
+// 2026-12-26): under 40 FPS with the game waiting for the GPU most of the time, one frame's draws are timed ("[gpuslow]"
+// in the log), with the GPU's clock and power - every 6 s, 30 times at most. RECOMP_GPUSLOW=0: off.
+static void slow_scene_note(double fps, double secs, uint64_t frame) {
+    extern bool g_gpuprof_frame, g_gpuprof_slow;
+    extern uint64_t vk_gpu_wait_ns(void);
+    static uint64_t last_wait;
+    static int left = -1, skip;
+    if (left < 0) { const char *e = getenv("RECOMP_GPUSLOW"); left = e && !atoi(e) ? 0 : 30; }
+    uint64_t wait = vk_gpu_wait_ns(), waited = wait - last_wait;
+    last_wait = wait;
+    if (!left) return;
+    VulkanOverlayStats h = vk_overlay_stats();  // (asked each time: its sampler rests when nobody does)
+    if (fps >= 40 || (double)waited / 1e9 < secs * 0.4 || g_gpuprof_frame) { skip = 0; return; }
+    if (skip++ % 3) return;
+    left--;
+    LOG("[gpuslow] frame %llu: %.1f FPS, waiting for the GPU %.0f%% of the time; GPU %d%% busy, %d MHz, %d W, %d C; CPU %d%%, %d C\n",
+        (unsigned long long)frame, fps, (double)waited / 1e7 / secs, h.gpu_usage, h.gpu_clock_mhz, h.gpu_power_w, h.gpu_temp_c, h.cpu_usage, h.cpu_temp_c);
+#ifdef __linux__
+    static const char *const files[] = {"/sys/firmware/acpi/platform_profile", "/sys/class/drm/card0/device/power_dpm_force_performance_level",
+                                        "/sys/class/drm/card1/device/power_dpm_force_performance_level"};
+    for (int i = 0; i < 3; i++) {
+        char v[64] = "";
+        FILE *f = fopen(files[i], "r");
+        if (!f) continue;
+        if (fgets(v, sizeof v, f)) v[strcspn(v, "\n")] = 0, LOG("[gpuslow] %s: %s\n", files[i], v);
+        fclose(f);
+    }
+#endif
+    g_gpuprof_slow = g_gpuprof_frame = true;
+}
 static void backend_present_locked(NvnTexture *t, bool handed) {
     extern void debug_tex_trace(const char *what);
     if (!handed) debug_tex_trace("present");  // (RECOMP_TEX_TRACE: exec.c)
@@ -2472,6 +2504,7 @@ static void backend_present_locked(NvnTexture *t, bool handed) {
             int ln = snprintf(line, sizeof line, "[vk] t=%.1f frame %llu %.1f fps max %.0fms level - (%s)\n", now,
                               (unsigned long long)total_frames, frames / (now - last_fps_time), max_gap * 1000.0, stats);
             if (ln > 0) fwrite(line, 1, ln < (int)sizeof line ? (size_t)ln : sizeof line - 1, stderr);
+            slow_scene_note(frames / (now - last_fps_time), now - last_fps_time, total_frames);
             {   // A plain status line a minute (players' logs: where, how smooth, how much memory - at a glance)
                 static double minute_t0, minute_low = 1e9, minute_worst;
                 static uint64_t minute_f0;
@@ -2901,8 +2934,8 @@ static void prepare_before_start(void) {
     for (int round = 0; round < 1000 && (code = prep_run(r, t0, "all", "cache/prepare.log")) == 2; round++)
         remove("cache/prepare.progress");
     prep_variants_env(false);
-    if (vonly && code == 3) code = 0;
-    if ((code == 0 || code == 3) && !vonly) {
+    if (vonly && code == 4) code = 0;
+    if ((code == 0 || code == 4) && !vonly) {
         for (int round = 0; round < 1000; round++) {
             remove("cache/prepare.progress");
             code = prep_run(r, t0, "recorded", "cache/prepare-pipelines.log");
@@ -2998,7 +3031,7 @@ static int vk_prepare_install_passes(const char *exe, void (*progress)(int phase
             LOG("[prep] install pass %s round %d: exit %d\n", passes[pass], round, code);
             if (code != 2) break;  // 2: a memory budget was reached, the next round goes on where it stopped
         }
-        if (pass == 0 && code == 3) code = 0;  // (3: done, some programs unavailable on this GPU)
+        if (pass == 0 && code == 4) code = 0;  // (4: nothing to precompile)
     }
     prep_variants_env(false);
     return code;

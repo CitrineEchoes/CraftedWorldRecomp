@@ -82,6 +82,7 @@ static void prep_render(ImDrawData *dd) {
     SDL_SetRenderClipRect(g_r, NULL);
 }
 
+extern "C" int work_idle_seconds(float f);
 extern "C" void prep_window_draw(SDL_Renderer *r, const char *phase, int done, int total, float sec) {
     if (!g_pctx) prep_init(r);
     ImGuiContext *keep = ImGui::GetCurrentContext();
@@ -126,6 +127,14 @@ extern "C" void prep_window_draw(SDL_Renderer *r, const char *phase, int done, i
         float bw = io.DisplaySize.x - 2 * pad, bh = 8, f = total ? (float)done / (float)total : 0;
         dl->AddRectFilled(p, ImVec2(p.x + bw, p.y + bh), ov_col(255, 255, 255, 0.12f));
         if (f > 0) dl->AddRectFilled(p, ImVec2(p.x + bw * f, p.y + bh), ov_col(OV_ACCENT));
+        if (work_idle_seconds(f) < 10) {  // (a light along it while the work goes on: setup.mm)
+            float t = fmodf(sec, 1.8f) / 1.8f, lw = bw * 0.16f, at = p.x - lw + (bw + 2 * lw) * t;
+            ImU32 on = ov_col(255, 255, 255, 0.55f), off = ov_col(255, 255, 255, 0);
+            dl->PushClipRect(p, ImVec2(p.x + bw, p.y + bh), true);
+            dl->AddRectFilledMultiColor(ImVec2(at - lw * 0.5f, p.y), ImVec2(at, p.y + bh), off, on, on, off);
+            dl->AddRectFilledMultiColor(ImVec2(at, p.y), ImVec2(at + lw * 0.5f, p.y + bh), on, off, off, on);
+            dl->PopClipRect();
+        }
         ImGui::Dummy(ImVec2(bw, bh));
     }
     ImGui::Dummy(ImVec2(0, 8));

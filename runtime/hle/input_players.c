@@ -189,13 +189,20 @@ static void test_frame(void) {
             if (!open[i]) continue;
             bool lr = joined && joined < most && f >= joining + 30 + 40 * i && f < joining + 42 + 40 * i;
             long since = f - full - (test_ids[2 + i] == input_primary_id() ? 60 : 20);
-            SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_SOUTH, joined && since >= 0 && since < 10);
+            // (RECOMP_P34_PRESS=<frame>:<which of them, from 0>:<SDL button's number>:<frames>,...: their buttons outside that screen)
+            int press[SDL_GAMEPAD_BUTTON_COUNT] = {0};
+            long at, pad, button, len;
+            for (const char *t = getenv("RECOMP_P34_PRESS"); t; t = strchr(t, ',') ? strchr(t, ',') + 1 : NULL)
+                if (sscanf(t, "%ld:%ld:%ld:%ld", &at, &pad, &button, &len) == 4 && pad == i && button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT) press[button] |= f >= at && f < at + len;
+            if (getenv("RECOMP_P34_PRESS"))
+                for (int k = 0; k < SDL_GAMEPAD_BUTTON_COUNT; k++) SDL_SetJoystickVirtualButton(open[i], k, press[k]);
+            SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_SOUTH, press[SDL_GAMEPAD_BUTTON_SOUTH] || (joined && since >= 0 && since < 10));
             SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, lr);
             SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, lr);
             const char *how = getenv("RECOMP_YOSHI_PAD");
             bool go = ours && f >= 2300 && (!how || strcmp(how, "idle"));
             SDL_SetJoystickVirtualAxis(open[i], SDL_GAMEPAD_AXIS_LEFTX, go ? 32767 : 0);
-            SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_EAST, go && !how && f / 20 & 1);
+            SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_EAST, press[SDL_GAMEPAD_BUTTON_EAST] || (go && !how && f / 20 & 1));
         }
     }
     if (!enabled) return;
@@ -613,8 +620,9 @@ static void write_state(uint8_t *s, uint64_t b, const int ax[4]) {
     uint32_t attr = 1;
     memcpy(s + 32, &attr, 4);
 }
-bool input_extra_state(int player, void *state, bool menu) {
-    if (!input_extra_in_level(player)) return false;
+bool input_extra_state(int player, void *state, bool menu) { return input_extra_in_level(player) && input_extra_read(player, state, menu); }
+bool input_extra_read(int player, void *state, bool menu) {  // (in a level or not)
+    if (player != 2 && player != 3) return false;
     const Extra *e = &extra[player - 2];
     int ax[4];
     uint64_t b = menu ? 0 : atomic_load(&e->buttons);

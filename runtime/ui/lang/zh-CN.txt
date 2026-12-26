@@ -534,6 +534,7 @@ It takes several minutes and is done only once. ||| 需要几分钟，且只需�
 You can keep using your PC. ||| 您可以继续使用电脑。
 Getting the game ready for this version. A few minutes, only once. ||| 正在为此版本准备游戏。需要几分钟，只需一次。
 About %d min left. You can keep using your PC. ||| 还剩约 %d 分钟。您可以继续使用电脑。
+No activity for %d s. Your PC may be out of memory: close other programs. ||| 已有 %d 秒没有活动。内存可能不足，请关闭其他程序。
 Game data ||| 游戏数据
 Game code ||| 游戏代码
 Copying the levels, music and textures ||| 正在复制关卡、音乐和纹理

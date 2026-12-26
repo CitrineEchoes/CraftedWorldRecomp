@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.8.0-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.0-F5B81C?style=flat-square">
   <img alt="Juego" src="https://img.shields.io/badge/Juego-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-experimental-6E7681?style=flat-square">
@@ -26,7 +26,7 @@ El juego de Nintendo Switch *Yoshi's Crafted World*, recompilado estáticamente 
 emulador: el código ARM64 del juego se traduce antes a C, se compila para tu PC y se une a un programa con gráficos en Vulkan,
 controles de PC, un instalador y un menú de ajustes.
 
-La 0.8.0 es la primera versión, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
+La 0.1.0 es la primera versión, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
 haber fallos: guarda una copia de tu carpeta `save/`.
 
 ## Qué añade
@@ -104,7 +104,7 @@ la vez sus dos botones centrales. **F11** cambia entre ventana y pantalla comple
 | --- | --- | --- |
 | Linux | NVIDIA GeForce RTX 5060 Laptop | Aquí se desarrolla y se juega |
 | Linux | Intel, integrada | Solo pruebas cortas |
-| Linux | AMD | Sin probar |
+| Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Instalado y jugado un rato, a 60 FPS |
 | Windows | Cualquiera | Nunca probado en un PC con Windows, solo abierto con Proton |
 
 ## Qué esperar
@@ -141,7 +141,7 @@ Documentación (en inglés):
 - [Linux](docs/linux.md): instalar, actualizar, Steam y compilar el código
 - [Windows](docs/BUILD-windows.md): compilar (experimental)
 - [Informes de errores](docs/CRASH-REPORTS.md): qué contienen y cómo se crean
-- [Notas de la versión](docs/release-notes/0.8.0.md)
+- [Notas de la versión](docs/release-notes/0.1.0.md)
 
 ## Créditos y licencia
 
