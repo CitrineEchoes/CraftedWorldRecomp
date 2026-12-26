@@ -1,111 +1,151 @@
-<p align="center"><img src="docs/icon/icon_512.png" width="160" alt="CraftedWorldRecomp's icon: a spotted egg in a dashed circle"></p>
+<h1 align="center">CraftedWorldRecomp</h1>
 
-# CraftedWorldRecomp
+<p align="center"><img src="docs/icon/icon_512.png" width="180" alt="CraftedWorldRecomp"></p>
 
-**CraftedWorldRecomp** is an unofficial native PC port of *Yoshi's Crafted World* (Nintendo Switch). It is made by
-static recompilation and built on your PC from your own copy of the game. It is based on
-[CaptainRecomp](https://github.com/CitrineEchoes/CaptainRecomp), the *Captain Toad: Treasure Tracker* port.
+<p align="center">
+  <b>English</b> · <a href="README_ES.md">Español</a>
+</p>
 
-> [!IMPORTANT]
-> **You must bring your own game.** This project contains **no game files, no game code and no assets**: only the
-> installer and the source code. To play, you need **your own copy of Yoshi's Crafted World**, as a folder with its `exefs`
-> and `romfs` folders inside. Instructions for getting game files are not provided.
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.8.0-F5B81C?style=flat-square">
+  <img alt="Game" src="https://img.shields.io/badge/Game-1.0.0-6CA82B?style=flat-square">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-experimental-6E7681?style=flat-square">
+  <img alt="Vulkan" src="https://img.shields.io/badge/Vulkan-1.3-AC162C?style=flat-square&logo=vulkan&logoColor=white">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
+</p>
 
-> [!NOTE]
-> **Version 0.8.0 is a first version for testing.** It is developed and tested on **Linux** (x86-64) with an NVIDIA graphics
-> card. The **Windows** version is experimental: it hasn't been tested on a Windows PC yet. AMD and Intel cards have had
-> little or no testing, and the macOS parts of the code haven't been tried with this game.
+> **Bring your own game.** You need your own copy of *Yoshi's Crafted World* for Nintendo Switch, **version 1.0.0**, as a folder
+> with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
+> This repository ships **no game files, no game code and no game assets**, and does not help you obtain them. Everything that
+> comes from the game is made on your PC, from your own copy.
 
-> [!NOTE]
-> **Made with AI, tested by hand.** The code of this port was written by AI (Claude, through Claude Code), directed by the
-> maintainer, who tests it by playing the game. The game hasn't been played from start to finish yet, so
-> expect some bugs: reports are welcome.
+## What is this?
 
-## What it has
+The Nintendo Switch game *Yoshi's Crafted World*, statically recompiled into a native PC program. It is **not** an emulator:
+the game's ARM64 code is translated to C ahead of time, compiled for your PC, and linked to a runtime with a Vulkan renderer,
+PC controls, an installer and a settings menu.
 
-- The game at 60 FPS, with a choice of up to 240 FPS
-- 16:9, 16:10, 21:9 and 32:9 screens, HDR, internal resolution, anti-aliasing, upscaling and sharpening options, and a wider camera
-- The engine's own shadow, blur, bloom and vignette settings
-- One to four players (the game itself has two; three and four are this port's addition, and less tested)
-- Keyboard and mouse or a controller, with vibration (HD rumble on a DualSense, by cable or Bluetooth); the game shows the buttons of what you are playing with
-- The shaders prepared before the first start
-- Updates from inside the program: it looks for a new release at start (only GitHub is contacted, and it can be turned off) and
-  installs it when you ask
-- An installer and a settings menu in English, Spanish, French, German, Italian, Dutch, Portuguese (Brazil), Japanese,
-  Korean and Chinese
+Version 0.8.0 is the first one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
+some bugs and keep a copy of your `save/` folder.
 
-Not in it: the eShop, amiibo and mods.
+## What it adds
 
-## What you need
+- **Frame rate:** 60, 120, 144 or 240 FPS, with the game always at its own speed.
+- **Screen shapes:** 16:9, 16:10, 21:9 and 32:9, with a wider camera if you want it, and the counters at the edges or centred.
+- **Picture:** internal and dynamic resolution, SMAA, AMD FSR 1 upscaling, sharpening, sharper textures, anisotropic filtering
+  up to 16x, and the game's own shadows, background blur, bloom and vignette to change or turn off.
+- **One to four players:** the game has two; three and four are this port's addition.
+- **Keyboard and mouse, or controllers:** every button can be changed, and the game shows the buttons of what you are playing with.
+- **Vibration for each player,** with HD rumble on a DualSense by cable or Bluetooth.
+- **Shaders prepared before you play,** so the game doesn't stutter while it makes them.
+- **Installer, settings menu and updates** inside the program, in ten languages besides English.
 
-- Linux (x86-64) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch... (or, experimental, 64-bit Windows)
-- A 64-bit CPU (AVX2 recommended), a GPU with Vulkan 1.3 and an up-to-date driver
-- 8 GB RAM (16 GB recommended)
-- Your own copy of Yoshi's Crafted World, as a folder with `exefs` and `romfs`. No NSP / XCI files
+| ![The installer](docs/images/installer.png) | ![Installing](docs/images/installing.png) |
+| :---: | :---: |
+| Choose your game's folder | The game is built on your PC, once |
+| ![The Graphics page](docs/images/graphics.png) | ![The Controls page](docs/images/controls.png) |
+| Graphics settings | Every button can be changed |
 
-## Settings
+## Get playing
 
-Open the menu with **F1** or **Esc**, or with a controller (Create + Options, View +
-Menu or - and +, pressed together). L / R or Q / E change the category:
+### What you need
 
-- **Display**: monitor, window mode, resolution, aspect ratio, frame rate, VSync, HDR
-- **Graphics**: internal and dynamic resolution, anti-aliasing, upscaling, sharpening, textures, shadows and effects
-- **Performance**: latency, shaders, the FPS counter and the performance overlay
-- **Audio**
-- **Controls** (every key and button) and **Layout** (what each does in the game)
-- **Accessibility**: wide-screen camera and HUD, button prompts, vibration for each player, the left stick, the touch screen
-- **Language**: the menu's and the game's
-- **Game**: shaders, updates, reports and quitting the game
+- Linux (x86-64) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
+- A graphics card with Vulkan 1.3 and an up-to-date driver
+- A 64-bit processor (AVX2 recommended) and 8 GB of RAM (16 GB recommended)
+- About 12 GB of free space
+- Your own copy of the game, version 1.0.0, as a folder with `exefs` and `romfs`
 
-## Controls
+### Supported game version
 
-| Switch | Keyboard and mouse | Controller |
-|---|---|---|
-| Right stick | Num 8 / 4 / 5 / 6 | right stick |
-| Left stick | W A S D | left stick |
-| A / B / X / Y | K / J / L / I | by position (east = A, south = B) |
-| L / R, ZL / ZR | Q / E, 1 / 3 | shoulder buttons / triggers |
-| + / - | Enter / Backspace | Start / Back |
-| D-pad | arrow keys | d-pad |
+| Game version | Build ID of `exefs/main` | Works |
+| --- | --- | --- |
+| 1.0.0 | `7253A3BBE715D092` | Yes |
+| 1.0.1 (update of April 2019) | `44AE9FD12897C702` | No |
 
-Fullscreen: F11 or Alt+Enter. Everything can be rebound in the menu (Controls).
+**The installer checks it** as soon as you choose the folder, before copying anything: it looks for `exefs` and `romfs`, reads the
+build ID in `exefs/main` and makes sure `sdk` is there. With version 1.0.1 it tells you so and doesn't go on; with any other game,
+neither. It doesn't compare every file, so a damaged `romfs` isn't noticed at this point.
 
-## Files
+### Quick start (Linux)
 
-The install folder holds:
+1. Download the AppImage from [Releases](https://github.com/CitrineEchoes/CraftedWorldRecomp/releases) and put it in a folder of its
+   own.
+2. Make it executable and open it:
+   ```sh
+   chmod +x CraftedWorldRecomp-*-linux-x86_64.AppImage
+   ./CraftedWorldRecomp-*-linux-x86_64.AppImage
+   ```
+3. Choose your game's folder, or drop it on the window.
+4. Press **Install**. It copies the game's data, builds its code and prepares the shaders. It takes several minutes, once.
+5. Press **Play**. From then on, opening the AppImage starts the game.
 
-- your game data, the game code built from it
-- `save/` (your saves), `cache/` (compiled shaders), `settings.ini`
-- the log, `CraftedWorldRecomp.log`, and the last four starts' logs (`CraftedWorldRecomp.1.log` is the one before)
-- `reports/`: the reports made for a problem
+More about Steam, updates and problems at start: [docs/linux.md](docs/linux.md).
 
-Never share the install folder: it holds Nintendo's game.
+### Controls
 
-## Reporting a problem
+| In the game | Keyboard | Switch buttons |
+| --- | --- | --- |
+| Move | W A S D | Left stick |
+| Jump, hold to flutter | K | A |
+| Gobble | J | B |
+| Toss an egg | L, E or 3 | X, R or ZR |
+| Crouch | Q or 1 | L or ZL |
+| Ground pound | S + K in the air | Left stick down + A in the air |
+| Pause | Enter | + |
 
-In the game, press **Esc** > **Game** > **Report a problem** > **Create a report**. The menu shows where the file (a `.zip`)
-was saved, and **Show the report file** opens its folder. Attach that file to the
-bug report: it holds what's needed
-(your system, processor, memory, graphics card and driver, your settings, the game's recent logs and the shader preparation's). Nothing is sent
-by the game itself. If the game closed by itself, the next start offers the same file.
+This is the game's Type A. On other controllers the buttons go by position. **Esc** or **F1** opens the settings menu; with a
+controller, press its two centre buttons together. **F11** changes between window and full screen.
 
-## Building from source
+## Tested on
 
-- Linux: [docs/linux.md](docs/linux.md). The program is built in a container (`tools/linux/appimage.sh`, then
-  `tools/linux/dev_quick.sh` for quick runtime-only rebuilds); the game code generator runs from `tools/venv`.
-- Windows (experimental): [docs/BUILD-windows.md](docs/BUILD-windows.md).
+| System | Graphics card | State |
+| --- | --- | --- |
+| Linux | NVIDIA GeForce RTX 5060 Laptop | Developed and played here |
+| Linux | Intel, integrated | Short tests only |
+| Linux | AMD | Not tested |
+| Windows | Any | Never run on a Windows PC, only started through Proton |
 
-## How it works
+## What to expect
 
-- `tools/`: the recompiler (Python). `gen.py` lifts every function of the game's NSO modules to C (`lifter.py`).
-- `runtime/`: the program. A module loader, a small Horizon kernel, IPC services, HLE of SDK functions, NVN on Vulkan
-  with a Maxwell shader translator (`runtime/nvn`), the menu (Dear ImGui), the installer (`runtime/ui/setup.mm`), the
-  game code build (`runtime/gamebuild.c`). What is this game's own is in `runtime/hle/yoshi*.c` and `runtime/nvn/yoshi_*.c`.
-- `project.mk`: the project's name, identifiers and game, the only place with them. Everything else has generic names
-  (`recomp_*`, `RECOMP_*`), so the code can start a port of another game.
-- Debugging switches are environment variables (`RECOMP_*`), documented where they're read.
+- Only [version 1.0.0 of the game](#supported-game-version) works.
+- Three and four players have been tested mostly with simulated controllers, and few levels to their end.
+- HD rumble has only been tested with simulated controllers. With several DualSenses by cable, only the first has it.
+- The eShop, amiibo, HDR and mods are not supported.
+- If the game closes by itself, it shows what happened and where the report is. To make one yourself: **Esc** > **Game** >
+  **Report a problem**. Attach that file to your [issue](https://github.com/CitrineEchoes/CraftedWorldRecomp/issues); nothing is
+  sent by itself.
+- **Never** share your install folder or attach game files: they are Nintendo's.
 
-## Credits
+## Under the hood
+
+```text
+Your own copy (exefs + romfs)
+        │
+        ▼
+  Installer: checks the game's version and copies its data
+        │
+        ▼
+  tools/gen.py: ARM64 code to C (only on your PC, never in this repository)
+        │
+        ▼
+  Compiled for your PC
+        + runtime/ (Switch system services, Vulkan renderer, sound, controls, menu)
+        │
+        ▼
+  The game, running natively
+```
+
+- [Linux](docs/linux.md): installing, updating, Steam and building from source
+- [Windows](docs/BUILD-windows.md): building (experimental)
+- [Crash reports](docs/CRASH-REPORTS.md): what they hold and how they are made
+- [Release notes](docs/release-notes/0.8.0.md)
+
+The project's name and game are set in one place, `project.mk`; what is only this game's is in `runtime/hle/yoshi*.c` and
+`runtime/nvn/yoshi_*.c`.
+
+## Credits and licence
 
 This port is built on **[CaptainRecomp](https://github.com/CitrineEchoes/CaptainRecomp)** by CitrineEchoes and its
 contributors, the *Captain Toad: Treasure Tracker* PC port (MIT license with an attribution condition: see
@@ -141,18 +181,20 @@ contributors (MIT license), and on what that project credits:
   with [Capstone](https://www.capstone-engine.org) (BSD), [Unicorn](https://www.unicorn-engine.org) (GPL 2.0) and
   [LZ4](https://github.com/python-lz4/python-lz4) (BSD). The release carries every licence in `licenses/`.
 
-## Legal
+The code of this repository is under the [MIT License](LICENSE), which keeps the copyright notices of the projects it comes from.
+The part that comes from CaptainRecomp also has an **attribution condition**: whoever uses, adapts or ports any of it, by hand or
+with an AI tool, must credit CaptainRecomp with a link to its repository in their README and in their credits or release notes
+(details in [LICENSE](LICENSE)). Third-party components keep their own licences.
 
-This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo. *Yoshi's Crafted
-World* and *Nintendo Switch* are trademarks of Nintendo. The icon is this
-project's own drawing. No game files, game code, assets or fonts are included in this repository or its releases, and nothing built from your game files may be shared. You must provide your own legally
-obtained copy of the game.
+*Yoshi's Crafted World* and *Nintendo Switch* are trademarks of Nintendo. This is an unofficial, non-commercial fan project, not
+affiliated with or endorsed by Nintendo. The licence covers this project's code only. The icon is this project's own drawing.
 
-## License
+## Contributing
 
-The code of this repository is under the [MIT License](LICENSE) (it keeps the copyright notices of LAS Recomp, Power Moon
-Recomp, Super Odyssey PC Recomp, Captain Toad PC Recomp, CaptainRecomp and SuperTreasure). What this project adds for Yoshi's Crafted World is plain MIT. The part that comes from CaptainRecomp also carries an
-**attribution condition**: whoever uses, adapts or ports any of it - by hand or with an AI tool - must credit CaptainRecomp
-with a link to its repository in their README and in their credits or release notes (details in [LICENSE](LICENSE)).
-Third-party components keep their own licenses (above, and in `third_party/`).
-The license covers this project's code only: it grants nothing for Nintendo's game.
+Bug reports, fixes and notes about how it runs on your PC are welcome: start with [CONTRIBUTING](CONTRIBUTING.md).
+
+## Use of AI
+
+The code of this port and this documentation were written with AI (Claude, through Claude Code). The maintainer directs the project,
+decides what it has and how it looks, and tests it by playing. The projects it is built on are the work of their authors: see
+[Credits and licence](#credits-and-licence).

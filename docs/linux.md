@@ -4,8 +4,8 @@ The Linux version is an AppImage: one file that runs on desktop distributions wi
 Debian 12, Fedora 36, Arch, ...).
 
 You need a graphics card with a Vulkan 1.3 driver (Mesa RADV / ANV / NVK, or NVIDIA's), a 64-bit x86 CPU (AVX2
-recommended; older ones work, slower), 8 GB of RAM, about 8 GB of free space to install, and the extracted **`exefs`**
-and **`romfs`** folders of your own copy of Yoshi's Crafted World.
+recommended; older ones work, slower), 8 GB of RAM, about 12 GB of free space to install, and the extracted **`exefs`**
+and **`romfs`** folders of your own copy of Yoshi's Crafted World, version 1.0.0.
 
 So far it has been tested on an NVIDIA card only.
 
