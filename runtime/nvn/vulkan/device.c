@@ -2657,6 +2657,21 @@ static void prep_rotate_logs(void) {
     plat_rotate_log("cache/prepare-pipelines.log", PLAT_PREP_LOGS_KEPT);
 }
 
+// Whether another round follows one that ended with `code`: 2 says so itself. On Windows a crash in the driver isn't always
+// noted by the process (exec.c pm_crash_note: under Proton one of three wasn't, and ended it with 3): the round is made
+// again, and gets further - not without end: ten in a row that note nothing are given up. (Not on Linux: there every
+// signal of a crash is noted, and what is left is the system's out-of-memory killer.)
+static bool prep_again(int code, int *crashes) {
+    if (code == 2) { *crashes = 0; return true; }
+#ifdef _WIN32
+    if ((code == 3 || code == 255) && ++*crashes <= 10) {
+        LOG("[prep] the round crashed (exit %d), nothing noted: once more (%d of 10)\n", code, *crashes);
+        return true;
+    }
+#endif
+    return false;
+}
+
 static int prep_run(SDL_Renderer *r, uint64_t t0, const char *pass, const char *log) {
     char exe[1024];
     if (!plat_exe_path(exe, sizeof exe)) return -2;
@@ -2931,15 +2946,17 @@ static void prepare_before_start(void) {
     bool vonly = g_prep_variants_only;  // (the settings' shader variants only: one short pass, see VARIANTS_MARK)
     prep_variants_env(vonly);
     prep_rotate_logs();
-    for (int round = 0; round < 1000 && (code = prep_run(r, t0, "all", "cache/prepare.log")) == 2; round++)
+    int crashes = 0;
+    for (int round = 0; round < 1000 && prep_again(code = prep_run(r, t0, "all", "cache/prepare.log"), &crashes); round++)
         remove("cache/prepare.progress");
     prep_variants_env(false);
     if (vonly && code == 4) code = 0;
     if ((code == 0 || code == 4) && !vonly) {
+        crashes = 0;
         for (int round = 0; round < 1000; round++) {
             remove("cache/prepare.progress");
             code = prep_run(r, t0, "recorded", "cache/prepare-pipelines.log");
-            if (code != 2) break;
+            if (!prep_again(code, &crashes)) break;
         }
     }
     if ((code == 0 || code == -1) && key[0]) {  // (done, or skipped by closing its window: not asked again)
@@ -3013,6 +3030,7 @@ static int vk_prepare_install_passes(const char *exe, void (*progress)(int phase
     prep_variants_env(vonly);
     prep_rotate_logs();
     for (int pass = 0; pass < (vonly ? 1 : 2) && code == 0; pass++) {
+        int crashes = 0;
         for (int round = 0; round < 1000; round++) {
             remove("cache/prepare.progress");
             const char *argv[] = {exe, "--prepare-shaders", passes[pass], "--data-root", rt_data_root(), NULL};
@@ -3029,7 +3047,7 @@ static int vk_prepare_install_passes(const char *exe, void (*progress)(int phase
                 SDL_Delay(100);
             }
             LOG("[prep] install pass %s round %d: exit %d\n", passes[pass], round, code);
-            if (code != 2) break;  // 2: a memory budget was reached, the next round goes on where it stopped
+            if (!prep_again(code, &crashes)) break;  // (2: a memory budget was reached, the next round goes on where it stopped)
         }
         if (pass == 0 && code == 4) code = 0;  // (4: nothing to precompile)
     }
