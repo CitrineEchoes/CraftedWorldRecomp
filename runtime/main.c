@@ -238,6 +238,20 @@ static int test_crash(void *arg) {
 }
 
 int main(int argc, char **argv) {
+#ifndef __APPLE__
+    if (argc > 3 && !strcmp(argv[1], "--error-window")) {  // (an error of the game that ran before: plat_error_window)
+        extern bool error_run(int argc, char **argv);  // (runtime/ui/setup.mm)
+        if (strcmp(argv[2], "folder")) rt_paths_init();
+        else rt_paths_program();
+        if (error_run(argc, argv)) return 1;
+#ifdef __linux__
+        plat_error_box(argv[3]);
+#else
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, RT_APP_NAME, argv[3], NULL);
+#endif
+        return 1;
+    }
+#endif
     // --configure: the configuration program (<APP_CONFIG_NAME>.exe starts the game's program so) - the
     // settings page alone, no game; set before plat_init, which names the log after it (platform.h plat_log_name)
     for (int i = 1; i < argc; i++)

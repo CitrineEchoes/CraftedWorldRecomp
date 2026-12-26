@@ -524,7 +524,7 @@ That is {app}'s own folder ||| {app} 자체의 폴더입니다
 Choose the folder with your own copy of the game. ||| 가지고 있는 게임 사본이 들어 있는 폴더를 선택하세요.
 This isn't {game} ||| {game}이(가) 아닙니다
 This copy is version %s ||| 이 사본의 버전은 %s입니다
-{app} needs another version of the game. ||| {app}에는 게임의 다른 버전이 필요합니다.
+{app} needs version 1.0.0 of the game. ||| {app}에는 게임 버전 1.0.0이 필요합니다.
 This copy is incomplete ||| 이 사본은 완전하지 않습니다
 The sdk file is missing from exefs. Choose a folder with the complete game. ||| exefs에 sdk 파일이 없습니다. 완전한 게임이 들어 있는 폴더를 선택하세요.
 Looking for the game files... ||| 게임 파일을 찾는 중...
@@ -750,3 +750,44 @@ Only the AppImage can update itself. Download the new version from the project p
 Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| AppImage를 교체할 수 없습니다(폴더에 쓸 수 있나요?). 변경된 것은 없습니다.
 Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| 프로그램 파일을 교체할 수 없습니다(다른 창이 실행 중인가요?). 변경된 것은 없습니다.
 Your saves and settings stay. ||| 저장 데이터와 설정은 그대로 유지됩니다.
+It takes a few minutes and is only done once.\nIf you leave it for later, the game may stutter at first. ||| 몇 분이 걸리며 한 번만 하면 됩니다.\n나중으로 미루면 처음에 게임이 끊길 수 있습니다.
+Translate the shaders ||| 셰이더 변환
+Turned into your PC's format ||| PC용 형식으로 바꿉니다
+Compile them ||| 컴파일
+For your graphics card ||| 그래픽 카드용
+Last preparations ||| 마지막 준비
+So the game doesn't stutter ||| 게임이 끊기지 않도록
+Stopping... ||| 멈추는 중...
+If you stop, what is compiled is kept. ||| 멈춰도 컴파일된 것은 남습니다.
+Updating to version %s ||| 버전 %s(으)로 업데이트 중
+A few minutes, only once. Your saves and settings are kept. ||| 몇 분, 한 번만 하면 됩니다. 저장 데이터와 설정은 유지됩니다.
+If you close this window, the update stops. ||| 이 창을 닫으면 업데이트가 멈춥니다.
+Error report ||| 오류 보고서
+Open folder ||| 폴더 열기
+The game closed because of an error ||| 오류로 게임이 종료되었습니다
+The game couldn't start ||| 게임을 시작할 수 없습니다
+It can't write to its folder ||| 게임 폴더에 쓸 수 없습니다
+Move it to a folder of yours, for example Documents, and try again. ||| 문서와 같은 본인 폴더로 옮긴 뒤 다시 시도하세요.
+Open the game again ||| 게임 다시 열기
+The graphics card's memory is full ||| 그래픽 카드 메모리가 가득 찼습니다
+Lower the internal resolution in Esc > Graphics and close other programs. ||| Esc > 그래픽에서 내부 해상도를 낮추고 다른 프로그램을 닫으세요.
+Your PC ran out of memory ||| PC의 메모리가 부족합니다
+Close other programs and try again. ||| 다른 프로그램을 닫고 다시 시도하세요.
+The graphics card stopped responding ||| 그래픽 카드가 응답하지 않습니다
+Update the graphics driver, and turn off any overclock of the graphics card. ||| 그래픽 드라이버를 업데이트하고 오버클럭을 해제하세요.
+A game file is missing or can't be read ||| 게임 파일이 없거나 읽을 수 없습니다
+Check that the game's folder is complete and its drive is connected. ||| 게임 폴더가 온전하고 드라이브가 연결되어 있는지 확인하세요.
+The graphics driver gave an error ||| 그래픽 드라이버에서 오류가 발생했습니다
+Update the graphics driver and try again. The game needs Vulkan 1.3. ||| 드라이버를 업데이트하고 다시 시도하세요. Vulkan 1.3이 필요합니다.
+Your processor lacks an instruction the game uses ||| 프로세서에 게임이 사용하는 명령이 없습니다
+Report the problem and attach the report: it names your processor. ||| 보고서를 첨부해 문제를 알려 주세요. 프로세서 이름이 들어 있습니다.
+No error was recorded. The system may have closed it, for example for lack of memory. ||| 기록된 오류가 없습니다. 메모리 부족 등으로 시스템이 종료했을 수 있습니다.
+Something went wrong inside the program ||| 프로그램 내부에서 문제가 발생했습니다
+If it happens again, report the problem and attach the report. ||| 다시 발생하면 보고서를 첨부해 알려 주세요.
+Restore the defaults? ||| 기본값으로 되돌릴까요?
+Your controls, languages, graphics card and volume are kept.\nA copy of your current settings is saved. ||| 조작, 언어, 그래픽 카드, 음량은 유지됩니다.\n현재 설정의 사본이 저장됩니다.
+Restore ||| 되돌리기
+Not available on PC ||| PC에서는 사용할 수 없음
+This page uses the Switch's web browser, which isn't here. ||| 이 페이지는 Switch의 브라우저를 사용하지만 여기에는 없습니다.
+Version %s available ||| 버전 %s 사용 가능
+Erase ||| 지우기

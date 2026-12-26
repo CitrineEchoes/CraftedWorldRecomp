@@ -478,7 +478,7 @@ That is {app}'s own folder ||| 这是 {app} 自己的文件夹
 Choose the folder with your own copy of the game. ||| 请选择存放您自己的游戏副本的文件夹。
 This isn't {game} ||| 这不是 {game}
 This copy is version %s ||| 此副本的版本是 %s
-{app} needs another version of the game. ||| {app} 需要游戏的其他版本。
+{app} needs version 1.0.0 of the game. ||| {app} 需要游戏的 1.0.0 版本。
 This copy is incomplete ||| 此副本不完整
 The sdk file is missing from exefs. Choose a folder with the complete game. ||| exefs 中缺少 sdk 文件。请选择包含完整游戏的文件夹。
 Looking for the game files... ||| 正在查找游戏文件...
@@ -706,3 +706,44 @@ Only the AppImage can update itself. Download the new version from the project p
 Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| 无法替换 AppImage(其文件夹可写吗?)。未做任何更改。
 Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| 无法替换程序文件(是否有另一个副本正在运行?)。未做任何更改。
 Your saves and settings stay. ||| 你的存档和设置会保留。
+It takes a few minutes and is only done once.\nIf you leave it for later, the game may stutter at first. ||| 需要几分钟，只需进行一次。\n如果以后再做，游戏刚开始时可能会卡顿。
+Translate the shaders ||| 转换着色器
+Turned into your PC's format ||| 转换为电脑的格式
+Compile them ||| 编译
+For your graphics card ||| 适配你的显卡
+Last preparations ||| 最后的准备
+So the game doesn't stutter ||| 让游戏不卡顿
+Stopping... ||| 正在停止...
+If you stop, what is compiled is kept. ||| 停止后，已编译的内容会保留。
+Updating to version %s ||| 正在更新到版本 %s
+A few minutes, only once. Your saves and settings are kept. ||| 只需几分钟，仅此一次。你的存档和设置会保留。
+If you close this window, the update stops. ||| 关闭此窗口会停止更新。
+Error report ||| 错误报告
+Open folder ||| 打开文件夹
+The game closed because of an error ||| 游戏因错误而关闭
+The game couldn't start ||| 游戏无法启动
+It can't write to its folder ||| 无法写入它的文件夹
+Move it to a folder of yours, for example Documents, and try again. ||| 请把它移到你自己的文件夹（例如“文档”）后重试。
+Open the game again ||| 重新打开游戏
+The graphics card's memory is full ||| 显卡内存已满
+Lower the internal resolution in Esc > Graphics and close other programs. ||| 在 Esc > 图形 中降低内部分辨率，并关闭其他程序。
+Your PC ran out of memory ||| 电脑内存不足
+Close other programs and try again. ||| 请关闭其他程序后重试。
+The graphics card stopped responding ||| 显卡停止响应
+Update the graphics driver, and turn off any overclock of the graphics card. ||| 请更新显卡驱动，并关闭显卡超频。
+A game file is missing or can't be read ||| 游戏文件缺失或无法读取
+Check that the game's folder is complete and its drive is connected. ||| 请检查游戏文件夹是否完整、所在磁盘是否已连接。
+The graphics driver gave an error ||| 显卡驱动出错
+Update the graphics driver and try again. The game needs Vulkan 1.3. ||| 请更新驱动后重试。游戏需要 Vulkan 1.3。
+Your processor lacks an instruction the game uses ||| 你的处理器缺少游戏使用的指令
+Report the problem and attach the report: it names your processor. ||| 请反馈问题并附上报告：其中包含处理器型号。
+No error was recorded. The system may have closed it, for example for lack of memory. ||| 没有记录到错误。可能是系统关闭了它，例如内存不足。
+Something went wrong inside the program ||| 程序内部出现问题
+If it happens again, report the problem and attach the report. ||| 如果再次发生，请反馈问题并附上报告。
+Restore the defaults? ||| 恢复默认设置？
+Your controls, languages, graphics card and volume are kept.\nA copy of your current settings is saved. ||| 控制、语言、显卡和音量会保留。\n当前设置会保存一份副本。
+Restore ||| 恢复
+Not available on PC ||| 电脑上不可用
+This page uses the Switch's web browser, which isn't here. ||| 此页面使用 Switch 的浏览器，这里没有。
+Version %s available ||| 版本 %s 可用
+Erase ||| 删除

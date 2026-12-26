@@ -67,7 +67,8 @@ bool rt_remove_game_files(const char *game_dir);
 unsigned long long rt_game_files_size(const char *game_dir);
 
 // A message box with msg (and stderr), then exit(1): what the player has to fix before the game can start.
-void rt_fail(const char *msg);
+void rt_fail(const char *msg, const char *folder);
+void rt_paths_program(void);  // only where the program is, for rt_resource (the error window: the data folder may be what failed)
 
 typedef struct SDL_Window SDL_Window;
 void rt_window_icon(SDL_Window *w);  // the shipped icon.png, if any

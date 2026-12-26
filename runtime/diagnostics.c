@@ -468,13 +468,11 @@ static void classify(bool crashed, char *head, size_t hn, char *advice, size_t a
     int vk = 0;  // (a Vulkan call's error: "<call> failed: -N (file:line)", runtime/nvn/vulkan/vk.h VK_CHECK)
     const char *f = fatal ? strstr(msg, " failed: -") : NULL;
     if (f) vk = atoi(f + 9);
-    const char *mem_advice = "Close other programs, set Performance > Memory use to Low, or let the system manage a larger "
-                             "page file / swap.";
+    const char *mem_advice = "Close other programs, or let the system manage a larger page file / swap.";
     if (fatal && (has(msg, "out of memory for a texture") || vk == -2 || has(msg, "OUT_OF_DEVICE_MEMORY"))) {
         snprintf(head, hn, "Out of graphics memory (VRAM)");
-        snprintf(advice, an, "Lower the internal resolution (Graphics), set Performance > Memory use to Low and close other "
-                 "programs. With integrated graphics, graphics memory is the PC's RAM and page file: turn on Performance > "
-                 "Low GPU memory mode.");
+        snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs. With integrated graphics, "
+                 "graphics memory is the PC's RAM and page file.");
     } else if (fatal && (vk == -1 || has(msg, "out of host memory") || has(msg, "out of memory") || has(msg, "cannot allocate"))) {
         snprintf(head, hn, "Out of memory (RAM)");
         snprintf(advice, an, "%s", mem_advice);
@@ -532,6 +530,24 @@ static void classify(bool crashed, char *head, size_t hn, char *advice, size_t a
 
 void diagnostics_reason(char *head, size_t hn, char *advice, size_t an, char *detail, size_t dn) {
     classify(true, head, hn, advice, an, detail, dn);
+}
+
+// The same for the player (the crash page and the error window, runtime/ui/setup.mm), from the report's reason: what
+// happened and what to do, in English as tr() takes them
+void diagnostics_plain(const char *reason, const char **what, const char **todo) {
+    static const struct { const char *in, *what, *todo; } k[] = {
+        {"graphics memory", "The graphics card's memory is full", "Lower the internal resolution in Esc > Graphics and close other programs."},
+        {"Out of memory", "Your PC ran out of memory", "Close other programs and try again."},
+        {"device lost", "The graphics card stopped responding", "Update the graphics driver, and turn off any overclock of the graphics card."},
+        {"game file is missing", "A game file is missing or can't be read", "Check that the game's folder is complete and its drive is connected."},
+        {"driver", "The graphics driver gave an error", "Update the graphics driver and try again. The game needs Vulkan 1.3."},
+        {"Illegal instruction", "Your processor lacks an instruction the game uses", "Report the problem and attach the report: it names your processor."},
+        {"No error was recorded", NULL, "No error was recorded. The system may have closed it, for example for lack of memory."},
+    };
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++)
+        if (reason && strstr(reason, k[i].in)) { *what = k[i].what, *todo = k[i].todo; return; }
+    *what = "Something went wrong inside the program";
+    *todo = "If it happens again, report the problem and attach the report.";
 }
 
 void diagnostics_fatal_text(char *text, size_t capacity) {

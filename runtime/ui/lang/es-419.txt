@@ -344,7 +344,7 @@ That is {app}'s own folder ||| Esa es la carpeta del propio {app}
 Choose the folder with your own copy of the game. ||| Elige la carpeta con tu copia del juego.
 This isn't {game} ||| Esto no es {game}
 This copy is version %s ||| Esta copia es la versión %s
-{app} needs another version of the game. ||| {app} necesita otra versión del juego.
+{app} needs version 1.0.0 of the game. ||| {app} necesita la versión 1.0.0 del juego.
 This copy is incomplete ||| Esta copia está incompleta
 The sdk file is missing from exefs. Choose a folder with the complete game. ||| Falta el archivo sdk en exefs. Elige una carpeta con el juego completo.
 Looking for the game files... ||| Buscando los archivos del juego...
@@ -611,3 +611,44 @@ Only the AppImage can update itself. Download the new version from the project p
 Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| No se pudo reemplazar el AppImage (¿se puede escribir en su carpeta?). No se cambió nada.
 Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| No se pudieron reemplazar los archivos del programa (¿hay otra copia abierta?). No se cambió nada.
 Your saves and settings stay. ||| Tus partidas y ajustes se conservan.
+It takes a few minutes and is only done once.\nIf you leave it for later, the game may stutter at first. ||| Tarda unos minutos y solo se hace una vez.\nSi lo dejas para más tarde, el juego puede ir a tirones al principio.
+Translate the shaders ||| Traducir los shaders
+Turned into your PC's format ||| Se pasan al formato de tu PC
+Compile them ||| Compilarlos
+For your graphics card ||| Para tu tarjeta gráfica
+Last preparations ||| Últimos preparativos
+So the game doesn't stutter ||| Para que el juego no vaya a tirones
+Stopping... ||| Parando...
+If you stop, what is compiled is kept. ||| Si paras, lo compilado se conserva.
+Updating to version %s ||| Actualizando a la versión %s
+A few minutes, only once. Your saves and settings are kept. ||| Unos minutos, solo una vez. Tus partidas y ajustes se conservan.
+If you close this window, the update stops. ||| Si cierras esta ventana, la actualización se detiene.
+Error report ||| Informe del error
+Open folder ||| Abrir carpeta
+The game closed because of an error ||| El juego se cerró por un error
+The game couldn't start ||| El juego no pudo arrancar
+It can't write to its folder ||| No puede escribir en su carpeta
+Move it to a folder of yours, for example Documents, and try again. ||| Muévelo a una carpeta tuya, por ejemplo Documentos, e inténtalo de nuevo.
+Open the game again ||| Volver a abrir el juego
+The graphics card's memory is full ||| Se llenó la memoria de la tarjeta gráfica
+Lower the internal resolution in Esc > Graphics and close other programs. ||| Baja la resolución interna en Esc > Gráficos y cierra otros programas.
+Your PC ran out of memory ||| Tu PC se quedó sin memoria
+Close other programs and try again. ||| Cierra otros programas e inténtalo de nuevo.
+The graphics card stopped responding ||| La tarjeta gráfica dejó de responder
+Update the graphics driver, and turn off any overclock of the graphics card. ||| Actualiza el controlador de la tarjeta gráfica y quítale el overclock si lo tiene.
+A game file is missing or can't be read ||| Falta un archivo del juego o no se puede leer
+Check that the game's folder is complete and its drive is connected. ||| Comprueba que la carpeta del juego está completa y su disco conectado.
+The graphics driver gave an error ||| El controlador de la tarjeta gráfica dio un error
+Update the graphics driver and try again. The game needs Vulkan 1.3. ||| Actualízalo e inténtalo de nuevo. El juego necesita Vulkan 1.3.
+Your processor lacks an instruction the game uses ||| A tu procesador le falta una instrucción que usa el juego
+Report the problem and attach the report: it names your processor. ||| Avisa del problema y adjunta el informe: incluye el nombre de tu procesador.
+No error was recorded. The system may have closed it, for example for lack of memory. ||| No se registró ningún error. Puede que el sistema lo cerrara, por ejemplo por falta de memoria.
+Something went wrong inside the program ||| Algo falló dentro del programa
+If it happens again, report the problem and attach the report. ||| Si vuelve a pasar, avisa del problema y adjunta el informe.
+Restore the defaults? ||| ¿Restablecer los ajustes?
+Your controls, languages, graphics card and volume are kept.\nA copy of your current settings is saved. ||| Tus controles, idioma, tarjeta gráfica y volumen se conservan.\nSe guarda una copia de los ajustes actuales.
+Restore ||| Restablecer
+Not available on PC ||| No disponible en PC
+This page uses the Switch's web browser, which isn't here. ||| Esta página usa el navegador de la Switch, que aquí no existe.
+Version %s available ||| Versión %s disponible
+Erase ||| Borrar

@@ -27,6 +27,7 @@ void diagnostics_fault_where(const char *sym, uint64_t off);  // the faulting co
 // free memory. head: one line ("Out of graphics memory (VRAM)"), advice: what to try, detail: the error line it is
 // based on. The report's first lines, the error dialog and the next start's notice all show it.
 void diagnostics_reason(char *head, size_t hn, char *advice, size_t an, char *detail, size_t dn);
+void diagnostics_plain(const char *reason, const char **what, const char **todo);  // the same, short and for the player
 // The error dialog's text: the reason, what to try and the error line (the platform adds mods / the report's place)
 void diagnostics_fatal_text(char *text, size_t capacity);
 

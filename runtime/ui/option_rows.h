@@ -8,6 +8,7 @@
 //   opt_end();
 #pragma once
 
+extern bool opt_one_column;  // the rows alone, in the middle (setup.mm: the configuration program)
 void opt_begin(const char *id, float scale);
 void opt_section(const char *title);
 bool opt_toggle(const char *label, bool *v, bool def, const char *desc);

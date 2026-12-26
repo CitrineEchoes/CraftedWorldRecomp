@@ -64,6 +64,7 @@ static ImGuiWindow *g_down_win;   // opt_begin puts the cursor back on it if the
 static int g_down_frame = -10;
 static bool g_last_row_focused;
 static ImGuiID g_row_focus_id;    // (row) the row with the cursor  // (row) the row drawn last has the cursor: after a page's rows, its last one
+bool opt_one_column;
 void opt_begin(const char *id, float scale) {
     g_scale = scale;
     g_take_first = g_focus_req;
@@ -94,9 +95,14 @@ void opt_begin(const char *id, float scale) {
     ImVec2 avail = ImGui::GetContentRegionAvail();
     ImGui::PushID(id);
     g_u = ov_unit();
+    if (opt_one_column) {  // (the configuration program: no game to show beside the rows, and no descriptions - owner 2026-12-25)
+        float w = fminf(avail.x, 544 * g_u);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail.x - w) * 0.5f);
+        avail.x = w;
+    }
     // (on an ultrawide screen the rows stop growing - about as wide as the page is tall - and the picture takes the rest)
     // (the mockup: the rows 51% of the width, at least 420 px; its scrollbar is drawn between the columns - opt_end)
-    float rows_w = g_ov ? fminf(avail.x, fmaxf(avail.x * 0.51f, 420 * g_u))
+    float rows_w = opt_one_column ? avail.x : g_ov ? fminf(avail.x, fmaxf(avail.x * 0.51f, 420 * g_u))
                  : g_book_gutter > 0 ? (avail.x - g_book_gutter) * 0.5f  // (the book: the left page)
                                      : fminf(avail.x * 0.52f, avail.y * 1.05f);
     ImGui::BeginChild("##rows", ImVec2(rows_w, avail.y), ImGuiChildFlags_None,
@@ -798,6 +804,18 @@ static float ov_wrapped(ImDrawList *dl, ImVec2 at, float w, float size, float lh
 static void ov_page_right(void) {
     float u = g_u;
     ImGui::SameLine(0, 0);
+    if (opt_one_column) {  // (only the scrollbar, beside the rows)
+        if (g_rows_smax > 0.5f && g_rows_h > 0) {
+            ImVec2 q = ImGui::GetCursorScreenPos();
+            ImDrawList *d = ImGui::GetWindowDrawList();
+            float sx = q.x + 14 * u, y0 = q.y + 6 * u, y1 = q.y + g_rows_h - 6 * u, th = fmaxf(20 * u, (y1 - y0) * g_rows_h / (g_rows_h + g_rows_smax));
+            float ty = y0 + (y1 - y0 - th) * fminf(1, g_rows_sy / g_rows_smax);
+            d->AddRectFilled(ImVec2(sx - u, y0), ImVec2(sx + u, y1), ov_col(255, 255, 255, 0.12f));
+            d->AddRectFilled(ImVec2(sx - 2 * u, ty), ImVec2(sx + 2 * u, ty + th), ov_col(OV_ACCENT, 0.72f));
+        }
+        ImGui::NewLine();
+        return;
+    }
     ImVec2 p = ImGui::GetCursorScreenPos(), avail = ImGui::GetContentRegionAvail();
     ImDrawList *dl = ImGui::GetWindowDrawList();
     {   // .center-scrollbar: a 2 px track, its thumb 4 px wide in gold (only when the rows scroll)

@@ -344,7 +344,7 @@ That is {app}'s own folder ||| それは{app}自身のフォルダーです
 Choose the folder with your own copy of the game. ||| お持ちのゲームのコピーが入ったフォルダーを選んでください。
 This isn't {game} ||| {game}ではありません
 This copy is version %s ||| このコピーはバージョン %s です
-{app} needs another version of the game. ||| {app}にはゲームの別のバージョンが必要です。
+{app} needs version 1.0.0 of the game. ||| {app}にはゲームのバージョン 1.0.0 が必要です。
 This copy is incomplete ||| このコピーは不完全です
 The sdk file is missing from exefs. Choose a folder with the complete game. ||| exefsにsdkファイルがありません。すべてそろったゲームのフォルダーを選んでください。
 Looking for the game files... ||| ゲームのファイルを探しています...
@@ -589,3 +589,44 @@ Only the AppImage can update itself. Download the new version from the project p
 Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| AppImageを置き換えられませんでした(フォルダーに書き込めますか?)。何も変更されていません。
 Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| プログラムのファイルを置き換えられませんでした(別に起動していませんか?)。何も変更されていません。
 Your saves and settings stay. ||| セーブデータと設定はそのまま残ります。
+It takes a few minutes and is only done once.\nIf you leave it for later, the game may stutter at first. ||| 数分かかりますが、一度だけです。\n後回しにすると、最初のうちゲームがカクつくことがあります。
+Translate the shaders ||| シェーダーの変換
+Turned into your PC's format ||| PC用の形式にします
+Compile them ||| コンパイル
+For your graphics card ||| グラフィックカード用
+Last preparations ||| 最後の準備
+So the game doesn't stutter ||| ゲームがカクつかないように
+Stopping... ||| 停止しています...
+If you stop, what is compiled is kept. ||| 停止しても、コンパイル済みの分は残ります。
+Updating to version %s ||| バージョン %s に更新中
+A few minutes, only once. Your saves and settings are kept. ||| 数分、一度だけです。セーブデータと設定はそのまま残ります。
+If you close this window, the update stops. ||| このウィンドウを閉じると更新が止まります。
+Error report ||| エラーレポート
+Open folder ||| フォルダーを開く
+The game closed because of an error ||| エラーのためゲームが終了しました
+The game couldn't start ||| ゲームを起動できませんでした
+It can't write to its folder ||| フォルダーに書き込めません
+Move it to a folder of yours, for example Documents, and try again. ||| ドキュメントなど自分のフォルダーに移動して、もう一度お試しください。
+Open the game again ||| ゲームを開き直す
+The graphics card's memory is full ||| グラフィックカードのメモリがいっぱいです
+Lower the internal resolution in Esc > Graphics and close other programs. ||| Esc > グラフィックで内部解像度を下げ、ほかのプログラムを閉じてください。
+Your PC ran out of memory ||| PCのメモリが不足しました
+Close other programs and try again. ||| ほかのプログラムを閉じて、もう一度お試しください。
+The graphics card stopped responding ||| グラフィックカードが応答しなくなりました
+Update the graphics driver, and turn off any overclock of the graphics card. ||| グラフィックドライバーを更新し、オーバークロックは解除してください。
+A game file is missing or can't be read ||| ゲームのファイルがないか、読み込めません
+Check that the game's folder is complete and its drive is connected. ||| ゲームのフォルダーがそろっていて、ドライブが接続されているか確認してください。
+The graphics driver gave an error ||| グラフィックドライバーでエラーが発生しました
+Update the graphics driver and try again. The game needs Vulkan 1.3. ||| ドライバーを更新して、もう一度お試しください。Vulkan 1.3 が必要です。
+Your processor lacks an instruction the game uses ||| お使いのプロセッサーに、ゲームが使う命令がありません
+Report the problem and attach the report: it names your processor. ||| レポートを添えて問題を報告してください。プロセッサー名が記載されています。
+No error was recorded. The system may have closed it, for example for lack of memory. ||| エラーは記録されていません。メモリ不足などでシステムが終了させた可能性があります。
+Something went wrong inside the program ||| プログラム内で問題が発生しました
+If it happens again, report the problem and attach the report. ||| また起きた場合は、レポートを添えて報告してください。
+Restore the defaults? ||| 初期設定に戻しますか？
+Your controls, languages, graphics card and volume are kept.\nA copy of your current settings is saved. ||| 操作、言語、グラフィックカード、音量は残ります。\n今の設定のコピーが保存されます。
+Restore ||| 戻す
+Not available on PC ||| PCでは利用できません
+This page uses the Switch's web browser, which isn't here. ||| このページは Switch のブラウザーを使いますが、ここにはありません。
+Version %s available ||| バージョン %s があります
+Erase ||| 消去

@@ -20,6 +20,7 @@
 
 #include "imgui.h"
 #include "option_rows.h"
+#include "pages.h"
 #include "option_notes.h"
 #include "performance.h"
 #include "steam_shortcut.h"
@@ -1123,6 +1124,39 @@ static void load_fonts(void) {
     if (!g_menu_font || !g_menu_font_big) g_menu_font = g_font, g_menu_font_big = g_font_big;
 }
 
+// The menu drawn by SDL's own renderer, without Vulkan (setup.mm error_run: the driver may be what failed): set before the
+// first menu_render, for the whole process
+static SDL_Renderer *g_soft;
+extern "C" void menu_soft_start(SDL_Renderer *r) { g_soft = r; }
+static uint64_t soft_texture(const void *rgba, int w, int h) {
+    SDL_Texture *t = SDL_CreateTexture(g_soft, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (!t) return 0;
+    SDL_UpdateTexture(t, NULL, rgba, w * 4);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    return (uint64_t)(uintptr_t)t;
+}
+static void soft_draw(const ImDrawData *dd) {
+    static std::vector<SDL_FColor> col;
+    for (const ImDrawList *l : dd->CmdLists) {
+        const ImDrawVert *v = l->VtxBuffer.Data;
+        col.resize((size_t)l->VtxBuffer.Size);
+        for (int i = 0; i < l->VtxBuffer.Size; i++) {
+            ImU32 c = v[i].col;
+            col[(size_t)i] = {(c & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c >> 16 & 255) / 255.0f, (c >> 24) / 255.0f};
+        }
+        for (const ImDrawCmd &c : l->CmdBuffer) {
+            if (c.UserCallback || !c.ElemCount) continue;
+            SDL_Rect r = {(int)c.ClipRect.x, (int)c.ClipRect.y, (int)(c.ClipRect.z - c.ClipRect.x), (int)(c.ClipRect.w - c.ClipRect.y)};
+            if (r.w <= 0 || r.h <= 0) continue;
+            SDL_SetRenderClipRect(g_soft, &r);
+            const ImDrawVert *b = v + c.VtxOffset;
+            SDL_RenderGeometryRaw(g_soft, (SDL_Texture *)(uintptr_t)c.GetTexID(), &b->pos.x, sizeof *b, col.data() + c.VtxOffset, sizeof(SDL_FColor),
+                                  &b->uv.x, sizeof *b, l->VtxBuffer.Size - (int)c.VtxOffset, l->IdxBuffer.Data + c.IdxOffset, (int)c.ElemCount, sizeof(ImDrawIdx));
+        }
+    }
+    SDL_SetRenderClipRect(g_soft, NULL);
+}
+
 #ifdef __APPLE__
 static void init(id<MTLDevice> dev) {
 #else
@@ -1142,7 +1176,13 @@ static void init(void) {
 #ifdef __APPLE__
     ImGui_ImplMetal_Init(dev);
 #else
-    vk_imgui_backend_init();
+    if (g_soft) {
+        unsigned char *px;
+        int w, h;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+        io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
+        io.Fonts->SetTexID((ImTextureID)soft_texture(px, w, h));
+    } else vk_imgui_backend_init();
 #endif
     g_inited = true;
 }
@@ -2081,28 +2121,12 @@ static void tab_quit(float scale) {
 
 // Restore defaults in game (Quit tab): the start page's confirmation (setup.mm restore_dialog), its words and its
 // settings.c settings_restore_switch - the old file kept as a backup beside settings.ini
-static void restore_dialog_ingame(float scale) {
+static void restore_dialog_ingame(void) {
     if (!g_restore_prompt) return;
-    char id[128];
-    snprintf(id, sizeof id, "%s###restore-defaults", tr("Restore defaults?"));
-    if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(fminf(ImGui::GetIO().DisplaySize.x * 0.9f, 900 * scale), 0), ImGuiCond_Always);
-    if (!ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextWrapped("%s", tr("Every setting goes back to the default: the game looks and runs as on the Switch, fullscreen at "
-                                "your display's resolution."));
-    ImGui::Spacing();
-    ImGui::TextWrapped("%s", tr("Kept: your controls, languages, graphics card and volume. Your current settings are saved "
-                                "as a backup file next to settings.ini."));
-    ImGui::Spacing();
-    if (ImGui::Button(tr("Cancel"), ImVec2(136 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) ||
-        ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        g_restore_prompt = false;
-        ImGui::CloseCurrentPopup();
-    }
-    ImGui::SetItemDefaultFocus();  // (Cancel first: a stray press doesn't reset everything)
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Restore defaults")) || getenv("RECOMP_TEST_RESTORE_AUTO")) {
+    int r = pg_restore_question();
+    if (!r && getenv("RECOMP_TEST_RESTORE_AUTO")) r = 2;
+    if (!r) return;
+    if (r == 2) {
         char backup[600];
         g_restore_ok = settings_restore_switch(backup, sizeof backup);
         const char *base = backup + strlen(backup);
@@ -2111,10 +2135,8 @@ static void restore_dialog_ingame(float scale) {
         else if (*base) snprintf(g_restore_note, sizeof g_restore_note, tr_fmt("Defaults restored. Your old settings: %s"), base);
         else snprintf(g_restore_note, sizeof g_restore_note, "%s", tr("Defaults restored."));
         LOG("[menu] restore defaults: %s\n", g_restore_note);
-        g_restore_prompt = false;
-        ImGui::CloseCurrentPopup();
     }
-    ImGui::EndPopup();
+    g_restore_prompt = false;
 }
 
 static void camera_speed(const char *label, int *value) {
@@ -2345,63 +2367,82 @@ RT_ON_RESET(menu_reset) {
     pthread_mutex_unlock(&q_lock);
 }
 
-static void keyboard_draw(ImGuiIO &io, float scale) {
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 120));
-    float w = fminf(io.DisplaySize.x * 0.9f, 1100 * scale);
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    ImGui::Begin("##kbd", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                    ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::PushFont(g_font_big);
-    ImGui::TextUnformatted(tr("Enter your name"));
-    ImGui::PopFont();
+// ---- The windows over the game (pages.h pg_dialog; owner 2026-12-25, build/maqueta-ventanas 7 - 9)
+static void keyboard_draw(ImGuiIO &io) {
     static bool was_open, was_pad;
     bool pad = g_last_pad.load(), appearing = !was_open || pad != was_pad;  // (switching device: focus the new one)
     was_open = true, was_pad = pad;
+    ImGui::PushFont(g_menu_font);
+    float u = ov_unit(), w;
+    ImVec2 at;
+    pg_dialog("##kbd", false, tr("Enter your name"), NULL, pad ? kOskH + 14 : 14 + 36 + 32, &at, &w);
+    at.y += 14 * u;
     if (!pad) {  // keyboard: type straight into the field
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        float h = 36 * u, fs = 16 * u, pad_y = (h - fs) * 0.5f;
+        dl->AddRectFilled(at, ImVec2(at.x + w, at.y + h), ov_col(OV_ACCENT, 0.07f));
+        dl->AddRect(at, ImVec2(at.x + w, at.y + h), kAccCol, 0, 0, fmaxf(1, 1.3f * u));
+        ImGui::SetCursorScreenPos(at);
         if (appearing) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(-1);
-        ImGui::PushFont(g_font_big);
+        ImGui::SetNextItemWidth(w - 60 * u);
+        ImGui::SetWindowFontScale(16 / 13.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12 * u, pad_y));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
+        for (ImGuiCol c : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_NavCursor}) ImGui::PushStyleColor(c, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_Text, kWhiteCol);
         ImGui::InputText("##name", g_kbd_text, (size_t)(g_kbd_max * 4 + 1 < (int)sizeof g_kbd_text ? g_kbd_max * 4 + 1 : sizeof g_kbd_text),
                          ImGuiInputTextFlags_CallbackCharFilter,
                          [](ImGuiInputTextCallbackData *d) -> int { return d->EventChar < 0x20 ? 1 : 0; });
-        ImGui::PopFont();
+        ImGui::PopStyleColor(5);
+        ImGui::PopStyleVar(2);
+        ImGui::SetWindowFontScale(1);
         if ((int)strlen(g_kbd_text) > g_kbd_max) g_kbd_text[g_kbd_max] = 0;
-        ImGui::TextDisabled(tr_fmt("Enter  confirm      Esc  cancel      (%d / %d)"), (int)strlen(g_kbd_text), g_kbd_max);
+        char n[32];
+        snprintf(n, sizeof n, "%d / %d", (int)strlen(g_kbd_text), g_kbd_max);
+        dl->AddText(ImGui::GetFont(), 11 * u, ImVec2(at.x + w - 12 * u - pg_w(11 * u, n), at.y + (h - 11 * u) * 0.5f), kDimCol, n);
+        pg_hints(ImVec2(at.x, at.y + h + 14 * u), w, {{"Enter", "OK"}, {"Esc", "Cancel"}}, -1);
     } else {  // controller: on-screen keyboard (osk.mm, shared with our menus' text fields)
-        int r = osk_keys(g_kbd_text, sizeof g_kbd_text, g_kbd_max, appearing, scale, g_font_big);
+        int r = osk_keys(at, w, g_kbd_text, sizeof g_kbd_text, g_kbd_max, appearing, menu_pad_family());
         if (r) g_kbd = r > 0 ? 2 : 3;  // (Start / + confirms in menu_handle_event too)
     }
-    ImGui::End();
+    pg_dialog_end(false);
+    ImGui::PopFont();
+    (void)io;
     if (g_kbd.load() != 1) was_open = false;
 }
 
-static void notice_draw(ImGuiIO &io, float scale) {
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 140));
-    float w = fminf(io.DisplaySize.x * 0.9f, 1000 * scale);
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    ImGui::Begin("##note", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                     ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::PushFont(g_menu_font_big);
-    ImGui::TextUnformatted(g_note_title);
-    ImGui::PopFont();
+static void notice_draw(void) {
     ImGui::PushFont(g_menu_font);
-    ImGui::Spacing();
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted(g_note_text);
-    ImGui::PopTextWrapPos();
-    ImGui::Spacing();
-    static bool was_open;
-    if (!was_open) ImGui::SetKeyboardFocusHere(), ImGui::SetNavCursorVisible(true);  // (the controller's cursor on OK)
-    was_open = true;
+    ImVec2 at;
+    float w;
+    pg_dialog("##note", false, tr(g_note_title), tr(g_note_text), 18 + 36, &at, &w);
     // OK: clicked, A on it, or any face button / + (only one choice: whichever the player's layout calls A)
-    if (ImGui::Button("OK", ImVec2(200 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) ||
-        ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false))
+    if (pg_dialog_buttons(ImVec2(at.x, at.y + 18 * ov_unit()), w, "OK", NULL, 1) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         g_note = 2;
+    pg_dialog_end(false);
     ImGui::PopFont();
-    ImGui::End();
-    if (g_note.load() != 1) was_open = false;
+}
+
+// A new release found at start: a note in the corner
+static void update_note_draw(ImGuiIO &io, const char *version) {
+    ImGui::PushFont(g_menu_font);
+    float u = ov_unit() * 1.15f, fs = 13 * u, fs2 = 11 * u, ih = 30 * u;
+    char t[160];
+    snprintf(t, sizeof t, tr_fmt("Version %s available"), *version == 'v' ? version + 1 : version);
+    const char *how = tr("Esc > Game to install it");
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    float iw = menu_prompt_png(NULL, ImVec2(0, 0), ih, "app_icon"), gap = iw > 0 ? 9 * u : 0;
+    float w = 10 * u + iw + gap + fmaxf(pg_w(fs, t), pg_w(fs2, how)) + 14 * u, h = 48 * u, m = 16 * u;
+    ImVec2 a(m, io.DisplaySize.y - m - h), b(a.x + w, a.y + h);
+    dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 224));
+    dl->AddRect(a, b, ov_col(255, 255, 255, 0.22f), 0, 0, fmaxf(1, u));
+    menu_prompt_png(dl, ImVec2(a.x + 10 * u, a.y + (h - ih) * 0.5f), ih, "app_icon");
+    float x = a.x + 10 * u + iw + gap;
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x, a.y + 8.5f * u), kAccCol, t);
+    dl->AddText(ImGui::GetFont(), fs2, ImVec2(x, a.y + 27 * u), kBodyCol, how);
+    ImGui::PopFont();
 }
 
 // Game thread (runtime/hle/applets.c): the notice over the last frame until the player closes it.
@@ -2989,6 +3030,8 @@ static const char *prompt_file(const char *tok, int fam) {
     bool rb = !strcmp(tok, "R") || !strcmp(tok, "RB") || !strcmp(tok, "R1");
     bool menu = !strcmp(tok, "Menu") || !strcmp(tok, "Options") || !strcmp(tok, "Plus");
     // (the triggers: the Layout page's own tabs - menu_bar_ends)
+    if (!strcmp(tok, "X") || !strcmp(tok, "Y") || !strcmp(tok, "Square"))  // (the on-screen keyboard: Delete)
+        return fam == 2 ? "playstation_button_color_square" : fam == 3 ? "steamdeck_button_x" : fam == 1 ? "xbox_button_color_x" : "switch_button_y";
     bool lt = !strcmp(tok, "ZL") || !strcmp(tok, "LT") || !strcmp(tok, "L2");
     bool rt = !strcmp(tok, "ZR") || !strcmp(tok, "RT") || !strcmp(tok, "R2");
     if (fam == 2) return ok ? "playstation_button_color_cross" : no ? "playstation_button_color_circle" : lb ? "playstation_trigger_l1"
@@ -3067,7 +3110,7 @@ float menu_prompt_png(ImDrawList *dl, ImVec2 at, float h, const char *name, ImU3
                 uint32_t R = a > 0 ? (uint32_t)lround(r / a) : 0, G = a > 0 ? (uint32_t)lround(g / a) : 0, B = a > 0 ? (uint32_t)lround(b / a) : 0;
                 out[(size_t)y * tw + x] = R | G << 8 | B << 16 | A << 24;
             }
-        m = made.emplace(key, Made{vk_imgui_texture_rgba(out.data(), tw, th)}).first;
+        m = made.emplace(key, Made{g_soft ? soft_texture(out.data(), tw, th) : vk_imgui_texture_rgba(out.data(), tw, th)}).first;
     }
     if (!m->second.tex) return 0;
     ImVec2 p0(floorf(at.x + 0.5f), floorf(at.y + 0.5f));  // (on whole pixels: one texel a pixel)
@@ -3200,6 +3243,25 @@ static void hint_bar(float scale, bool in_game) { menu_hint_bar(scale, in_game ?
 // mockup's Reset All / Reset Category / right-click Back are not added - the hints stay the menu's own.)
 // mode: 0 / 1 the menu's (the settings view of the start page too), 2 the start page's Home (Select, Play), 3 the install and
 // shader pages (Move, Select), 4 the same with Back, 5 with Left / Right (buttons side by side) - setup.mm; all centred
+// a small window's keys, centred in w: {button, what it does}, fam -1: the keyboard (pages.h)
+void pg_hints(ImVec2 at, float w, std::initializer_list<std::pair<const char *, const char *>> items, int fam) {
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImFont *f = ImGui::GetFont();
+    float u = ov_unit(), fs = 12 * u, kh = 14 * u, x = 0;
+    int v0 = dl->VtxBuffer.Size;
+    dl->PushClipRectFullScreen();  // (drawn from the screen's left edge, then moved: the window's own would drop the words)
+    for (auto &i : items) {
+        if (x > 0) x += 20 * u;
+        x += fam >= 0 ? hint_icon(dl, ImVec2(x, at.y), kh, i.first, true, fam, 1) : ov_keycap(dl, ImVec2(x, at.y), i.first, kh / 17);
+        x += 6 * u;
+        const char *t = tr(i.second);
+        dl->AddText(f, fs, ImVec2(x, at.y + kh * 0.5f - fs * 0.5f), ov_col(229, 229, 229), t);
+        x += f->CalcTextSizeA(fs, FLT_MAX, 0, t).x;
+    }
+    dl->PopClipRect();
+    float dx = at.x + floorf((w - x) * 0.5f);
+    for (int i = v0; i < dl->VtxBuffer.Size; i++) dl->VtxBuffer[i].pos.x += dx;
+}
 static void hint_bar_ov(float scale, int mode = 0) {
     ImGuiContext *g = ImGui::GetCurrentContext();
     bool pad = hint_force() >= 0 ? hint_force() < 3 : g->NavInputSource == ImGuiInputSource_Gamepad;
@@ -3304,7 +3366,7 @@ void menu_tabs_draw(float scale, ImFont *font, ImFont *font_big, bool, void (*pr
     style_init();
     ImGui::GetStyle().ScaleAllSizes(scale);
     tabs_body(scale, prelaunch);
-    restore_dialog_ingame(scale);  // (the configuration page before the game shows the Quit tab too - #133)
+    restore_dialog_ingame();  // (the configuration page before the game shows the Quit tab too - #133)
     ImGui::GetStyle() = saved;
     g_font = f0, g_font_big = f1;
 }
@@ -3726,6 +3788,17 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     }
     vk_hdr_cal(NULL);  // (the HDR calibration's regions: only while it is drawn - hdr_cal_draw)
     bool open = g_open.load(), setup = g_setup.load();
+    {   // RECOMP_UI_TEST=notice / keyboard (tests): that window over the game, 300 frames in
+        static const char *ui_test = getenv("RECOMP_UI_TEST");
+        static int frames;
+        if (ui_test && ++frames == 300) {
+            if (!strcmp(ui_test, "notice")) {
+                snprintf(g_note_title, sizeof g_note_title, "Not available on PC");
+                snprintf(g_note_text, sizeof g_note_text, "This page uses the Switch's web browser, which isn't here.");
+                g_note = 1;
+            } else snprintf(g_kbd_text, sizeof g_kbd_text, "Yoshi"), g_kbd_max = 10, g_kbd = 1;
+        }
+    }
     bool kbd = g_kbd.load() == 1, note = g_note.load() == 1, pick = g_pick.load() == 1;
     if (!open && g_cal >= 0) hdr_cal_end(false);  // (the menu closed over it: skipped)
     if (!open && !kbd && !note && !pick && !setup && !menu_stats_visible()) {
@@ -3778,7 +3851,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         style_scale = scale;
     }
     // the in-game menu's look (the owner's mockup) while it is open and on the start pages (setup.mm); the rest keep the book's palette
-    g_ov = (open || setup || (pick && !kbd && !note)) && overlay_mode();  // (the players' screen too: pick_draw)
+    g_ov = (open || setup || pick || kbd || note) && overlay_mode();  // (the windows over the game too)
     if (g_ov) theme_overlay();
     else theme_book();
     style_colors();
@@ -3801,7 +3874,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
 #ifdef __APPLE__
     ImGui_ImplMetal_NewFrame(rp);
 #else
-    ImGui_ImplVulkan_NewFrame();
+    if (!g_soft) ImGui_ImplVulkan_NewFrame();
 #endif
     ImGui::NewFrame();
 
@@ -3846,18 +3919,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         updater_status(&us);
         if (us.state == UPD_AVAILABLE && shown_at < 0) shown_at = now;
         if (shown_at >= 0 && now - shown_at < 12 && !open) {
-            float margin = 16 * scale;
-            ImGui::SetNextWindowPos(ImVec2(margin, io.DisplaySize.y - margin), ImGuiCond_Always, ImVec2(0, 1));
-            ImGui::SetNextWindowBgAlpha(0.85f);
-            ImGui::Begin("##update_note", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-            ImGui::PushFont(g_menu_font);
-            ImGui::Text(tr_fmt("Update %s available"), us.latest);
-            ImGui::PushStyleColor(ImGuiCol_Text, kTextDimV);
-            ImGui::TextUnformatted(tr("Esc > Game to install it"));
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-            ImGui::End();
+            update_note_draw(io, us.latest);
         }
     }
 
@@ -3969,7 +4031,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         ImGui::EndChild();
         if (g_ov) ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);  // (the footer right under it)
         hint_bar(scale, true);
-            restore_dialog_ingame(scale);
+            restore_dialog_ingame();
         // B / Esc (not the one that ends typing: typing is from the frame before, so it's still true the frame a field
         // lets go): in a page, back to the sidebar; on the sidebar (or with the mouse), the menu closes
         if (!any_popup && !opt_dropdown_recent() && !typing && !ui_text_busy() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
@@ -3981,11 +4043,11 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         ImGui::PopFont();
         g_font_big = keep_big;
         ImGui::End();
-        osk_draw(g_font_big, scale);  // (a text field activated with the controller)
+        osk_draw(menu_pad_family());  // (a text field activated with the controller)
     }
 
-    if (kbd) keyboard_draw(io, scale);
-    if (note && !open) notice_draw(io, scale);  // (the menu opened over it: the notice waits behind it)
+    if (kbd) keyboard_draw(io);
+    if (note && !open) notice_draw();  // (the menu opened over it: the notice waits behind it)
     if (pick && !open) pick_draw(io, scale);
     ImGui::Render();
     g_text_busy = open && ui_text_busy();
@@ -3994,7 +4056,8 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     ImGui_ImplMetal_RenderDrawData(ImGui::GetDrawData(), cb, enc);
     [enc endEncoding];
 #else
-    {   // inside the window image's rendering. The zoom: the menu, the black veil and the picture, then the foreground layer
+    if (g_soft) soft_draw(ImGui::GetDrawData());
+    else {   // inside the window image's rendering. The zoom: the menu, the black veil and the picture, then the foreground layer
         ImDrawData *dd = ImGui::GetDrawData();
         ImDrawList *fgl = ImGui::GetForegroundDrawList();
         if (zoom < 0) {

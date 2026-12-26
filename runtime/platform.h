@@ -104,6 +104,10 @@ void plat_heap_histogram(void);     // the heaps' blocks by size, to stderr (REC
 void plat_heap_check(const char *where);  // RECOMP_HEAPCHECK=1: stop at the first check that finds the heap corrupted
 void plat_sample_this_thread(uint64_t now_ms);  // RECOMP_SAMPLE=<file>: sample this thread's stacks (Windows; profiling); now_ms: the clock samples are stamped with
 void plat_fatal_notice(void);  // a fatal error is about to end the process: tell the user (Windows release: message box)
+// An error in a window of the program's own look (runtime/ui/setup.mm error_run): this program started again in this one's
+// place. kind: "start", "play" or "folder"; head: the report's reason, or the folder; report: its path or "". Returns
+// false when it couldn't be started. (Linux and Windows)
+bool plat_error_window(const char *kind, const char *head, const char *report);
 #ifdef __linux__
 void plat_error_box(const char *text);  // an error message box that never waits on a hung zenity
 #endif

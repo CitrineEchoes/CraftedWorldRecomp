@@ -512,7 +512,7 @@ static void create_image(NvnTexture *t, TexBackend *b) {
         }
         if (r2 == VK_ERROR_OUT_OF_DEVICE_MEMORY || r2 == VK_ERROR_OUT_OF_HOST_MEMORY)
             FATAL("out of memory for a texture (%ux%u): the PC's memory (with integrated graphics: RAM and page file) is "
-                  "full. Close other programs, set Performance > Memory use to Low, lower the internal resolution, or "
+                  "full. Close other programs, lower the internal resolution, or "
                   "let the system manage a larger page file.\n", t->width, t->height);
         VK_CHECK(r2);
         depthfmt = false;

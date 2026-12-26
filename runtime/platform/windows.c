@@ -356,11 +356,38 @@ void plat_heap_check(const char *where) {
     }
 }
 
+// The error's window (runtime/ui/setup.mm error_run), as a new process this one waits for (plat_exec); the game's own
+// window hidden first, or it could stay in front
+static BOOL CALLBACK hide_own_window(HWND h, LPARAM pid) {
+    DWORD p = 0;
+    GetWindowThreadProcessId(h, &p);
+    if (p == (DWORD)pid && IsWindowVisible(h)) ShowWindowAsync(h, SW_HIDE);
+    return TRUE;
+}
+bool plat_error_window(const char *kind, const char *head, const char *report) {
+    static char exe[1024];
+    static char *argv[256];
+    if (!plat_exe_path(exe, sizeof exe) || (__argc > 1 && !strcmp(__argv[1], "--error-window"))) return false;
+    int n = 0;
+    argv[n++] = exe, argv[n++] = "--error-window";
+    argv[n++] = (char *)kind, argv[n++] = (char *)head, argv[n++] = (char *)report;
+    for (int i = 1; i < __argc && n < 255; i++) argv[n++] = __argv[i];
+    argv[n] = NULL;
+    EnumWindows(hide_own_window, (LPARAM)GetCurrentProcessId());
+    plat_exec(argv);
+    return false;
+}
+
 // Fatal error (rt_fatal_trace): the last FATAL / exception line of the log in a message box, when there is no console.
 void plat_fatal_notice(void) {
     if (!g_log_path[0]) return;
     fflush(stderr);
     log_forward_now();  // (a launcher gets the fatal lines before the box waits)
+    static char head[256], advice[512], detail[480], report[1200];
+    extern uint64_t renderer_present_count(void);
+    diagnostics_reason(head, sizeof head, advice, sizeof advice, detail, sizeof detail);
+    if (!diagnostics_capture_crash(report, sizeof report)) report[0] = 0;
+    plat_error_window(renderer_present_count() > 60 ? "play" : "start", head, report);  // (only returns if it couldn't start)
     static char text[2600];  // (the reason, what to try and the error line: runtime/diagnostics.c)
     diagnostics_fatal_text(text, sizeof text);
     size_t l = strlen(text);

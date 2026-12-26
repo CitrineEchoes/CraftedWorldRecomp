@@ -30,6 +30,8 @@
 #include "imgui_internal.h"  // (SetFocusID, NavCursorVisible: the start page's cursor)
 #include "theme.h"
 #include "option_rows.h"
+#include "osk.h"
+#include "pages.h"
 #include "i18n.h"
 #include "backdrop.h"
 
@@ -361,7 +363,7 @@ static GameCheck check_game(const std::string &src) {
         if (c.version.empty()) return no("This isn't " APP_GAME, "Choose the folder with your own copy of the game.");
         char h[96];
         snprintf(h, sizeof h, tr("This copy is version %s"), c.version.c_str());
-        return no(h, APP_NAME " needs another version of the game.");
+        return no(h, APP_NAME " needs version 1.0.0 of the game.");
     }
     if (!file_exists(c.exefs + "/sdk")) return no("This copy is incomplete", "The sdk file is missing from exefs. Choose a folder with the complete game.");
     // (Which game and version it is was checked on main above.)
@@ -574,39 +576,6 @@ enum { DLG_NONE, DLG_GAME_FOLDER, DLG_DLC_FOLDER, DLG_DEST };
 static std::atomic<int> g_want_dialog{DLG_NONE};  // (dialogs open on the main thread)
 static std::atomic<bool> g_want_install{false}, g_want_play{false}, g_want_retry{false}, g_want_folder{false};
 
-// The primary button (0.4.1): filled red, white text; size.x > 0: that width. The controller / keyboard cursor on it:
-// a white outline (red on red wouldn't show).
-static bool accent_button(const char *label, float scale, bool enabled = true, ImVec2 size = ImVec2(0, 0)) {
-    ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_Button, kAccentV);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHotV);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentDeepV);
-    ImGui::PushStyleColor(ImGuiCol_NavCursor, kTextV);
-    ImGui::PushStyleColor(ImGuiCol_Text, g_ov ? ImVec4(0.04f, 0.04f, 0.04f, 1) : kTextV);  // (the menu's gold takes dark ink)
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(34 * scale, 14 * scale));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, (g_ov ? 3 : 10) * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
-    bool r = ImGui::Button(tr(label), size);
-    ImGui::PopStyleVar(3);
-    ImGui::PopStyleColor(5);
-    ImGui::EndDisabled();
-    return r && enabled;
-}
-// The secondary button: dark grey, light text (in the menu's look; it was the course book's cream, unreadable there)
-static bool plain_button(const char *label, float scale, ImVec2 size = ImVec2(0, 0)) {
-    ImGui::PushStyleColor(ImGuiCol_Button, g_ov ? ImVec4(1, 1, 1, 0.10f) : kSurfaceV);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_ov ? ImVec4(1, 1, 1, 0.17f) : kSurfaceHoverV);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, g_ov ? ImVec4(1, 1, 1, 0.24f) : kAccentDeepV);
-    ImGui::PushStyleColor(ImGuiCol_Text, g_ov ? ImVec4(0.9f, 0.9f, 0.9f, 1) : kTextV);
-    ImGui::PushStyleColor(ImGuiCol_NavCursor, kAccentV);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(34 * scale, 14 * scale));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, (g_ov ? 3 : 10) * scale);
-    bool r = ImGui::Button(tr(label), size);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(5);
-    return r;
-}
-
 // a path that fits in w: its end, with "..." in front (Windows: its own separators)
 static std::string fit(std::string s, float w) {
 #ifdef _WIN32
@@ -635,88 +604,11 @@ void menu_tabs_draw(float scale, ImFont *font, ImFont *font_big, bool, void (*pr
 // on the right), the key hints at the bottom. The install page (below) and the shader preparation use them.
 void menu_hint_bar(float scale, int mode);
 float menu_hint_bar_height(float scale);
-static const char *const k_app_name = APP_NAME;
-static void page_header(float w, const char *game_version) {
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImFont *f = ImGui::GetFont();
-    float u = ov_unit(), fs = 19 * u, ln = ov_line(u);
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    // the project's icon (docs/icon, runtime/ui/prompts/app_icon.png: cropped to its circle), then the name
-    float x0 = p.x, ih = fs * 1.5f, iw;
-    iw = menu_prompt_png(dl, ImVec2(p.x, p.y + fs * 0.5f - ih * 0.5f), ih, "app_icon");
-    p.x = iw > 0 ? p.x + iw + 8 * u : x0;
-    ov_text(dl, f, fs, p, ov_col(OV_ACCENT), k_app_name, 0.02f, true);
-    float fs2 = 12 * u, y = p.y + (fs - fs2) * 0.5f + 1 * u;  // (the versions at the far right)
-    char sub[160];
-    snprintf(sub, sizeof sub, "%s %s", tr("Version"), APP_VERSION);
-    if (game_version && *game_version) snprintf(sub + strlen(sub), sizeof sub - strlen(sub), "   %s %s", tr("Game"), game_version);
-    ov_text(dl, f, fs2, ImVec2(x0 + w - ov_text_w(f, fs2, sub, 0), y), ov_col(154, 156, 161), sub);
-    float ly = ImGui::GetCursorScreenPos().y + fs + 12 * u;
-    dl->AddRectFilled(ImVec2(ImGui::GetCursorScreenPos().x, ly), ImVec2(ImGui::GetCursorScreenPos().x + w, ly + ln), ov_col(255, 255, 255, 0.18f));
-    ImGui::Dummy(ImVec2(w, fs + 12 * u + ln));
-}
-// the key hints at the bottom (mode 2: as the start page's)
-// the cursor goes to the page's first row when the page changes (a state of its own: asking, compiling, done...)
-static void focus_on_change(int *last, int now) {
-    if (now != *last) opt_focus_first(true), *last = now;
-}
-static void page_hints(float scale, int mode = 3) {  // (4: with Back)
-    ImGuiIO &io = ImGui::GetIO();
-    float pad = 28 * scale;
-    ImGui::SetCursorScreenPos(ImVec2(pad, io.DisplaySize.y - menu_hint_bar_height(scale) - pad * 0.6f));
-    ImGui::BeginGroup();
-    ImGui::PushItemWidth(io.DisplaySize.x - 2 * pad);
-    menu_hint_bar(scale, mode);  // (centred, as the menu's)
-    ImGui::PopItemWidth();
-    ImGui::EndGroup();
-}
-// the page's area under the header, to just above the key hints (a line of room for `note`)
-static ImVec2 page_area(float scale, float u, float top, float pad_x, bool note) {
-    ImGuiIO &io = ImGui::GetIO();
-    float bottom = io.DisplaySize.y - menu_hint_bar_height(scale) - 28 * scale * 0.6f - (note ? 26 * u : 8 * u);
-    return ImVec2(io.DisplaySize.x - 2 * pad_x, fmaxf(60 * u, bottom - top));
-}
-// a progress: the title, a thin gold bar, a line under it; on the right the long note
-static void progress_block(float w, const char *title, float f, const char *line, const char *note) {
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImFont *fo = ImGui::GetFont();
-    float u = ov_unit();
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    float colw = fminf(w, fmaxf(w * 0.51f, 420 * u)), bh = 6 * u;
-    ov_text(dl, fo, 22 * u, ImVec2(p.x, p.y + 4 * u), ov_col(229, 229, 229), title, 0, true);
-    float y = p.y + 4 * u + 22 * u + 18 * u;
-    dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + colw, y + bh), ov_col(255, 255, 255, 0.12f));
-    dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + colw * fminf(fmaxf(f, 0), 1), y + bh), ov_col(OV_ACCENT));
-    y += bh + 12 * u;
-    ov_text(dl, fo, 13.5f * u, ImVec2(p.x, y), ov_col(216, 216, 216), line);
-    if (note && *note) {
-        ImGui::SetCursorScreenPos(ImVec2(p.x + colw + 46 * u, p.y + 6 * u));
-        ImGui::PushTextWrapPos(p.x + w);
-        ImGui::PushStyleColor(ImGuiCol_Text, ov_col(216, 216, 216));
-        ImGui::TextUnformatted(note);
-        ImGui::PopStyleColor();
-        ImGui::PopTextWrapPos();
-    }
-    ImGui::SetCursorScreenPos(ImVec2(p.x, y + 13.5f * u * 1.55f + 18 * u));
-    ImGui::Dummy(ImVec2(w, 0));
-}
-
 // ---- the frame of the installer's pages and the crash notice (owner 2026-12-10): the header and the key hints at the full
 // width, each with a hairline; the steps and the content in a narrower column in the middle. The page is always 489 units
 // high (menu.mm: the scale follows the height), so these places hold at any size; only the width changes.
-static const float kFrameTop = 26, kFrameFoot = 441;
-static void pg_column(float *x, float *w) {  // (a squarer window: narrower margins, with room for the end steps' names)
-    float u = ov_unit(), sw = ImGui::GetIO().DisplaySize.x;
-    *w = fminf(sw - 2 * 26 * u, 669 * u), *x = (sw - *w) * 0.5f;
-}
-static void pg_header(float padx, const char *game_version) {
-    ImGui::SetCursorPos(ImVec2(padx, kFrameTop * ov_unit()));
-    ImGui::BeginGroup();
-    page_header(ImGui::GetIO().DisplaySize.x - 2 * padx, game_version);
-    ImGui::EndGroup();
-}
+static const float kFrameFoot = 441;
 // mode: menu_hint_bar's; note: this line instead of the keys; name: the program's name and version at the left, no hairline
-static const ImU32 kDimCol = ov_col(154, 156, 161);
 static void pg_footer(float scale, float padx, int mode, const char *note = NULL, bool name = false) {
     float u = ov_unit(), sw = ImGui::GetIO().DisplaySize.x, y = kFrameFoot * u;
     ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -738,107 +630,7 @@ static void pg_footer(float scale, float padx, int mode, const char *note = NULL
 
 // ---- the installer's parts (owner 2026-12-24, from build/maqueta-setup: one thing at a time, the steps on top as the HDR
 // calibration's; one border on each thing: the accent where the cursor is, grey elsewhere, red for what went wrong).
-enum { IC_FOLDER, IC_CHECK, IC_CROSS, IC_PLUS, IC_RUN, IC_DOT };
-static const ImU32 kAccCol = ov_col(OV_ACCENT), kBadCol = ov_col(255, 153, 140), kInkCol = ov_col(10, 10, 10);
-static const ImU32 kWhiteCol = ov_col(255, 255, 255), kBodyCol = ov_col(198, 200, 205);
-static void pg_icon(ImDrawList *dl, int kind, ImVec2 c, float size, ImU32 col) {  // centred at c; drawn on a 24 grid
-    float k = size / 24, th = fmaxf(1, 2.2f * k);
-    auto at = [&](float x, float y) { return ImVec2(c.x + (x - 12) * k, c.y + (y - 12) * k); };
-    if (kind == IC_FOLDER) {
-        ImVec2 p[] = {at(2.5f, 5), at(9.5f, 5), at(11.5f, 8), at(21.5f, 8), at(21.5f, 19), at(2.5f, 19)};
-        dl->AddPolyline(p, 6, col, ImDrawFlags_Closed, th);
-    } else if (kind == IC_CHECK) {
-        ImVec2 p[] = {at(4, 12.5f), at(9.5f, 18), at(20, 7)};
-        dl->AddPolyline(p, 3, col, 0, th);
-    } else if (kind == IC_CROSS) {
-        dl->AddLine(at(5.5f, 5.5f), at(18.5f, 18.5f), col, th), dl->AddLine(at(18.5f, 5.5f), at(5.5f, 18.5f), col, th);
-    } else if (kind == IC_PLUS) {
-        dl->AddLine(at(12, 4), at(12, 20), col, th), dl->AddLine(at(4, 12), at(20, 12), col, th);
-    } else if (kind == IC_RUN) {
-        dl->AddTriangleFilled(at(7, 4.5f), at(19, 12), at(7, 19.5f), col);
-    } else {
-        dl->AddCircleFilled(c, 3 * k, col);
-    }
-}
-static float pg_w(float fs, const char *s) { return ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, s).x; }
-static void pg_center(ImDrawList *dl, float cx, float y, float fs, ImU32 col, const char *s) {
-    dl->AddText(ImGui::GetFont(), fs, ImVec2(cx - pg_w(fs, s) * 0.5f, y), col, s);
-}
-// wrapped text with the mockup's line height (1.5); returns its height. dl NULL: measured only
-static float pg_wrap(ImDrawList *dl, ImVec2 at, float w, float fs, ImU32 col, const char *s, bool center = false) {
-    ImFont *f = ImGui::GetFont();
-    float y = 0, lh = fs * 1.5f;
-    for (const char *end = s + strlen(s); s < end;) {
-        const char *e = f->CalcWordWrapPositionA(fs / f->FontSize, s, end, w);
-        if (e < end && e > s && e[-1] == '.' && *e != ' ')  // (ImGui breaks after a full stop, also inside "1.4.2": back to the space)
-            for (const char *b = e; b > s; b--) if (*b == ' ') { e = b; break; }
-        if (e == s) e++;
-        if (dl) {
-            float x = center ? (w - f->CalcTextSizeA(fs, FLT_MAX, 0, s, e).x) * 0.5f : 0;
-            dl->AddText(f, fs, ImVec2(at.x + x, at.y + y + (lh - fs) * 0.5f), col, s, e);
-        }
-        y += lh;
-        for (s = e; s < end && (*s == ' ' || *s == '\n'); s++) {}
-    }
-    return y;
-}
-// An item of the page: its place, whether the cursor is on it, true when activated. The mouse moves the same cursor, so
-// only one item is ever lit. main: the one that gets the cursor when the page changes.
-static int g_pg_focus = 4;  // frames left of that: ImGui answers the old page's lost cursor a frame later, with the first item
-static bool pg_item(const char *id, ImVec2 at, ImVec2 size, bool enabled, bool main, bool *lit) {
-    ImGuiContext *g = ImGui::GetCurrentContext();
-    ImGui::SetCursorScreenPos(at);
-    ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));  // (drawn by the item itself)
-    bool r = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
-    ImGui::PopStyleColor();
-    ImGui::EndDisabled();
-    ImGuiID iid = ImGui::GetItemID();
-    ImVec2 md = ImGui::GetIO().MouseDelta;
-    bool over = enabled && ImGui::IsItemHovered() && (md.x || md.y);
-    if (enabled && ((main && (g_pg_focus || !g->NavId)) || (over && g->NavId != iid))) {
-        ImGui::SetFocusID(iid, ImGui::GetCurrentWindow());
-        if (over) g_pg_focus = 0;
-    }
-    if (g->NavId == iid) ImGui::SetNavCursorVisible(true);
-    *lit = enabled && g->NavId == iid;
-    return r && enabled;
-}
-static void pg_box(ImDrawList *dl, ImVec2 a, ImVec2 b, bool lit) {
-    ImU32 lo = ov_col(OV_ACCENT, 0.30f), hi = ov_col(OV_ACCENT, 0.06f);
-    if (lit) dl->AddRectFilledMultiColor(a, b, hi, hi, lo, lo);
-    dl->AddRect(a, b, lit ? kAccCol : ov_col(255, 255, 255, 0.22f), 0, 0, fmaxf(1, 1.3f * ov_unit()));
-}
-static bool pg_button(const char *label, ImVec2 at, float w, bool enabled, bool main = true) {
-    float u = ov_unit(), h = 36 * u, fs = 14 * u;
-    bool lit;
-    bool r = pg_item(label, at, ImVec2(w, h), enabled, main, &lit);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImVec2 b(at.x + w, at.y + h);
-    pg_box(dl, at, b, lit);
-    pg_center(dl, at.x + w * 0.5f, at.y + (h - fs) * 0.5f, fs, !enabled ? ov_col(112, 115, 121) : lit ? kWhiteCol : ov_col(213, 215, 219), tr(label));
-    return r;
-}
-// A wide card: an icon, a title and a line under it, what selecting it does on the right
-static const float kCardH = 68;
-static bool pg_card(const char *id, ImVec2 at, float w, int icon, ImU32 icol, const char *title, const char *line, const char *action,
-                    bool enabled = true, bool main = false) {
-    float u = ov_unit(), h = kCardH * u, ln = ov_line(u);
-    bool lit;
-    bool r = pg_item(id, at, ImVec2(w, h), enabled, main, &lit);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImVec2 b(at.x + w, at.y + h);
-    dl->AddRectFilled(at, b, lit ? ov_col(OV_ACCENT, 0.09f) : ov_col(255, 255, 255, 0.03f));
-    dl->AddRect(at, b, lit ? kAccCol : ov_col(255, 255, 255, 0.16f), 0, 0, ln);
-    pg_icon(dl, icon, ImVec2(at.x + 33 * u, at.y + h * 0.5f), 30 * u, icol);
-    float aw = action ? pg_w(13 * u, action) : 0, tx = at.x + 64 * u, tw = b.x - 18 * u - aw - 20 * u - tx;
-    dl->PushClipRect(ImVec2(tx, at.y), ImVec2(tx + tw, b.y), true);
-    dl->AddText(ImGui::GetFont(), 13 * u, ImVec2(tx, at.y + h * 0.5f - 15.5f * u), ov_col(229, 229, 229), title);
-    dl->AddText(ImGui::GetFont(), 12 * u, ImVec2(tx, at.y + h * 0.5f + 3 * u), icol == kBadCol ? kBadCol : kDimCol, line);
-    dl->PopClipRect();
-    if (action) dl->AddText(ImGui::GetFont(), 13 * u, ImVec2(b.x - 18 * u - aw, at.y + (h - 13 * u) * 0.5f), ov_col(229, 229, 229), action);
-    return r;
-}
+int g_pg_focus = 4;  // (pages.h)
 // The steps, as the HDR calibration's (menu.mm hdr_cal_draw): equal columns with hairlines between, capitals, the shown one over
 // a glow of the accent - red, with a "!", when something went wrong in it
 static void pg_steps(float padx, int now, bool err) {
@@ -877,15 +669,15 @@ static void pg_steps(float padx, int now, bool err) {
     dl->AddRectFilled(ImVec2(padx, by), ImVec2(padx + W, by + ov_line(u)), ov_col(255, 255, 255, 0.18f));
 }
 // The page's title and what to do, under the steps; returns where the rest begins (the same place for one or two lines)
-static float pg_title(const char *title, const char *lead, bool bad = false) {
+static float pg_title(const char *title, const char *lead, bool bad = false, float y0 = 72) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    float u = ov_unit(), sw = ImGui::GetIO().DisplaySize.x, w = fminf(sw - 60 * u, 470 * u), fs = 20 * u, y = 72 * u;
+    float u = ov_unit(), sw = ImGui::GetIO().DisplaySize.x, w = fminf(sw - 60 * u, 470 * u), fs = 20 * u, y = y0 * u;
     float tw = ov_text_w(ImGui::GetFont(), fs, title, 0);
     if (tw > sw - 60 * u) fs *= (sw - 60 * u) / tw, tw = sw - 60 * u;
     ov_text(dl, ImGui::GetFont(), fs, ImVec2((sw - tw) * 0.5f, y), kWhiteCol, title, 0, true);
     y += 27 * u;
     y += pg_wrap(dl, ImVec2((sw - w) * 0.5f, y), w, 13 * u, bad ? kBadCol : kBodyCol, lead, true);
-    return fmaxf(y + 14 * u, 152 * u);
+    return fmaxf(y + 14 * u, (y0 + 80) * u);
 }
 // A row: a name and a line under it; at the right a button (action), or a word (value). A hairline below
 static const float kRowH = 50;
@@ -913,6 +705,75 @@ static bool pg_row(const char *id, ImVec2 at, float w, const char *title, const 
     dl->PopClipRect();
     dl->AddRectFilled(ImVec2(at.x, at.y + h - ov_line(u)), ImVec2(at.x + w, at.y + h), ov_col(255, 255, 255, 0.13f));
     return r;
+}
+// The pages without steps (owner 2026-12-25, build/maqueta-ventanas): the shaders, the crashes, the errors. Their column
+static void pg_middle_column(float *x, float *w) {
+    float u = ov_unit(), sw = ImGui::GetIO().DisplaySize.x;
+    *w = fminf(sw - 2 * 26 * u, 544 * u), *x = (sw - *w) * 0.5f;
+}
+static float pg_bw(const char *label);
+// One thing said or asked, in the middle of the page: a sign (IC_ERROR, or -1: none), a title, what happened (or NULL), what to do,
+// the report's row (its path, or NULL), one or two buttons (the cursor on the last). 0, 1 the left button (or the only
+// one), 2 the right one. Texts in English, as tr() takes them.
+static int page_say(int icon, const char *title, const char *why, const char *lead, const char *report, const char *left, const char *right) {
+    float u = ov_unit(), x, w, fs = 20 * u;
+    pg_middle_column(&x, &w);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float cx = x + w * 0.5f, lw = fminf(w, 480 * u);
+    const char *t = tr(title);
+    float tw = pg_w(fs, t);
+    if (tw > w) fs *= w / tw, tw = w;
+    float whyh = why ? pg_wrap(NULL, ImVec2(0, 0), w, 15 * u, 0, tr(why)) + 3 * u : 0, lh = pg_wrap(NULL, ImVec2(0, 0), lw, 13 * u, 0, tr(lead));
+    float h = (icon >= 0 ? 66 * u : 0) + 28 * u + whyh + lh + (report ? (14 + kRowH) * u : 0) + 24 * u + 36 * u;
+    float y = fmaxf(20 * u, (kFrameFoot * u - h) * 0.5f);
+    if (icon >= 0) pg_icon(dl, icon, ImVec2(cx, y + 25 * u), 50 * u, kWhiteCol), y += 66 * u;
+    ov_text(dl, ImGui::GetFont(), fs, ImVec2(cx - tw * 0.5f, y), kWhiteCol, t, 0, true);
+    y += 28 * u;
+    if (why) pg_wrap(dl, ImVec2(x, y), w, 15 * u, kWhiteCol, tr(why), true), y += whyh;
+    y += pg_wrap(dl, ImVec2(cx - lw * 0.5f, y), lw, 13 * u, kBodyCol, tr(lead), true);
+    if (report) {
+        static bool failed;
+        const char *a = strrchr(report, '/'), *b = strrchr(report, '\\');
+        const char *name = a > b ? a + 1 : b ? b + 1 : report;
+        y += 14 * u;
+        if (pg_row("report", ImVec2(x, y), w, tr("Error report"), failed ? tr("Couldn't open the folder") : name, tr("Open folder")))
+            failed = !diagnostics_show_report(report);
+        y += kRowH * u;
+    }
+    y += 24 * u;
+    float gap = 11 * u, bw = pg_bw(left);
+    if (right) bw = fminf(fmaxf(bw, pg_bw(right)), (w - gap) * 0.5f);
+    float bx = cx - (right ? 2 * bw + gap : bw) * 0.5f;
+    int r = pg_button(left, ImVec2(bx, y), bw, true, !right) ? 1 : 0;
+    if (right && pg_button(right, ImVec2(bx + bw + gap, y), bw, true)) r = 2;
+    return r;
+}
+// A long work: the title, the time left, the big percentage and its bar; returns where the rest goes
+ImFont *menu_font_digits(void);  // (menu.mm)
+static float pg_progress(float x, float w, float y0, const char *title, const char *line, float f) {
+    float u = ov_unit(), cx = x + w * 0.5f, fs = 58 * u, y = (y0 + 54) * u;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    char pct[16];
+    snprintf(pct, sizeof pct, "%.0f%%", floorf(f * 100));
+    pg_title(title, line, false, y0);
+    ImFont *big = menu_font_digits();
+    dl->AddText(big, fs, ImVec2(cx - big->CalcTextSizeA(fs, FLT_MAX, 0, pct).x * 0.5f, y), kAccCol, pct);
+    y += fs + 14 * u;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 4.5f * u), ov_col(255, 255, 255, 0.18f));
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w * f, y + 4.5f * u), kAccCol);
+    return y + (4.5f + 14) * u;
+}
+// ... its phases, one row each: done, how far, or waiting. end: where each ends in the whole
+static float pg_phases(float x, float w, float y, float f, const char *const *names, const char *const *what, const float *end, int n) {
+    float u = ov_unit();
+    for (int i = 0; i < n; i++, y += kRowH * u) {
+        float from = i ? end[i - 1] : 0;
+        int st = f >= end[i] ? 2 : f >= from ? 1 : 0;
+        char t[16];
+        snprintf(t, sizeof t, "%.0f%%", floorf((f - from) / (end[i] - from) * 100));
+        pg_row(names[i], ImVec2(x, y), w, tr(names[i]), tr(what[i]), NULL, false, st == 2 ? tr("Done") : st ? t : tr("Waiting"), st ? kAccCol : kDimCol);
+    }
+    return y;
 }
 static float pg_bw(const char *label) { return fmaxf(208 * ov_unit(), pg_w(14 * ov_unit(), tr(label)) + 40 * ov_unit()); }  // (a button's width)
 // A dashed frame (the place to drop a folder)
@@ -990,51 +851,46 @@ static void prep_start(void) {
     if (pthread_create(&t, NULL, prep_page_work, NULL) == 0) pthread_detach(t);
     else { vk_prepare_skip_this_start(); g_prep = PREP_DONE; }
 }
-static void prep_card(float scale) {
-    ImGuiIO &io = ImGui::GetIO();
-    float u = ov_unit(), padx = 28 * scale;  // (the header's margin: config_page)
-    ImVec2 area = page_area(scale, u, ImGui::GetCursorPosY() + 14 * u, padx, false);
-    ImGui::SetCursorPos(ImVec2(padx, ImGui::GetCursorPosY() + 14 * u));
-    ImGui::BeginChild("##prep", area, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NavFlattened | ImGuiWindowFlags_NoScrollbar);
-    static const char *const why = "The game's shaders are turned into ones your GPU runs, once, before playing. Without it they "
-                                   "are made the first time each one is needed, which shows as short stutters for a while. "
-                                   "It takes a few minutes and is only needed again after an update "
-                                   "that changes them, or when you ask for it in the menu.";
+static void prep_page(float scale) {
     static int shown = -1;
-    focus_on_change(&shown, g_prep.load());
+    pg_page_changed(&shown, g_prep.load());
+    float u = ov_unit(), x, w;
+    pg_middle_column(&x, &w);
     if (g_prep.load() == PREP_ASK) {
-        opt_begin("##prep-ask", scale);
-        opt_section("Compile the shaders now?");
-        if (opt_button("Compile now", why)) prep_start();
-        if (opt_button("Later", "Starts without compiling. The shaders are made while you play, which shows as short stutters, and you are asked again at the next start.")) {
-            vk_prepare_skip_this_start(); g_prep = PREP_DONE;
-        }
-        opt_end();
-    } else {
-        int ph = g_prep_phase.load(), d = g_prep_done.load(), n = g_prep_total.load();
-        uint64_t now = SDL_GetTicksNS();
-        if (ph != g_prep_last_phase) g_prep_last_phase = ph, g_prep_phase_t0 = now;
-        static const char *const steps[] = {"Step 1 of 3: translating the game's shaders", "Step 2 of 3: compiling them for your GPU",
-                                            "Step 3 of 3: compiling the recorded pipelines"};
-        float f = n > 0 ? (float)d / (float)n : 0;
-        double el = (now - g_prep_t0) / 1e9, pel = (now - g_prep_phase_t0) / 1e9;
-        char count[64], t[160], line[360];
-        if (n > 0) snprintf(count, sizeof count, "%d / %d", d, n);
-        else snprintf(count, sizeof count, "%s", tr("finding the game's shaders..."));
-        if (f > 0.02f && pel > 3) {
-            double left = pel / f - pel;
-            snprintf(t, sizeof t, tr("%d:%02d so far, about %d:%02d left in this step"), (int)el / 60, (int)el % 60, (int)left / 60, (int)left % 60);
-        } else snprintf(t, sizeof t, tr("%d:%02d so far"), (int)el / 60, (int)el % 60);
-        snprintf(line, sizeof line, "%s   %s   %s", tr(steps[ph >= 0 && ph <= 2 ? ph : 1]), count, t);
-        progress_block(area.x, tr("Compiling the shaders"), f, line, NULL);
-        opt_begin("##prep-run", scale);  // (Stop as a row: its description - what stays - on the right)
-        if (opt_button("Stop and play", "What is compiled so far is kept; the rest is made while you play."))
-            g_prep_cancel = 1;
-        opt_end();
+        int r = page_say(-1, "Compile the shaders now?", NULL, "It takes a few minutes and is only done once.\n"
+                         "If you leave it for later, the game may stutter at first.", NULL, "Later", "Compile now");
+        if (r == 1) vk_prepare_skip_this_start(), g_prep = PREP_DONE;
+        else if (r == 2) prep_start();
+        pg_footer(scale, 39 * u, 5, NULL, true);
+        return;
     }
-    ImGui::EndChild();
-    page_hints(scale);
-    (void)io;
+    static const char *const names[] = {"Translate the shaders", "Compile them", "Last preparations"};
+    static const char *const what[] = {"Turned into your PC's format", "For your graphics card", "So the game doesn't stutter"};
+    // (where each ends in the whole, by the time they take: 108 s and 232 s on a 20-thread laptop, 2026-12-25; the last: a second without recorded pipelines)
+    static const float end[] = {0.32f, 0.98f, 1};
+    int ph = g_prep_phase.load(), d = g_prep_done.load(), n = g_prep_total.load();
+    ph = ph < 0 ? 0 : ph > 2 ? 2 : ph;
+    uint64_t now = SDL_GetTicksNS();
+    static float f;  // (never back; from nothing at each start)
+    static float f0;
+    if (g_prep_last_phase < 0) f = 0;
+    if (ph != g_prep_last_phase) {
+        LOG("[config] shaders: phase %d after %.0f s\n", ph, (now - g_prep_t0) / 1e9);
+        g_prep_last_phase = ph, g_prep_phase_t0 = now, f0 = f;
+    }
+    float from = ph ? end[ph - 1] : 0, in = n > 0 ? fminf(1, (float)d / (float)n) : 0;
+    f = fmaxf(f, from + (end[ph] - from) * in);
+    // the time left by this phase's own speed: how much of the whole a second does since it began
+    double el = (now - g_prep_phase_t0) / 1e9;
+    char line[200];
+    int left = el > 5 && f - fmaxf(f0, from) > 0.01f ? (int)ceil(el * (1 - f) / (f - fmaxf(f0, from)) / 60) : 0;
+    if (g_prep_cancel) snprintf(line, sizeof line, "%s", tr("Stopping..."));
+    else if (left > 0) snprintf(line, sizeof line, tr_fmt("About %d min left. You can keep using your PC."), left);
+    else snprintf(line, sizeof line, "%s", tr("You can keep using your PC."));
+    float y = pg_phases(x, w, pg_progress(x, w, 42, tr("Compiling the shaders"), line, f), f, names, what, end, 3) + 16 * u;
+    float bw = pg_bw("Stop and play");
+    if (pg_button("Stop and play", ImVec2(x + (w - bw) * 0.5f, y), bw, !g_prep_cancel)) g_prep_cancel = 1;
+    pg_footer(scale, 39 * u, 5, tr("If you stop, what is compiled is kept."), true);
 }
 #endif
 
@@ -1046,29 +902,13 @@ float menu_hint_bar_height(float scale);
 // file shown for a bug report (on Linux the crash's own box can't have buttons, so this is where they are)
 static char g_crash_path[1200], g_crash_reason[256];
 static bool g_crash_notice;
-static int g_crash_action;  // 2 shown, 3 not shown (no copy to the clipboard: it froze the Esc menu, owner 2026-12-14)
 static void crash_page(float scale) {
     static int shown = -1;
     pg_page_changed(&shown, 1);
-    float u = ov_unit(), padx, w;
-    pg_column(&padx, &w);
-    float cx = padx + w * 0.5f, y = 98 * u;
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    pg_center(dl, cx, y, 26 * u, kWhiteCol, tr("The game closed unexpectedly last time"));
-    y += 40 * u;
-    y += pg_wrap(dl, ImVec2(padx + w * 0.1f, y), w * 0.8f, 13 * u, kBodyCol, tr(g_crash_reason), true) + 20 * u;
-    if (pg_button("Continue to the game", ImVec2(padx, y), w, true)) g_config_result = 1;
-    y += 36 * u + 26 * u;
-    const char *a = strrchr(g_crash_path, '/'), *b = strrchr(g_crash_path, '\\');
-    const char *name = a > b ? a + 1 : b ? b + 1 : g_crash_path;
-    if (pg_card("show", ImVec2(padx, y), w, IC_FOLDER, kAccCol, tr("Show the report file"),
-                g_crash_action == 3 ? tr("Couldn't open the folder") : name, tr("Open")))
-        g_crash_action = diagnostics_show_report(g_crash_path) ? 2 : 3;
-    y += (kCardH + 9) * u + 12 * u;
-    // (where it is, whole: to attach it to the bug report)
-    std::string where = std::string(tr("The report was saved here:")) + "\n" + g_crash_path;
-    pg_wrap(dl, ImVec2(padx + w * 0.05f, y), w * 0.9f, 12 * u, kBodyCol, where.c_str(), true);
-    pg_footer(scale, 28 * scale, 3);
+    const char *what, *todo;
+    diagnostics_plain(g_crash_reason, &what, &todo);
+    if (page_say(-1, "The game closed unexpectedly last time", what, todo, g_crash_path, "Continue to the game", NULL)) g_config_result = 1;
+    pg_footer(scale, 39 * ov_unit(), 3, NULL, true);
 }
 
 // The configuration program (--configure: <APP_CONFIG_NAME>.exe): the menu's settings alone, no game
@@ -1077,28 +917,12 @@ static bool g_configure;
 static int g_restore_dialog;     // 0 none, 1 asking
 static bool g_restore_auto;      // (tests: Restore pressed)
 static char g_restore_note[640];  // the line after a reset, under the buttons
-static void restore_dialog(float scale) {
+static void restore_dialog(void) {
     if (!g_restore_dialog) return;
-    const char *title = "Restore defaults?###restore-defaults";
-    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(fminf(ImGui::GetIO().DisplaySize.x * 0.9f, 900 * scale), 0), ImGuiCond_Always);
-    if (!ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextWrapped("%s", tr("Every setting goes back to the default: the game looks and runs as on the Switch, fullscreen at "
-                                "your display's resolution."));
-    ImGui::Spacing();
-    ImGui::TextWrapped("%s", tr("Kept: your controls, languages, graphics card and volume. Your current settings are saved "
-                                "as a backup file next to settings.ini."));
-    ImGui::Spacing();
-    static bool focused;
-    if (!focused) { ImGui::SetKeyboardFocusHere(); ImGui::SetNavCursorVisible(true); focused = true; }
-    if (ImGui::Button(tr("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
-        g_restore_dialog = 0, focused = false;
-        ImGui::CloseCurrentPopup();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Restore defaults")) || g_restore_auto) {
-        g_restore_auto = false;
+    int r = pg_restore_question();
+    if (g_restore_auto) g_restore_auto = false, r = 2;
+    if (!r) return;
+    if (r == 2) {
         char backup[600];
         bool ok = settings_restore_switch(backup, sizeof backup);
         const char *base = backup + strlen(backup);
@@ -1106,10 +930,20 @@ static void restore_dialog(float scale) {
         if (!ok) snprintf(g_restore_note, sizeof g_restore_note, "%s", tr("The backup couldn't be written: nothing was changed."));
         else if (*base) snprintf(g_restore_note, sizeof g_restore_note, tr_fmt("Defaults restored. Your old settings: %s"), base);
         else snprintf(g_restore_note, sizeof g_restore_note, "%s", tr("Defaults restored."));
-        g_restore_dialog = 0, focused = false;
-        ImGui::CloseCurrentPopup();
     }
-    ImGui::EndPopup();
+    g_restore_dialog = 0;
+}
+
+// ---- An error that ended the game, or didn't let it start, in a window of its own (error_run, below)
+static const char *g_err_title, *g_err_what, *g_err_todo, *g_err_report;
+static bool g_err_play;
+static void error_page(float scale) {
+    static int shown = -1;
+    pg_page_changed(&shown, 1);
+    int r = page_say(IC_ERROR, g_err_title, g_err_what, g_err_todo, g_err_report, "Close", g_err_play ? "Open the game again" : "Try again");
+    if (r) g_config_result = r == 2 ? 1 : 2;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) g_config_result = 2;
+    pg_footer(scale, 39 * ov_unit(), 3, NULL, true);
 }
 
 static void config_page(float scale, ImFont *font, ImFont *big) {
@@ -1117,62 +951,37 @@ static void config_page(float scale, ImFont *font, ImFont *big) {
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("##config", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_NoBackground);
+                                       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PushFont(font);
-    float pad = 28 * scale;
-    float cardw = io.DisplaySize.x, cardh = io.DisplaySize.y;
-    ImVec2 c0(0, 0);
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, theme_u32(kPanelV));
-    // the header: the name and the version (the game installed); in Settings, "Settings" after it
-    static const char *ver = loader_peek_version("extracted/exefs/main");  // (which game is installed: runtime/loader.c)
-    bool crash = !g_configure;
+    float u = ov_unit(), padx = 39 * u;
+    if (g_err_title) error_page(scale);
 #ifndef __APPLE__
-    if (g_prep.load() == PREP_ASK || g_prep.load() == PREP_RUN) crash = false;
+    else if (g_prep.load() == PREP_ASK || g_prep.load() == PREP_RUN) prep_page(scale);
 #endif
-    if (crash) pg_header(pad, ver);
-    else {
-        ImGui::SetCursorPos(ImVec2(c0.x + pad, c0.y + pad * 0.8f));
-        ImGui::BeginGroup();
-        page_header(cardw - 2 * pad, ver);
-        ImGui::EndGroup();
-    }
-#ifndef __APPLE__
-    if (g_prep.load() == PREP_ASK || g_prep.load() == PREP_RUN) {  // (the shader preparation: this card only)
-        prep_card(scale);
-        ImGui::PopFont();
-        ImGui::End();
-        return;
-    }
-#endif
-    if (!g_configure) {
-        crash_page(scale);
-    } else {  // (the configuration program: the settings, saved and closed; no game)
+    else if (!g_configure) crash_page(scale);
+    else {  // (the configuration program: the settings, saved and closed; no game. The menu's tabs, its rows in the middle)
         bool any_popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
-        float footer = ImGui::GetFontSize() + 2 * 14 * scale + menu_hint_bar_height(scale) + 30 * scale +
-                       (g_restore_note[0] ? ImGui::GetFontSize() + 8 * scale : 0);
-        float top = ImGui::GetCursorPosY() + 10 * scale;
-        ImGui::SetCursorPos(ImVec2(c0.x + pad, top));
-        ImGui::BeginChild("##cfgtabs", ImVec2(cardw - 2 * pad, c0.y + cardh - top - footer), ImGuiChildFlags_None,
+        g_pg_focus = 0;  // (the cursor starts on the tabs, not on the buttons)
+        float top = 18 * u, by = 392 * u;
+        ImGui::SetCursorPos(ImVec2(padx, top));
+        ImGui::BeginChild("##cfgtabs", ImVec2(io.DisplaySize.x - 2 * padx, by - (g_restore_note[0] ? 24 : 10) * u - top), ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NavFlattened);
         menu_tabs_draw(scale, font, big, false, NULL);
         ImGui::EndChild();
-        // the footer: its buttons, then the hint bar
-        ImGui::SetCursorPos(ImVec2(c0.x + pad, c0.y + cardh - footer + 8 * scale));
-        if (accent_button("Save and close", scale)) g_config_result = 2;
-        ImGui::SameLine(0, 14 * scale);
-        if (plain_button("Restore defaults", scale)) g_restore_dialog = 1, g_restore_note[0] = 0;
-        restore_dialog(scale);
-        if (g_restore_note[0]) {
-            ImGui::SetCursorPosX(c0.x + pad);
-            ImGui::TextColored(kTextDimV, "%s", g_restore_note);
-        }
-        ImGui::SetCursorPosX(c0.x + pad);
-        ImGui::BeginGroup();
-        menu_hint_bar(scale, 1);
-        ImGui::EndGroup();
-        // B / Esc: in a page, back to the sidebar
-        if (!any_popup && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        if (g_restore_note[0]) pg_center(dl, io.DisplaySize.x * 0.5f, by - 18 * u, 11.5f * u, kDimCol, g_restore_note);
+        float gap = 11 * u, bw = fmaxf(pg_bw("Restore defaults"), pg_bw("Save and close")), x = (io.DisplaySize.x - 2 * bw - gap) * 0.5f;
+        if (pg_button("Restore defaults", ImVec2(x, by), bw, true, false)) g_restore_dialog = 1, g_restore_note[0] = 0;
+        if (pg_button("Save and close", ImVec2(x + bw + gap, by), bw, true, false)) g_config_result = 2;
+        pg_footer(scale, padx, g_restore_dialog ? 8 : 0, NULL, true);
+        restore_dialog();
+        // B / Esc: in a page, back to the tabs; on them, saved and closed
+        if (!any_popup && !g_restore_dialog && !ui_text_busy() &&
+            (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
             if (!menu_sidebar_focused() && ImGui::GetCurrentContext()->NavCursorVisible) menu_focus_sidebar();
+            else g_config_result = 2;
+        }
     }
     ImGui::PopFont();
     ImGui::End();
@@ -1345,7 +1154,6 @@ bool config_run(void) {
 }
 
 // ---- the installer's steps (the folder, the confirmation, the work, done), each over the width w
-ImFont *menu_font_digits(void);  // (menu.mm: the big percentage's)
 static void step_game(float x, float w, int ck, const GameCheck &c, const std::string &game, int dck, const std::string &dlc) {
     float u = ov_unit();
     bool busy = ck == CK_BUSY, ok = ck == CK_OK, bad = ck == CK_BAD, go = ok && dck != CK_BUSY;
@@ -1405,31 +1213,18 @@ static const char *const kPhase[] = {"Game data", "Game code", "Graphics"};
 static const char *const kPhaseWhat[] = {"Copying the levels, music and textures", "Converting it for your PC",
                                          "Preparing them for your graphics card, so the game doesn't stutter"};
 static void step_busy(float x, float w) {
-    float u = ov_unit(), cx = x + w * 0.5f, f = fminf(1, g_frac.load()), secs = (float)((plat_now_ns() - g_t0) / 1e9);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    char pct[16], line[200];
-    snprintf(pct, sizeof pct, "%.0f%%", f * 100);
+    float f = fminf(1, g_frac.load()), secs = (float)((plat_now_ns() - g_t0) / 1e9);
+    char line[200], title[120];
     int left = f > 0.04f ? (int)ceil(secs * (1 - f) / f / 60) : 0;
-    if (g_code_only) snprintf(line, sizeof line, "%s", tr("Getting the game ready for this version. A few minutes, only once."));
-    else if (left > 0) snprintf(line, sizeof line, tr("About %d min left. You can keep using your PC."), left);
-    else snprintf(line, sizeof line, "%s", tr("You can keep using your PC."));
-    pg_title(tr("Installing"), line);
-    ImFont *big = menu_font_digits();
-    float fs = 58 * u, y = 126 * u;
-    dl->AddText(big, fs, ImVec2(cx - big->CalcTextSizeA(fs, FLT_MAX, 0, pct).x * 0.5f, y), kAccCol, pct);
-    y += fs + 14 * u;
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 4.5f * u), ov_col(255, 255, 255, 0.18f));
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w * f, y + 4.5f * u), kAccCol);
-    y += (4.5f + 14) * u;
-    if (g_code_only) return;  // (one phase: the game code)
-    static const float end[] = {kBarData, kBarCode, 1};  // (the bar's phases: data_progress, code_progress, shader_progress)
-    for (int i = 0; i < 3; i++, y += kRowH * u) {
-        float from = i ? end[i - 1] : 0;
-        int st = f >= end[i] ? 2 : f >= from ? 1 : 0;
-        char n[16];
-        snprintf(n, sizeof n, "%.0f%%", (f - from) / (end[i] - from) * 100);
-        pg_row(kPhase[i], ImVec2(x, y), w, tr(kPhase[i]), tr(kPhaseWhat[i]), NULL, false, st == 2 ? tr("Done") : st ? n : tr("Waiting"), st ? kAccCol : kDimCol);
+    if (g_code_only) {  // (one phase, the game code, and no steps over it: lower on the page)
+        snprintf(title, sizeof title, tr_fmt("Updating to version %s"), APP_VERSION);
+        pg_progress(x, w, 140, title, tr("A few minutes, only once. Your saves and settings are kept."), f);
+        return;
     }
+    if (left > 0) snprintf(line, sizeof line, tr_fmt("About %d min left. You can keep using your PC."), left);
+    else snprintf(line, sizeof line, "%s", tr("You can keep using your PC."));
+    static const float end[] = {kBarData, kBarCode, 1};  // (the bar's phases: data_progress, code_progress, shader_progress)
+    pg_phases(x, w, pg_progress(x, w, 72, tr("Installing"), line, f), f, kPhase, kPhaseWhat, end, 3);
 }
 static void step_failed(float x, float w, const std::string &head, const std::string &hint) {
     float u = ov_unit();
@@ -1496,7 +1291,7 @@ void setup_draw(float scale, void *font_v, void *font_big_v) {
     else step_game(x, w, ck, c, game, dck, dlc);
     bool back = st == ST_IDLE && confirm;
     if (back && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) g_confirm = false;
-    pg_footer(scale, padx, back ? 4 : st == ST_FAILED ? 5 : 3, st == ST_BUSY ? tr("If you close this window, the installation stops.") : NULL, true);
+    pg_footer(scale, padx, back ? 4 : st == ST_FAILED ? 5 : 3, st == ST_BUSY ? tr(g_code_only ? "If you close this window, the update stops." : "If you close this window, the installation stops.") : NULL, true);
     ImGui::PopFont();
     ImGui::End();
 }
@@ -1586,6 +1381,7 @@ bool setup_run(const char *root) {
             const char *t = getenv("RECOMP_SETUP_STATE");
             g_t0 = plat_now_ns() - 180000000000ull, g_frac = 0.16f;
             if (!strcmp(t, "failed")) g_data_done = true, g_phase = 1, fail("The game code couldn't be converted", "Make sure there's about 2 GB free and try again.");
+            else if (!strcmp(t, "code")) g_code_only = true, g_phase = 1, g_state = ST_BUSY;  // (a new version's game code)
             else g_state = !strcmp(t, "busy") ? ST_BUSY : ST_DONE;
         }
         if (g_state.load() == ST_DONE && (g_code_only || g_want_play.exchange(false))) {
@@ -1653,8 +1449,10 @@ extern int g_tab_request_ext;  // (menu.mm: tests open a tab)
 extern void menu_tabs_focus(bool first_tab);
 extern "C" void configure_run(void) {
     g_configure = true;
+    g_game = GAME_YOSHI;  // (no game is loaded here, and the menu's pages ask which: without it the Layout tab had no actions and crashed)
     settings_load();
     LOG("[configure] the configuration program (%s)\n", settings_current_file());
+    opt_one_column = true;
     ui_window_init();
     SDL_Window *w = ui_window();
     SDL_SetWindowTitle(w, APP_CONFIG_NAME);
@@ -1704,4 +1502,79 @@ extern "C" void configure_run(void) {
     settings_save();
     LOG("[configure] saved and closed\n");
     SDL_HideWindow(w);
+}
+
+// ---- An error's own window (owner 2026-12-25, build/maqueta-ventanas 10 and 11): this program started again by the one that
+// failed (platform.h plat_error_window) as
+//   --error-window <start | play | folder> <the reason, as the report says it; folder: which one> <the report's path or ""> [its arguments]
+// SDL's software renderer, not Vulkan: the graphics driver may be what failed. false: no window could be shown.
+// RECOMP_ERROR_SHOT=<file> (tests): its picture 30 frames in, then closed.
+extern "C" void menu_soft_start(SDL_Renderer *r);  // (menu.mm)
+extern "C" bool error_run(int argc, char **argv) {
+    const char *kind = argc > 2 ? argv[2] : "start", *head = argc > 3 ? argv[3] : "", *report = argc > 4 ? argv[4] : "";
+    settings_load();
+    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
+    SDL_Window *w = SDL_CreateWindow(APP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Renderer *r = w ? SDL_CreateRenderer(w, "software") : NULL;
+    if (w && !r) r = SDL_CreateRenderer(w, NULL);
+    if (!r) { LOG("[error] no window: %s\n", SDL_GetError()); if (w) SDL_DestroyWindow(w); return false; }
+    rt_window_icon(w);
+    static std::string todo;
+    g_err_play = !strcmp(kind, "play");
+    g_err_title = g_err_play ? "The game closed because of an error" : "The game couldn't start";
+    if (!strcmp(kind, "folder")) {
+        g_err_what = "It can't write to its folder";
+        todo = std::string(tr("Move it to a folder of yours, for example Documents, and try again.")) + "\n" + head;
+        g_err_todo = todo.c_str();
+    } else diagnostics_plain(head, &g_err_what, &g_err_todo);
+    g_err_report = *report ? report : NULL;
+    menu_soft_start(r);
+    if (strcmp(kind, "folder")) diagnostics_last_crash_seen();  // (said here: not again at the next start)
+    g_config_result = 0;
+    g_config = true;
+    menu_setup_mode(true);
+    pads_open();
+    const char *shot = getenv("RECOMP_ERROR_SHOT");
+    int result = 0, idle = 0;
+    for (long frame = 1; !result; frame++) {
+        SDL_Event e;
+        // (drawn for half a second after anything happens, then only four times a second: nothing moves here)
+        bool any = idle > 30 ? SDL_WaitEventTimeout(&e, 250) : SDL_PollEvent(&e);
+        for (; any; any = SDL_PollEvent(&e)) {
+            idle = 0;
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) result = 2;
+            else pad_added(e), menu_handle_event(&e);
+        }
+        idle++;
+        int pw, ph;
+        SDL_GetWindowSizeInPixels(w, &pw, &ph);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        menu_render(NULL, (uint32_t)pw, (uint32_t)ph);
+        if (shot && frame == 30) {
+            if (SDL_Surface *s = SDL_RenderReadPixels(r, NULL)) SDL_SavePNG(s, shot), SDL_DestroySurface(s);
+            result = 2;
+        }
+        SDL_RenderPresent(r);
+        if (!result) result = g_config_result.exchange(0);
+        SDL_Delay(16);
+    }
+    SDL_HideWindow(w);
+    if (result == 1) {  // (again, as it was started)
+#ifdef _WIN32
+        _putenv_s("RECOMP_LOG_APPEND", "");
+#else
+        unsetenv("RECOMP_LOG_APPEND");
+#endif
+        static char exe[4096];
+        std::vector<char *> args;
+        if (plat_exe_path(exe, sizeof exe)) {
+            args.push_back(exe);
+            for (int i = 5; i < argc; i++) args.push_back(argv[i]);
+            args.push_back(NULL);
+            SDL_Quit();
+            plat_exec(args.data());
+        }
+    }
+    return true;
 }

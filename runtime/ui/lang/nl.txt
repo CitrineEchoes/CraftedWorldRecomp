@@ -344,7 +344,7 @@ That is {app}'s own folder ||| Dat is de map van {app} zelf
 Choose the folder with your own copy of the game. ||| Kies de map met jouw kopie van het spel.
 This isn't {game} ||| Dit is niet {game}
 This copy is version %s ||| Deze kopie is versie %s
-{app} needs another version of the game. ||| {app} heeft een andere versie van het spel nodig.
+{app} needs version 1.0.0 of the game. ||| {app} heeft versie 1.0.0 van het spel nodig.
 This copy is incomplete ||| Deze kopie is onvolledig
 The sdk file is missing from exefs. Choose a folder with the complete game. ||| Het bestand sdk ontbreekt in exefs. Kies een map met het volledige spel.
 Looking for the game files... ||| De spelbestanden worden gezocht...
@@ -589,3 +589,44 @@ Only the AppImage can update itself. Download the new version from the project p
 Couldn't replace the AppImage (is its folder writable?). Nothing was changed. ||| De AppImage kon niet worden vervangen (is de map beschrijfbaar?). Er is niets gewijzigd.
 Couldn't replace the program's files (is another copy running?). Nothing was changed. ||| De programmabestanden konden niet worden vervangen (is er nog een kopie open?). Er is niets gewijzigd.
 Your saves and settings stay. ||| Je opgeslagen games en instellingen blijven behouden.
+It takes a few minutes and is only done once.\nIf you leave it for later, the game may stutter at first. ||| Dit duurt een paar minuten en hoeft maar één keer.\nAls je het uitstelt, kan het spel in het begin haperen.
+Translate the shaders ||| Shaders vertalen
+Turned into your PC's format ||| Naar het formaat van je pc
+Compile them ||| Compileren
+For your graphics card ||| Voor je grafische kaart
+Last preparations ||| Laatste voorbereidingen
+So the game doesn't stutter ||| Zodat het spel niet hapert
+Stopping... ||| Stoppen...
+If you stop, what is compiled is kept. ||| Als je stopt, blijft bewaard wat al klaar is.
+Updating to version %s ||| Bijwerken naar versie %s
+A few minutes, only once. Your saves and settings are kept. ||| Een paar minuten, maar één keer. Je voortgang en instellingen blijven bewaard.
+If you close this window, the update stops. ||| Als je dit venster sluit, stopt de update.
+Error report ||| Foutrapport
+Open folder ||| Map openen
+The game closed because of an error ||| Het spel is door een fout afgesloten
+The game couldn't start ||| Het spel kon niet starten
+It can't write to its folder ||| Het kan niet in zijn map schrijven
+Move it to a folder of yours, for example Documents, and try again. ||| Verplaats het naar een eigen map, bijvoorbeeld Documenten, en probeer het opnieuw.
+Open the game again ||| Spel opnieuw openen
+The graphics card's memory is full ||| Het geheugen van de grafische kaart is vol
+Lower the internal resolution in Esc > Graphics and close other programs. ||| Verlaag de interne resolutie via Esc > Grafisch en sluit andere programma's.
+Your PC ran out of memory ||| Je pc heeft geen geheugen meer
+Close other programs and try again. ||| Sluit andere programma's en probeer het opnieuw.
+The graphics card stopped responding ||| De grafische kaart reageert niet meer
+Update the graphics driver, and turn off any overclock of the graphics card. ||| Werk het grafische stuurprogramma bij en zet overklokken van de kaart uit.
+A game file is missing or can't be read ||| Een spelbestand ontbreekt of is onleesbaar
+Check that the game's folder is complete and its drive is connected. ||| Controleer of de spelmap compleet is en de schijf is aangesloten.
+The graphics driver gave an error ||| Het grafische stuurprogramma gaf een fout
+Update the graphics driver and try again. The game needs Vulkan 1.3. ||| Werk het bij en probeer het opnieuw. Het spel heeft Vulkan 1.3 nodig.
+Your processor lacks an instruction the game uses ||| Je processor mist een instructie die het spel gebruikt
+Report the problem and attach the report: it names your processor. ||| Meld het probleem en voeg het rapport toe: daarin staat je processor.
+No error was recorded. The system may have closed it, for example for lack of memory. ||| Er is geen fout vastgelegd. Mogelijk sloot het systeem het af, bijvoorbeeld door geheugengebrek.
+Something went wrong inside the program ||| Er ging iets mis in het programma
+If it happens again, report the problem and attach the report. ||| Als het weer gebeurt, meld het probleem en voeg het rapport toe.
+Restore the defaults? ||| Standaardinstellingen herstellen?
+Your controls, languages, graphics card and volume are kept.\nA copy of your current settings is saved. ||| Je besturing, talen, grafische kaart en volume blijven bewaard.\nEr wordt een kopie van je huidige instellingen opgeslagen.
+Restore ||| Herstellen
+Not available on PC ||| Niet beschikbaar op pc
+This page uses the Switch's web browser, which isn't here. ||| Deze pagina gebruikt de browser van de Switch, die hier ontbreekt.
+Version %s available ||| Versie %s beschikbaar
+Erase ||| Wissen

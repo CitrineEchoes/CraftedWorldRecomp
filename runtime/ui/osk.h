@@ -13,7 +13,7 @@ bool ui_input_text(const char *label, char *buf, size_t size, ImGuiInputTextFlag
 bool ui_input_text_cancelled(void);
 
 // Once per frame, after the rest of the UI, at the root (outside any window), in the context the field was drawn in.
-void osk_draw(ImFont *big, float scale);
+void osk_draw(int fam);  // (fam: input_pad_family's, for the hints)
 bool osk_is_open(void);
 void osk_cancel(void);  // (menu closed / reboot: drop it, the field keeps its text)
 
@@ -21,7 +21,8 @@ void osk_cancel(void);  // (menu closed / reboot: drop it, the field keeps its t
 // Menu shortcuts (back, tabs, close) must not fire then: the keys are text.
 bool ui_text_busy(void);
 
-// The typed text (big font) and the key grid, drawn into the current window: d-pad / stick move, A types, B deletes,
+// The typed text and the key grid, at `at`, w wide, in the current window: d-pad / stick move, A types, X / Square deletes, B cancels,
 // Start / + OK; typed keys work too (Enter OK, Esc cancel). text: ASCII, at most max_chars. Returns 1 OK, -1 cancel,
 // 0 still typing.
-int osk_keys(char *text, size_t cap, int max_chars, bool appearing, float scale, ImFont *big, bool upper_first = true);
+int osk_keys(ImVec2 at, float w, char *text, size_t cap, int max_chars, bool appearing, int fam, bool upper_first = true);
+static const float kOskH = 219;  // (its height, in ov_unit()s)

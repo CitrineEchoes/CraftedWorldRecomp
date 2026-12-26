@@ -76,8 +76,11 @@ static bool writable(const char *dir) {
     return true;
 }
 
-void rt_fail(const char *msg) {
+void rt_fail(const char *msg, const char *folder) {
     fprintf(stderr, "%s\n", msg);
+#ifndef __APPLE__
+    plat_error_window("folder", folder, "");  // (only returns if it couldn't start)
+#endif
 #ifdef __linux__
     plat_error_box(msg);  // (never waits on a hung zenity: runtime/platform/linux.c)
 #else
@@ -230,13 +233,17 @@ static void pick_cache(void) {
     fprintf(stderr, "[paths] shader cache: %s\n", g_cache);
 }
 
-void rt_paths_init(void) {
+void rt_paths_program(void) {
     if (!getcwd(g_start, sizeof g_start)) g_start[0] = 0;
     if (plat_exe_path(g_exe_dir, sizeof g_exe_dir)) {
         char *s = strrchr(g_exe_dir, '/'), *b = strrchr(g_exe_dir, '\\');
         if (b > s) s = b;
         if (s) *s = 0;
     }
+}
+
+void rt_paths_init(void) {
+    rt_paths_program();
     char root[1024];
     const char *env = getenv("RECOMP_DATA_ROOT");
     if (env && *env) snprintf(root, sizeof root, "%s", env);
@@ -258,7 +265,7 @@ void rt_paths_init(void) {
 #else
         snprintf(msg, sizeof msg, RT_APP_NAME " can't write to its data folder:\n%s", root);
 #endif
-        rt_fail(msg);
+        rt_fail(msg, root);
     }
     if (!getcwd(g_root, sizeof g_root)) snprintf(g_root, sizeof g_root, "%s", root);
     pick_cache();

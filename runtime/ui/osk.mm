@@ -16,6 +16,7 @@
 #include "osk.h"
 #include "i18n.h"
 #include "theme.h"
+#include "pages.h"
 
 static struct {
     int open;                        // a field's keyboard is up
@@ -89,13 +90,14 @@ bool ui_input_text(const char *label, char *buf, size_t size, ImGuiInputTextFlag
     return r;
 }
 
-int osk_keys(char *text, size_t cap, int max_chars, bool appearing, float scale, ImFont *big, bool upper_first) {
+int osk_keys(ImVec2 at, float w, char *text, size_t cap, int max_chars, bool appearing, int fam, bool upper_first) {
     static bool upper = true;
     if (appearing) upper = upper_first;
     ImGuiIO &io = ImGui::GetIO();
-    // B deletes: owning it keeps ImGui's nav cancel (which drops the cursor off the keys) from seeing it
+    // B cancels, the left button (X, Square) deletes: owning them keeps ImGui's nav from seeing them (B dropped the cursor off the keys)
     ImGuiID own = ImGui::GetID("##oskkeys");
     ImGui::SetKeyOwner(ImGuiKey_GamepadFaceRight, own);
+    ImGui::SetKeyOwner(ImGuiKey_GamepadFaceLeft, own);
     if (max_chars <= 0 || max_chars > (int)cap - 1) max_chars = (int)cap - 1;
     int len = (int)strlen(text), r = 0;
     auto add = [&](char ch) { if (len < max_chars) text[len++] = ch, text[len] = 0; };
@@ -108,36 +110,49 @@ int osk_keys(char *text, size_t cap, int max_chars, bool appearing, float scale,
     if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) r = 1;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) r = -1;
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false)) r = 1;
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, ImGuiInputFlags_Repeat, own)) del();
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, 0, own)) r = -1;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_Repeat, own)) del();
 
-    ImGui::PushFont(big);
-    ImGui::Text("%s_", text);
-    ImGui::PopFont();
-    static const char *rows_u[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ-.'!", "0123456789"};
-    static const char *rows_l[] = {"abcdefghij", "klmnopqrst", "uvwxyz-.'!", "0123456789"};
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float u = ov_unit(), fh = 34 * u, fs = 16 * u, ln = fmaxf(1, 1.3f * u);
+    // the text so far, and how much of it there may be
+    dl->AddRect(at, ImVec2(at.x + w, at.y + fh), ov_col(255, 255, 255, 0.22f), 0, 0, ln);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(at.x + 12 * u, at.y + (fh - fs) * 0.5f), kWhiteCol, text);
+    float cx = at.x + 12 * u + pg_w(fs, text) + 2 * u;
+    dl->AddRectFilled(ImVec2(cx, at.y + 9 * u), ImVec2(cx + 1.3f * u, at.y + fh - 9 * u), kAccCol);
+    char n[32];
+    snprintf(n, sizeof n, "%d / %d", len, max_chars);
+    dl->AddText(ImGui::GetFont(), 11 * u, ImVec2(at.x + w - 12 * u - pg_w(11 * u, n), at.y + (fh - 11 * u) * 0.5f), kDimCol, n);
+    static const char *rows_u[] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-.!"};
+    static const char *rows_l[] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-.!"};
     const char **rows = upper ? rows_u : rows_l;
-    float k = 70 * scale;
-    for (int row = 0; row < 4; row++) {
-        for (int i = 0; rows[row][i]; i++) {
-            if (i) ImGui::SameLine();
-            char lbl[8] = {rows[row][i], 0};
-            if (appearing && row == 0 && i == 0) {  // (cursor shown: else the first A only reveals it)
-                ImGui::SetKeyboardFocusHere();
-                ImGui::SetNavCursorVisible(true);
-            }
-            if (ImGui::Button(lbl, ImVec2(k, k))) add(rows[row][i]);
+    const float gap = 4 * u, kw = (w - 9 * gap) / 10, kh = 27 * u;
+    float y = at.y + fh + 10 * u;
+    auto key = [&](const char *id, const char *label, int col, int span, bool main) {
+        ImVec2 a(at.x + col * (kw + gap), y), b(a.x + span * kw + (span - 1) * gap, y + kh);
+        bool lit;
+        bool hit = pg_item(id, a, ImVec2(b.x - a.x, kh), true, main, &lit);
+        pg_box(dl, a, b, lit);
+        float s = (span > 1 ? 11.5f : 13) * u, tw = pg_w(s, label), room = b.x - a.x - 6 * u;
+        if (tw > room) s *= room / tw;
+        pg_center(dl, (a.x + b.x) * 0.5f, y + (kh - s) * 0.5f, s, lit ? kWhiteCol : ov_col(213, 215, 219), label);
+        return hit;
+    };
+    if (appearing) g_pg_focus = 4;  // (cursor shown: else the first A only reveals it)
+    for (int row = 0; row < 4; row++, y += kh + gap)
+        for (int i = 0; i < 10; i++) {
+            char lbl[8] = {rows[row][i], 0}, id[16];
+            snprintf(id, sizeof id, "k%d", row * 10 + i);
+            if (key(id, lbl, i, 1, row == 1 && i == 0)) add(rows[row][i]);
         }
-    }
-    if (ImGui::Button(upper ? "abc" : "ABC", ImVec2(k * 2, k))) upper = !upper;
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Space"), ImVec2(k * 3, k)) && len > 0) add(' ');
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Delete"), ImVec2(k * 2, k))) del();
-    ImGui::SameLine();
-    if (ImGui::Button(tr("Cancel"), ImVec2(k * 2, k))) r = -1;
-    ImGui::SameLine();
-    if (ImGui::Button(tr("OK"), ImVec2(k * 2, k))) r = 1;
-    ImGui::TextDisabled(tr_fmt("A  type      B  delete      Start / +  OK      (%d / %d)"), len, max_chars);
+    if (key("case", upper ? "abc" : "ABC", 0, 2, false)) upper = !upper;
+    if (key("space", tr("Space"), 2, 4, false) && len > 0) add(' ');
+    if (key("del", tr("Erase"), 6, 2, false)) del();
+    if (key("ok", tr("OK"), 8, 2, false)) r = 1;
+    y += kh + gap;
+    pg_hints(ImVec2(at.x, y + 6 * u), w, {{fam == 2 ? "Cross" : "A", "Select"}, {fam == 2 ? "Square" : fam == 0 ? "Y" : "X", "Erase"},
+                                          {fam == 2 ? "Options" : fam == 1 || fam == 3 ? "Menu" : "Plus", "OK"},
+                                          {fam == 2 ? "Circle" : "B", "Cancel"}}, fam);
     return r;
 }
 
@@ -154,7 +169,7 @@ static void finish(int result) {
     s.nav_kbd_off = false;
 }
 
-void osk_draw(ImFont *big, float scale) {
+void osk_draw(int fam) {
     bool cancel = s_cancel_req.exchange(false);
     if (!s.open) return;
     ImGuiIO &io = ImGui::GetIO();
@@ -166,23 +181,18 @@ void osk_draw(ImFont *big, float scale) {
         if (io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) { io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard; s.nav_kbd_off = true; }
     }
     g.WantTextInputNextFrame = 1;  // (typing stays on: the backends keep text input enabled; ui_text_busy)
-    float w = fminf(io.DisplaySize.x * 0.9f, 1100 * scale);
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    if (!ImGui::BeginPopupModal("##osk", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImVec2 at;
+    float w;
+    if (!pg_dialog("##osk", true, s.title, NULL, 14 + kOskH, &at, &w)) {
         finish(-1);
         return;
     }
-    ImGui::PushFont(big);
-    ImGui::TextColored(kTextV, "%s", s.title);
-    ImGui::PopFont();
     int max = (int)(s.size < sizeof s.text ? s.size : sizeof s.text) - 1;
-    int r = cancel ? -1 : osk_keys(s.text, sizeof s.text, max, s.appearing, scale, big);
+    int r = cancel ? -1 : osk_keys(ImVec2(at.x, at.y + 14 * ov_unit()), w, s.text, sizeof s.text, max, s.appearing, fam);
     s.appearing = false;
     if (r) {
         ImGui::CloseCurrentPopup();
         finish(r);
     }
-    ImGui::EndPopup();
+    pg_dialog_end(true);
 }

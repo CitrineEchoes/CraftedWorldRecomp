@@ -14,7 +14,7 @@ Every report starts with three lines in plain words:
 
 ```text
 Crash reason: Out of graphics memory (VRAM)
-What to try: Lower the internal resolution (Graphics), set Performance > Memory use to Low ...
+What to try: Lower the internal resolution (Graphics) and close other programs ...
 Error: FATAL: vmaCreateImage(...) failed: -2 (...)
 ```
 
@@ -29,18 +29,21 @@ BMI2 / AVX / SSE4.2 listed), any other FATAL message (`Error: <message>`), a
 crash in the graphics driver, stack overflow, heap corruption, abort, or a
 crash with no error line.
 
-## Crash dialog and the next start
+## The error's window and the next start
 
-Windows: the error dialog leads with the reason and the report's path, and has
-**Show report file** (the dialog comes back after it, until Close). A
-report is saved before the dialog opens, even if the player chooses Close.
+Linux and Windows: once the report is saved, the program starts itself again as
+`--error-window <start|play|folder> <reason> <report> [its arguments]`
+(`plat_error_window`; on Linux in the same process, on Windows in a new one that
+this one waits for). That window has the program's own look and the menu's language, drawn
+with SDL's software renderer because the graphics driver may be what failed
+(runtime/ui/setup.mm `error_run`): the reason in plain words and what to do
+(`diagnostics_plain`), **Open folder** for the report, **Close**, and **Open the
+game again** (or **Try again**), which starts it with the arguments it had. Only
+if that window can't be started does a system message box show the text instead.
 
-Linux: the error box (no buttons: zenity can hang) shows the
-reason and the report's path.
-
-Both: the next start shows one page before the game, once: **The game closed
-unexpectedly last time**, the reason, **Continue to the game**, **Show the
-report file** and the report's whole path. Scripted runs
+The next start shows one page before the game, once, for a crash that couldn't be
+told at the time (the system ended the game, say): **The game closed unexpectedly
+last time**, the reason, the report and **Continue to the game**. Scripted runs
 (`RECOMP_NO_CONFIG=1`, `--play`) skip it. The reports stay in the
 `reports/` folder (the in-game menu doesn't list them).
 
@@ -67,10 +70,10 @@ was recorded: the system may have ended the game ...".
 `ram`, `devlost`, `illegal` (a real illegal instruction), `fatal`, `segv`,
 `ram-segv` (a real access violation with memory reported low,
 `RECOMP_TEST_MEMORY_LOW`), `missing-file` (the RomFS image opened under a name
-that isn't there, services/fs.c). `RECOMP_TEST_CRASH_DIALOG=show|close`
-presses that dialog button without showing it (the dialog's text goes to the
-log). The game only writes a report when it logs to a file, i.e. started without
-a console (e.g. PowerShell `Start-Process`).
+that isn't there, services/fs.c). `RECOMP_ERROR_SHOT=<file>` saves the error
+window's picture there and closes it. The game only writes a report when it
+logs to a file, i.e. started without a console (e.g. PowerShell
+`Start-Process`).
 
 The report contains:
 

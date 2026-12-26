@@ -32,9 +32,7 @@ HLE_FUNC("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS
     LOG("[applet] web: offline HTML page %s requested (lr %llx) - not available, the player is told\n",
         page[0] ? page : "(?)", (unsigned long long)c->x[30]);
     menu_notice_run("Not available on PC",
-                    "This is a page of the game's built-in manual (like the Action Guide). On the Switch the console's "
-                    "web browser shows it, from a part of the game that isn't in the files you dumped (exefs and romfs) "
-                    "- so " APP_NAME " can't show it.");
+                    "This page uses the Switch's web browser, which isn't here.");
     if (c->x[0]) *(uint64_t *)(uintptr_t)c->x[0] = 1;
     c->x[0] = 0;
 }

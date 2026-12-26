@@ -16,8 +16,10 @@ const char *g_game_version;
 // 1.0.0" instead of a crash)
 // (a version: its build id here, its wrapped functions in tools/gen.py)
 static const struct { Game game; const char *name, *version; uint8_t id[8]; bool dev; } KNOWN_GAMES[] = {
-    // Yoshi's Crafted World (Unreal Engine 4): the dump this study works from; its version isn't known yet
-    {GAME_YOSHI, "Yoshi's Crafted World", "unknown", {0x72, 0x53, 0xa3, 0xbb, 0xe7, 0x15, 0xd0, 0x92}, false},
+    // Yoshi's Crafted World (Unreal Engine 4). Its two versions by build id: github.com/HamletDuFromage/switch-cheats-db
+    // versions.json (2026-12-25). 1.0.1 has its functions at other addresses: runtime/hle/yoshi*.c and tools/gen.py are 1.0.0's
+    {GAME_YOSHI, "Yoshi's Crafted World", "1.0.0", {0x72, 0x53, 0xa3, 0xbb, 0xe7, 0x15, 0xd0, 0x92}, false},
+    {GAME_YOSHI, "Yoshi's Crafted World", "1.0.1", {0x44, 0xae, 0x9f, 0xd1, 0x28, 0x97, 0xc7, 0x02}, true},
 };
 static bool known(unsigned i) { return !KNOWN_GAMES[i].dev || getenv("RECOMP_DEV_VERSIONS"); }
 
