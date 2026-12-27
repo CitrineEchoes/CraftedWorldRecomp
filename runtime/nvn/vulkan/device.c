@@ -2225,20 +2225,20 @@ void backend_present(NvnTexture *t) {
 }
 
 // A scene the GPU can't keep up with, measured by itself (a Legion Go 2 ran the opening at 10 FPS with its title at 60,
-// 2026-12-26): under 40 FPS with the game waiting for the GPU most of the time, one frame's draws are timed ("[gpuslow]"
-// in the log), with the GPU's clock and power - every 6 s, 30 times at most. RECOMP_GPUSLOW=0: off.
+// 2026-12-26; at 43-58 the next day): under 57 FPS with the game waiting for the GPU most of the time, one frame's draws are timed ("[gpuslow]"
+// in the log), with the GPU's clock and power - every 16 s, 12 times at most (the timed frame itself stops for ~50 ms). RECOMP_GPUSLOW=0: off.
 static void slow_scene_note(double fps, double secs, uint64_t frame) {
     extern bool g_gpuprof_frame, g_gpuprof_slow;
     extern uint64_t vk_gpu_wait_ns(void);
     static uint64_t last_wait;
     static int left = -1, skip;
-    if (left < 0) { const char *e = getenv("RECOMP_GPUSLOW"); left = e && !atoi(e) ? 0 : 30; }
+    if (left < 0) { const char *e = getenv("RECOMP_GPUSLOW"); left = e && !atoi(e) ? 0 : 12; }
     uint64_t wait = vk_gpu_wait_ns(), waited = wait - last_wait;
     last_wait = wait;
     if (!left) return;
     VulkanOverlayStats h = vk_overlay_stats();  // (asked each time: its sampler rests when nobody does)
-    if (fps >= 40 || (double)waited / 1e9 < secs * 0.4 || g_gpuprof_frame) { skip = 0; return; }
-    if (skip++ % 3) return;
+    if (fps >= 57 || (double)waited / 1e9 < secs * 0.4 || g_gpuprof_frame) { skip = 0; return; }
+    if (skip++ % 8) return;
     left--;
     LOG("[gpuslow] frame %llu: %.1f FPS, waiting for the GPU %.0f%% of the time; GPU %d%% busy, %d MHz, %d W, %d C; CPU %d%%, %d C\n",
         (unsigned long long)frame, fps, (double)waited / 1e7 / secs, h.gpu_usage, h.gpu_clock_mhz, h.gpu_power_w, h.gpu_temp_c, h.cpu_usage, h.cpu_temp_c);

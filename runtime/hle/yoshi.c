@@ -362,6 +362,7 @@ static void ym_step(void) {
 // is the horizontal one), taller shows more above and below. The engine keeps the camera's shape with bars otherwise.
 float game_wide_shape(void);
 void game_wide_frame(void);
+extern void yoshi_scene_fit(float *v, float *fov);
 void yoshi_camera_view(Cpu *c, GuestFn orig) {  // UCameraComponent::GetCameraView(this, dt, FMinimalViewInfo *)
     uint64_t v = c->x[1];
     orig(c);
@@ -373,6 +374,7 @@ void yoshi_camera_view(Cpu *c, GuestFn orig) {  // UCameraComponent::GetCameraVi
     static float seen;
     if (log && fabsf(*fov - seen) > 0.5f) seen = *fov, LOG("[yoshi] camera: fov %.2f aspect %.3f\n", *fov, *aspect);
     if (test > 0) *fov = test;
+    yoshi_scene_fit((float *)(uintptr_t)v, fov);  // (players 3 and 4 in a scene)
     if (g_settings.wide_view && *fov > 1 && *fov < 120) {  // (Wider camera: the mods' 64 degrees over the levels' 53.3)
         const float r = 3.14159265f / 360;
         *fov = atanf(tanf(*fov * r) * 1.244f) / r;
@@ -632,13 +634,15 @@ static void ym_settings(Cpu *c) {
                  sharpen = {"r.Tonemapper.Sharpen"}, dyn = {"r.DynamicResolution.Quality"}, screen = {"r.ScreenPercentage"},
                  shadow = {"r.ShadowQuality"}, shadow_max = {"r.Shadow.MaxResolution"}, shadow_csm = {"r.Shadow.MaxCSMResolution"},
                  shadow_px = {"r.Shadow.TexelsPerPixel"}, shadow_spot = {"r.Shadow.TexelsPerPixelSpotlight"},
-                 shadow_point = {"r.Shadow.TexelsPerPixelPointlight"}, aa = {"r.PostProcessAAQuality"};
+                 shadow_point = {"r.Shadow.TexelsPerPixelPointlight"}, aa = {"r.PostProcessAAQuality"},
+                 blur = {"r.MotionBlurQuality"};  // (0 none .. 4; the game's is 1. How long the trail is, the scene says)
     static const float amounts[] = {0, 0.5f, 1, 2};
     static const float filters[] = {0, 1, 0, 2, 5};  // (YSHADOW_*)
     int sh = g_settings.yoshi_shadows;
     bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
     ym_var(c, &dof, !g_settings.background_blur, 0);
     ym_var(c, &bloom, !g_settings.glow, 0);
+    ym_var(c, &blur, g_settings.motion_blur != MBLUR_GAME, g_settings.motion_blur == MBLUR_HIGH ? 4 : 0);
     ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
     ym_var(c, &tone, !g_settings.vignette, 1);
     ym_var(c, &sharpen, g_settings.sharpen > 0, amounts[g_settings.sharpen & 3]);

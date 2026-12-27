@@ -339,6 +339,27 @@ void vk_collect_dead(void) {
 
 static __thread bool t_prefetch;  // (vk_tex_prefetch, below) uploading ahead of a first use
 static void count_image(TexBackend *b);  // (the menu's memory estimates: below)
+// The same format with / without sRGB; itself if there is none
+static VkFormat srgb_twin(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_R8G8B8A8_SRGB;
+    case VK_FORMAT_R8G8B8A8_SRGB: return VK_FORMAT_R8G8B8A8_UNORM;
+    case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_SRGB;
+    case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_B8G8R8A8_UNORM;
+    default: return f;
+    }
+}
+static _Atomic bool g_odd_view;  // (an image told its formats was seen in another: no more lists this session)
+// AMD before RDNA 3 (Steam Deck) compresses the colour of an image that may be seen in other formats only when told which:
+// without the list the game's targets were all drawn uncompressed. The game sees them in their own (the opening, three
+// levels: RECOMP_LOG_VIEW_FORMATS=1). RECOMP_FORMAT_LIST=0: no list, 1: on any GPU.
+static bool format_list_for(const VkImageCreateInfo *ci) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_FORMAT_LIST"); on = e ? atoi(e) : g_vk.props.vendorID == 0x1002; }
+    return on && !atomic_load(&g_odd_view) && (ci->flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) && (ci->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
+           !(ci->usage & VK_IMAGE_USAGE_STORAGE_BIT) && (uint64_t)ci->extent.width * ci->extent.height > 512 * 512;
+}
+
 static void create_image(NvnTexture *t, TexBackend *b) {
     VkFmt mf = fmt_of(t->format);
     b->sx = b->scalable ? tex_factor(b, t, false) : 1;
@@ -474,6 +495,10 @@ static void create_image(NvnTexture *t, TexBackend *b) {
                             .extent = {tw, th, depth}, .mipLevels = levels, .arrayLayers = layers,
                             .samples = (VkSampleCountFlagBits)samples, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = usage,
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+    VkFormat seen_as[2] = {vf, srgb_twin(vf)};
+    VkImageFormatListCreateInfo list = {.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, .viewFormatCount = seen_as[1] != vf ? 2 : 1, .pViewFormats = seen_as};
+    b->listed = format_list_for(&ci);
+    if (b->listed) ci.pNext = &list;
     VmaAllocationCreateInfo ai = {.usage = vk_tex_memory_usage()};
     b->shared = !b->scalable && vk_image_share_small(&ci);  // (small: the compute queue's dispatches may read / write it)
     VkResult r = vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL);
@@ -493,6 +518,7 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     if (r != VK_SUCCESS) {
         LOG("[vk] image creation failed (%d): nvn fmt %#x %ux%ux%u target %u\n", r, t->format, t->width, t->height, t->depth, t->target);
         ci.format = vf = VK_FORMAT_R8G8B8A8_UNORM;
+        ci.pNext = NULL, b->listed = false;
         ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         ci.flags &= ~VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
@@ -1466,6 +1492,12 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
     }
     extern uint64_t prof_views_created;
     prof_views_created++;
+    static int log_fmt = -1;  // RECOMP_LOG_VIEW_FORMATS=1 (tests): views in another format than their image's
+    if (log_fmt < 0) log_fmt = getenv("RECOMP_LOG_VIEW_FORMATS") != NULL;
+    if (log_fmt && fmt != b->format)
+        LOG("[view-fmt] image %d %ux%u levels %u layers %u storage %d seen as %d\n", b->format, b->width, b->height, b->levels, b->layers, b->storage, fmt);
+    if (b->listed && fmt != b->format && fmt != srgb_twin(b->format) && !atomic_exchange(&g_odd_view, true))
+        LOG("[vk] an image of format %d (%ux%u) seen as %d: images made from now on without a format list\n", b->format, b->width, b->height, fmt);
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = b->image, .viewType = type,
                                 .format = fmt, .components = sw, .subresourceRange = {aspect, lv0, nlv, ly0, nly}};
     VkImageView v;

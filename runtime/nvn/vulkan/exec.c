@@ -176,7 +176,7 @@ static void ss_forget(void);
 static uint64_t submit_seq;  // last submitted
 static pthread_mutex_t seq_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool in_pass;
-// (direct depth reads: resolve_feedback) this pass wrote depth / stencil (draws, clears); it sampled its depth buffer
+// (direct depth reads: resolve_feedback) this pass wrote depth (draws, clears); it sampled its depth buffer
 static bool pass_depth_written, pass_depth_sampled, pass_depth_written_next;
 static uint64_t stat_depth_direct;  // (stats) depth reads in place
 static uint64_t stat_color_direct;  // (stats) copies left out: nothing would read them (resolve_feedback)
@@ -2142,23 +2142,30 @@ uint32_t nvn_window_origin(void);
 uint32_t nvn_depth_mode(void);
 bool renderer_origin_lower_left(void) { return nvn_window_origin() == 0; }
 
-// (RECOMP_VK_PROF) called once per presented frame: frames over 50 ms are logged with where their time went.
+// Called once per presented frame: frames over 40 ms are logged with where their time went ("[hitch]": 300 a session; a
+// Legion Go 2 stopped for 40-60 ms in a level, 2026-12-26, and its log couldn't say why). RECOMP_HITCH_MS=0: off.
 // present_ns: time in backend_present's acquire/blit/present.
 extern uint64_t g_pw_wait_ns, g_pw_acquire_ns, g_pw_present_ns;  // (device.c: the last present's parts)
 void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
-    if (!prof) return;
-    static uint64_t last_t, l_exec, l_wait, l_draws, l_subs;
+    extern _Atomic uint64_t g_fs_read_ns, g_fs_read_bytes;  // (services/fs.c)
+    static uint64_t last_t, l_exec, l_wait, l_draws, l_subs, l_cpu, l_rns, l_rb;
+    static int left = 300;
     uint64_t now = SDL_GetTicksNS();
-    static uint64_t hitch_ns;  // (RECOMP_HITCH_MS=<ms>: the threshold, 50 by default)
-    if (!hitch_ns) hitch_ns = getenv("RECOMP_HITCH_MS") ? (uint64_t)(atof(getenv("RECOMP_HITCH_MS")) * 1e6) : 50000000;
-    if (last_t && now - last_t > hitch_ns) {
+    static uint64_t hitch_ns;  // (RECOMP_HITCH_MS=<ms>: the threshold, 40 by default)
+    if (!hitch_ns) hitch_ns = getenv("RECOMP_HITCH_MS") ? (uint64_t)(atof(getenv("RECOMP_HITCH_MS")) * 1e6) : 40000000;
+    if (!hitch_ns) hitch_ns = UINT64_MAX;
+    uint64_t cpu = plat_process_cpu_ns(), rns = atomic_load(&g_fs_read_ns), rb = atomic_load(&g_fs_read_bytes);
+    if (last_t && now - last_t > hitch_ns && left > 0) {
+        left--;
         uint64_t dt = now - last_t, ex = cum_exec - l_exec, wt = cum_wait - l_wait;
         LOG("[hitch] frame %llu: %.0f ms = backend exec %.1f (of which GPU waits %.1f) + present %.1f + other %.1f; %llu draws, "
-            "%llu submits, compiles %d pending; present: GPU wait %.1f, acquire %.1f, present call %.1f\n", (unsigned long long)frame,
+            "%llu submits, compiles %d pending; present: GPU wait %.1f, acquire %.1f, present call %.1f; game files %.1f ms, %.1f MB; CPU %.1f cores\n", (unsigned long long)frame,
             dt / 1e6, ex / 1e6, wt / 1e6, present_ns / 1e6,
             ((double)dt - ex - present_ns) / 1e6, (unsigned long long)(cum_draws - l_draws), (unsigned long long)(cum_submits - l_subs),
-            atomic_load(&stat_compiles), g_pw_wait_ns / 1e6, g_pw_acquire_ns / 1e6, g_pw_present_ns / 1e6);
+            atomic_load(&stat_compiles), g_pw_wait_ns / 1e6, g_pw_acquire_ns / 1e6, g_pw_present_ns / 1e6,
+            (double)(rns - l_rns) / 1e6, (double)(rb - l_rb) / 1048576.0, cpu > l_cpu ? (double)(cpu - l_cpu) / (double)dt : 0.0);
     }
+    l_cpu = cpu; l_rns = rns; l_rb = rb;
     last_t = now; l_exec = cum_exec; l_wait = cum_wait; l_draws = cum_draws; l_subs = cum_submits;
 }
 
@@ -3389,9 +3396,9 @@ static bool shadow_pass_extra(bool is_clear);
 static void clear(int index, int kind, const void *color, uint32_t mask, bool depth, float dval, bool stencil, uint32_t sval,
                   uint32_t smask) {
     if (shadow_pass_extra(true)) return;
-    if ((depth || stencil) && in_pass && pass_depth_sampled) { vk_end_pass(); st.rt_dirty = true; }  // (direct depth reads)
+    if (depth && in_pass && pass_depth_sampled) { vk_end_pass(); st.rt_dirty = true; }  // (direct depth reads)
     begin_pass();
-    if (depth || stencil) pass_depth_written = true;
+    if (depth) pass_depth_written = true;
     VkCommandBuffer cb = vk_cmd();
     vp_sx = pass_sx; vp_sy = pass_sy; vp_ox = 0; vp_oy = 0;
     VkRect2D rect = scissor_rect();
@@ -8204,15 +8211,17 @@ static void resolve_feedback(Prog *pr) {
                     }
                 }
             }
-            // Direct depth reads: the bound depth buffer sampled by a draw that writes neither depth nor stencil (soft
+            // Direct depth reads: the bound depth buffer sampled by a draw that doesn't write depth (soft
             // particles, fog, decals) is read in place - Vulkan allows sampling an attachment that nothing in its
             // rendering instance writes - instead of a copy (on a handheld PC at 7 W ~15 copies a frame, 1.3 ms of GPU
             // time, each also splitting the pass). The pass ends first if it wrote depth already (with a barrier), and
             // a later draw writing depth ends it again (draw). RECOMP_DEPTH_FEEDBACK_COPY=1: always copy, as before.
             static int copy_depth = -1;
             if (copy_depth < 0) { const char *e = getenv("RECOMP_DEPTH_FEEDBACK_COPY"); copy_depth = e && atoi(e) != 0; }
-            bool writes_ds = (st.ds[0] && st.ds[1]) || (st.ds[3] && ((st.stencil_mask[0] | st.stencil_mask[1]) & 0xFF));
-            if (!copy_depth && g_dbg_exp != 5 && t == st.rt.depth && !writes_ds) {
+            // (writing the stencil is no write of the depth, the one aspect read: Unreal's shadows and lights do both, two
+            // full-size copies a frame on a Legion Go 2)
+            bool writes_depth = st.ds[0] && st.ds[1];
+            if (!copy_depth && g_dbg_exp != 5 && t == st.rt.depth && !writes_depth) {
                 TexBackend *src = vk_tex(t, true);
                 if (in_pass && pass_depth_written) {
                     vk_end_pass();
@@ -10539,6 +10548,26 @@ static bool repeat_draw(Prog *pr, CmdRec *r, bool indexed) {
     return false;
 }
 
+// A solid object left out of the scene's main pass while its shaders build is a black hole in the picture: its depth is
+// there already (Yoshi's Crafted World: the first egg laid, black for a few frames). Such a frame isn't shown (the window
+// keeps the last one), but 12 frames at most at once, and one more for each 20 that pass: with nothing prepared, a new area
+// would stop the picture. RECOMP_HOLD_HOLES=0: shown as before.
+static bool hold_hole(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_HOLD_HOLES"); on = !e || atoi(e); }
+    if (!on || st.rt.ncolor < 3 || !st.rt.depth || g_draw_fullscreen) return false;
+    static uint64_t held, seen;
+    static int left = 12 * 20;
+    uint64_t f = renderer_present_count();
+    if (f == held && held) return true;
+    left += (int)(f - seen < 240 ? f - seen : 240), seen = f;
+    if (left > 240) left = 240;
+    if (left < 20) return false;
+    left -= 20, held = f;
+    atomic_store(&g_frame_incomplete, true);
+    return true;
+}
+
 static void draw_(CmdRec *r, bool indexed) {
     if (prof) prof_tp_ = SDL_GetTicksNS();
     g_draw_relaxed = false;
@@ -10695,14 +10724,15 @@ static void draw_(CmdRec *r, bool indexed) {
     bool lookup_warmed = pipe_prewarm_enabled && (program_step == PSTEP_LIBS || program_step == PSTEP_LIBSING);
     if (!pr || (!lookup_warmed && !(pr->huge ? atomic_load(&pr->state) == 1 : built(&pr->state, pr)))) {
         (stat_skipped++, g_skip_why[2]++);
+        bool hole = pr && atomic_load(&pr->state) == 0 && hold_hole();
         if (pr && atomic_load(&pr->state) == 2) prog_tell_failure(pr);
         bool t3d = st.rt.ncolor && st.rt.color[0] && st.rt.color[0]->depth > 1;
         static int n3d, log_skips = -1, nskips;  // (RECOMP_LOG_SKIPPED=1: every skipped draw's target, up to 2000)
         if (log_skips < 0) log_skips = getenv("RECOMP_LOG_SKIPPED") && atoi(getenv("RECOMP_LOG_SKIPPED"));
         if (log_skips && nskips++ < 2000) {
             NvnTexture *t0 = st.rt.ncolor ? st.rt.color[0] : st.rt.depth;
-            LOG("[draw] frame %llu skipped %s: vs=%llx fs=%llx target %dx%dx%d fmt %#x (%d color%s)%s%s\n",
-                (unsigned long long)renderer_present_count(), !pr ? "missing" : atomic_load(&pr->state) == 2 ? "failed" : "compiling",
+            LOG("[draw] frame %llu%s skipped %s: vs=%llx fs=%llx target %dx%dx%d fmt %#x (%d color%s)%s%s\n",
+                (unsigned long long)renderer_present_count(), hole ? " (not shown)" : "", !pr ? "missing" : atomic_load(&pr->state) == 2 ? "failed" : "compiling",
                 (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr,
                 t0 ? (int)t0->width : 0, t0 ? (int)t0->height : 0, t0 ? (int)t0->depth : 0, t0 ? (unsigned)t0->format : 0,
                 st.rt.ncolor, st.rt.depth ? " + depth" : "", g_draw_fullscreen ? ", full screen" : "", g_draw_relaxed ? "" : ", may be drawn once");
@@ -10809,10 +10839,10 @@ static void draw_(CmdRec *r, bool indexed) {
     alias_draw_check();
     if (hud_layer_pending() && !hud_want) hud_read_check(pr);
     resolve_feedback(pr);
-    {   // (direct depth reads) a depth / stencil write after this pass sampled its depth: in a new pass
-        bool writes_ds = st.rt.depth && ((st.ds[0] && st.ds[1]) || (st.ds[3] && ((st.stencil_mask[0] | st.stencil_mask[1]) & 0xFF)));
-        if (writes_ds && in_pass && pass_depth_sampled) { vk_end_pass(); vk_full_barrier(vk_cmd()); st.rt_dirty = true; }
-        if (writes_ds) pass_depth_written_next = true;
+    {   // (direct depth reads) a depth write after this pass sampled its depth: in a new pass
+        bool writes_depth = st.rt.depth && st.ds[0] && st.ds[1];
+        if (writes_depth && in_pass && pass_depth_sampled) { vk_end_pass(); vk_full_barrier(vk_cmd()); st.rt_dirty = true; }
+        if (writes_depth) pass_depth_written_next = true;
     }
     snap_reason = "draw-depthwrite";
     if (st.rt.depth && st.ds[0] && st.ds[1]) snapshots_invalidate(st.rt.depth);
@@ -10914,6 +10944,7 @@ static void draw_(CmdRec *r, bool indexed) {
     if (!pp) {
         if (lookup_warmed && !(pr->huge ? atomic_load(&pr->state) == 1 : built(&pr->state, pr))) {
             (stat_skipped++, g_skip_why[8]++);
+            if (atomic_load(&pr->state) == 0) hold_hole();
             return;
         }
         // (the start-up warm-up still going in the background: the slot claimed under its lock, found again there -
@@ -10971,9 +11002,10 @@ static void draw_(CmdRec *r, bool indexed) {
 have_pipe:
     if (!(pr->huge || pp->async_link ? atomic_load(&pp->state) == 1 : built(&pp->state, pr))) {
         (stat_skipped++, g_skip_why[10]++);
+        bool hole = atomic_load(&pp->state) == 0 && hold_hole();
         static int log_skips = -1;  // (RECOMP_LOG_SKIPPED, as above: the program is ready, its pipeline isn't)
         if (log_skips < 0) log_skips = getenv("RECOMP_LOG_SKIPPED") && atoi(getenv("RECOMP_LOG_SKIPPED"));
-        if (log_skips) LOG("[draw] frame %llu skipped, pipeline building: vs=%llx fs=%llx (%d color%s)\n", (unsigned long long)renderer_present_count(),
+        if (log_skips) LOG("[draw] frame %llu%s skipped, pipeline building: vs=%llx fs=%llx (%d color%s)\n", (unsigned long long)renderer_present_count(), hole ? " (not shown)" : "",
                            (unsigned long long)pr->code[0], (unsigned long long)pr->code[1], st.rt.ncolor, st.rt.depth ? " + depth" : "");
         return;
     }
@@ -13898,6 +13930,7 @@ void backend_execute(uint64_t handle) {
     plat_sample_this_thread(SDL_GetTicks());  // (RECOMP_SAMPLE: profiling, stamped as the [vk] stats lines)
     if (interp_list_submitted(handle)) interp_frame_state_save(&st, sizeof st);
     PROF_T0();
+    uint64_t exec_t0 = SDL_GetTicksNS();
     static int prefetch = -1;  // RECOMP_PREFETCH=0: off
     if (prefetch < 0) { const char *e = getenv("RECOMP_PREFETCH"); prefetch = !e || atoi(e) != 0; }
     // The walk over the whole list only finds programs it hasn't seen: none once a scene's programs were all bound
@@ -13919,7 +13952,7 @@ void backend_execute(uint64_t handle) {
     g_item_active = false;
     if (dq_on) dq_publish();  // (the frame's last packets: nothing waits unpublished between frames)
     PROF_ADD(prof_exec);
-    if (prof) cum_exec += SDL_GetTicksNS() - prof_t0_;
+    cum_exec += SDL_GetTicksNS() - exec_t0;
     static int sync_submit = -1;
     if (sync_submit < 0) sync_submit = getenv("RECOMP_SYNC_SUBMIT") ? 1 : 0;
     renderer_submit();

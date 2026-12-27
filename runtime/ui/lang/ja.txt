@@ -479,6 +479,8 @@ How bright the HUD, the game's menus and this menu are. Lower it if they glare n
 SDR gamma emulation ||| SDRガンマを再現
 On: the game's colors as an SDR display shows them (gamma 2.2) - its intended contrast, deeper shadows. Off: the sRGB curve - lifted, grayer shadows. ||| オン: SDRディスプレイでの見え方（ガンマ2.2）でゲームの色を表示。意図されたコントラストで、影が深くなります。オフ: sRGBカーブ。影が浮いて灰色っぽくなります。
 Shadows ||| シャドウ
+Motion blur ||| モーションブラー
+What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| マップでカメラが回るときなど、動くものがやわらかくぶれます。オフ：常にくっきり。オリジナル：Switchと同じ。高：同じぶれをよりなめらかに（グラフィックカードの負荷が増えます）。すぐに反映されます。
 Bloom ||| ブルーム
 Calibrate HDR ||| HDRを調整
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| 3つのステップでHDRをディスプレイに合わせます。ディスプレイの最大輝度、ゲームの明るさ、メニューの明るさです。

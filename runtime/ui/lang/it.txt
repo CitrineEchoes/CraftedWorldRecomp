@@ -479,6 +479,8 @@ How bright the HUD, the game's menus and this menu are. Lower it if they glare n
 SDR gamma emulation ||| Emulazione gamma SDR
 On: the game's colors as an SDR display shows them (gamma 2.2) - its intended contrast, deeper shadows. Off: the sRGB curve - lifted, grayer shadows. ||| Attiva: i colori del gioco come li mostra uno schermo SDR (gamma 2,2), con il contrasto voluto e ombre più profonde. Disattiva: la curva sRGB, con ombre più chiare e grigie.
 Shadows ||| Ombre
+Motion blur ||| Sfocatura di movimento
+What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| Ciò che si muove lascia una scia morbida, come quando la telecamera gira sulla mappa. Disattivato: sempre nitido. Originale: come su Switch. Alto: la stessa scia, più morbida; richiede di più alla scheda grafica. Cambia subito.
 Bloom ||| Bagliore
 Calibrate HDR ||| Calibra HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Tre passaggi che regolano l'HDR sul tuo schermo: fin dove arriva la sua luminosità, quanto è luminoso il gioco e quanto lo sono i menu.

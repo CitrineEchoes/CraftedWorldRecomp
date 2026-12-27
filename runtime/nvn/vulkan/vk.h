@@ -124,6 +124,7 @@ typedef struct TexBackend {
                             // floats for its RGB10A2 screen targets): uploads and readbacks convert through a blit. 0: format
     bool debandable;        // one of those targets: half floats while vk_deband() (or the HDR picture: vk_hdr_picture)
     bool hdr_able;          // the game's window texture, which can take half floats for HDR (textures.c create_image)
+    bool listed;            // made with a list of the formats it may be seen in (textures.c format_list_for)
     bool hdr_window;        // ... and has them: the highlights above white reach the window (translate.c rt_kind 4)
     uint64_t mem_bytes;     // its memory, counted in vk_tex_memory by kind (mem_kind: 0 scaled targets, 1 shadow maps,
     uint8_t mem_kind;       // 2 the rest: the menu's memory estimates)

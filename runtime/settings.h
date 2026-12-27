@@ -74,6 +74,7 @@ extern const GameLanguage g_game_languages[N_GAME_LANGUAGES];
 enum { FG_OFF, FG_FSR, FG_DLSS, FG_COUNT };  // (frame_gen: AMD FSR - fsr3_sdk.c; NVIDIA DLSS - sl_glue.cpp)
 enum { AUDIO_OUT_AUTO, AUDIO_OUT_STEREO, AUDIO_OUT_SURROUND, AUDIO_OUT_COUNT };  // (audio_output: Auto = 5.1 when the device has 6+ channels)
 
+enum { MBLUR_OFF, MBLUR_GAME, MBLUR_HIGH, MBLUR_COUNT };  // motion_blur
 enum { YSHADOW_OFF, YSHADOW_LOW, YSHADOW_GAME, YSHADOW_SHARP, YSHADOW_SOFT, YSHADOW_COUNT };  // (Yoshi) yoshi_shadows
 typedef struct {
     int window_mode, display_resolution;
@@ -137,7 +138,7 @@ typedef struct {
     int spin_pad, spin_key;  // the spin throw: the left stick turned a full circle and the throw pressed (hle/input.c)
     int shot_pad, shot_key;  // a screenshot of the window, saved as a PNG in the screenshots folder (platform)
     int amiibo;              // the virtual amiibo figure (runtime/hle/nfp.c k_figures; 0: none - no NFC reader)
-    bool motion_blur;        // the game's blur while the camera turns (on: as the Switch; off: exec.c draw_, the HDR composite)
+    int motion_blur;         // MBLUR_*: the game's blur of what moves, as on the camera's turns in the map (hle/yoshi.c ym_settings)
     int fov;                 // field of view, percent of the game's (100-150; wider in tan space)
     int shadow_soft;         // Shadow edges: 0 as the Switch, 1 soft (each shadow-map compare averaged: translate.c softShadow)
     bool snapshot_full_rate; // Snapshot Mode not held to 30 FPS (nvn/objects.c nvnQueuePresentTexture, #123)

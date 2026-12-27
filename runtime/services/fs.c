@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -22,6 +23,7 @@
 
 const char *g_save_dir = "save";
 static int romfs_fd = -1;
+_Atomic uint64_t g_fs_read_ns, g_fs_read_bytes;  // (the game's files: exec.c, [hitch])
 
 // ------------------------------------------------------------------ RomFS file index (offset -> path)
 // Lets the runtime see which game files are being streamed (e.g. which level is loading).
@@ -289,8 +291,11 @@ static void storage(Service *s, IpcReq *req, IpcResp *resp) {
         IpcBuf *b = out_buf(req, 0);
         if (!b) { resp->result = MAKE_RESULT(2, 6001); break; }
         if (size > b->size) size = b->size;
+        uint64_t t0 = plat_now_ns();
         ssize_t n = st->dlc ? pread(st->fd, (uint8_t *)(uintptr_t)b->addr, size, (off_t)off)
                             : romfs_read(st->fd, (uint8_t *)(uintptr_t)b->addr, size, off);
+        atomic_fetch_add(&g_fs_read_ns, plat_now_ns() - t0);
+        if (n > 0) atomic_fetch_add(&g_fs_read_bytes, (uint64_t)n);
         if (n < 0) LOG("[fs] storage read failed at %llx: %s\n", off, strerror(errno));
         if (st->dlc) break;
         {

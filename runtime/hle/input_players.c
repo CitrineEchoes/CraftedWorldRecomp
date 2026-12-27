@@ -187,6 +187,20 @@ static void test_frame(void) {
                 LOG("[p34-test] plugged in again\n");
             }
             if (!open[i]) continue;
+            if (getenv("RECOMP_P34_KEYS")) {  // (by hand, with three of them: the keyboard's 8, 9 and 0 are their A; on the players' screen, L + R to join)
+                static const SDL_Scancode keys[4] = { SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_7 };
+                static bool in[4];
+                bool down = SDL_GetKeyboardState(NULL)[keys[i]];
+                if (!joined) in[i] = false;
+                bool join = joined && !in[i];
+                static bool was[4];
+                if (was[i] && !down && join) in[i] = true;
+                was[i] = down;
+                SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, down && join);
+                SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, down && join);
+                SDL_SetJoystickVirtualButton(open[i], SDL_GAMEPAD_BUTTON_EAST, down && !join);
+                continue;
+            }
             bool lr = joined && joined < most && f >= joining + 30 + 40 * i && f < joining + 42 + 40 * i;
             long since = f - full - (test_ids[2 + i] == input_primary_id() ? 60 : 20);
             // (RECOMP_P34_PRESS=<frame>:<which of them, from 0>:<SDL button's number>:<frames>,...: their buttons outside that screen)

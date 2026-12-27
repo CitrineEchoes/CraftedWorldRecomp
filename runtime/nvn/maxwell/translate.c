@@ -71,6 +71,8 @@ typedef struct {
     uint32_t in_attr_mask, out_attr_mask;
     uint32_t vs_in_comp[32];
     bool bokeh;          // (blur_main)
+    int light;           // (unlit_exits: 1 + which)
+    uint64_t log_hash;   // (RECOMP_LOG_FS_HASH: written into the GLSL too)
     bool local_dyn;      // (LDL / STL at an address only the running program knows, or part of a word)
     int local_words;     // (else: the words at fixed addresses, up to the last one used)
     bool uses_branches, uses_cc, uses_local, uses_shared, uses_vid, uses_iid, uses_frag_coord, uses_front_facing, uses_lane;
@@ -106,6 +108,7 @@ typedef struct {
     const uint8_t *label;    // per instruction: a branch target (block start), during the translation loop
     bool ordered;            // GLSL, many blocks: `if (pc == n)` blocks in code order instead of the switch (see there)
     uint32_t nblocks;        // (ordered) the number of blocks
+    bool forward;            // (ordered) every jump goes forward: one pass over the blocks, no loop around them
     const uint32_t *pop_to;  // GLSL, static stacks (resolve_stacks): each SYNC / BRK / CONT's one target; NULL: the stacks
     const struct BrxTab *brx_tab;  // GLSL: the bounded BRX whose targets the compiler constants give (brx_table)
     int nbrx;
@@ -2435,12 +2438,27 @@ static void glsl_rewrite(Ctx *c, Str *o, const char *src) {
     }
 }
 
+// min, max and clamp where a NaN loses, as Maxwell's: GLSL's own leave it open, SPIR-V's NMin / NMax / NClamp don't. Written
+// with isnan() they were a quarter of what a pixel cost on AMD (a shadow pass for a Legion Go 2: 617 instructions -> 419).
+// RECOMP_NATIVE_MINMAX=0 (tests): with isnan().
+static const char glsl_minmax[] =
+    "spirv_instruction(set = \"GLSL.std.450\", id = 79) float fmin(float a, float b);\n"
+    "spirv_instruction(set = \"GLSL.std.450\", id = 80) float fmax(float a, float b);\n"
+    "spirv_instruction(set = \"GLSL.std.450\", id = 81) float nclamp(float x, float lo, float hi);\n"
+    "float saturate(float x) { return nclamp(x, 0.0f, 1.0f); }\n"
+    "vec2 saturate(vec2 x) { return vec2(saturate(x.x), saturate(x.y)); }\n";
+static const char glsl_minmax_isnan[] =
+    "float saturate(float x) { return isnan(x) ? 0.0f : clamp(x, 0.0f, 1.0f); }\n"
+    "float fmin(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : min(a, b)); }\n"
+    "float fmax(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : max(a, b)); }\n"
+    "vec2 saturate(vec2 x) { return vec2(saturate(x.x), saturate(x.y)); }\n";
 static const char glsl_prelude[] =
     "#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require\n"
     "#extension GL_KHR_shader_subgroup_basic : require\n"
     "#extension GL_KHR_shader_subgroup_shuffle : require\n"
     "#extension GL_KHR_shader_subgroup_shuffle_relative : require\n"
     "#extension GL_EXT_texture_shadow_lod : require\n"
+    "#extension GL_EXT_spirv_intrinsics : require\n"
     "#define cbr(cb, off) cb[min((off) >> 4, uint(cb.length() - 1))][((off) >> 2) & 3u]\n"
     "uint as_u(float x) { return floatBitsToUint(x); }\n"
     "uint as_u(uint x) { return x; }\n"
@@ -2454,11 +2472,6 @@ static const char glsl_prelude[] =
     "int sx8(int v) { return bitfieldExtract(v, 0, 8); }\n"
     "int sx16(uint v) { return bitfieldExtract(int(v), 0, 16); }\n"
     "int sx16(int v) { return bitfieldExtract(v, 0, 16); }\n"
-    // MSL semantics: saturate(NaN) = 0, fmin/fmax return the non-NaN operand
-    "float saturate(float x) { return isnan(x) ? 0.0f : clamp(x, 0.0f, 1.0f); }\n"
-    "vec2 saturate(vec2 x) { return vec2(saturate(x.x), saturate(x.y)); }\n"
-    "float fmin(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : min(a, b)); }\n"
-    "float fmax(float a, float b) { return isnan(a) ? b : (isnan(b) ? a : max(a, b)); }\n"
     "uint clz(uint v) { return v == 0u ? 32u : uint(31 - findMSB(v)); }\n"
     "uint popcount(uint v) { return uint(bitCount(v)); }\n"
     "uint mulhi(uint a, uint b) { uint hi, lo; umulExtended(a, b, hi, lo); return hi; }\n"
@@ -2514,6 +2527,45 @@ static void strip_texture_reads(Str *body) {
 }
 
 // Declarations + entry point around the (rewritten) body; mirrors the MSL assembly in maxwell_translate.
+// (Yoshi 1.0.1) Unreal's lights, by their code: a pixel whose shadow mask is 0 already gets nothing from the light, yet they
+// marched its contact shadow (8 depth reads) and worked its shading out, to multiply all of it by 0. `after`: the line that
+// has both terms, surface and through the material. Shading model 7 (hair) writes the second one again: left alone. Each was
+// run with random inputs: 0 in every output whenever both are. RECOMP_UNLIT_EXIT=0 (tests): off.
+static const struct { uint64_t hash; const char *after, *surface, *through, *model; } unlit_exits[] = {
+    {0x05ac5dff4e08b76dull, "r43 = r38;", "r29", "r38", "r13"},
+    {0x70dfc2a83d5d1cc2ull, "r43 = r38;", "r29", "r38", "r13"},
+    {0x5f967476a5b898f0ull, "r46 = r41;", "r43", "r41", "r19"},
+    {0xf96b830b9e96c259ull, "r46 = r41;", "r43", "r41", "r19"},
+    {0xe6adbfbb0cc4fea6ull, "r45 = r42;", "r41", "r42", "r19"},
+    {0x43d1f337ed11fdc1ull, "r40 = r36;", "r37", "r36", "r13"},
+    {0x77ef02d95be2e8e9ull, "r38 = r36;", "r37", "r36", "r13"},
+    {0x28fa1bf59eb847f2ull, "r42 = as_u((as_f(r47) * as_f(r42)));", "r42", "r41", "r18"},
+    {0xacb232cd163ba603ull, "r38 = r9;", "r8", "r9", "r20"},
+    {0xbee833a2b0a30b4aull, "r38 = r9;", "r8", "r9", "r20"},
+};
+static int unlit_exit_for(uint64_t hash) {
+    static int on = -1;
+    if (on < 0) on = !getenv("RECOMP_UNLIT_EXIT") || atoi(getenv("RECOMP_UNLIT_EXIT"));
+    for (size_t i = 0; on && i < sizeof unlit_exits / sizeof *unlit_exits; i++)
+        if (unlit_exits[i].hash == hash) return (int)i + 1;
+    return 0;
+}
+// The program's body with the exit in it; as it was if the line isn't there exactly once
+static void unlit_exit(Str *body, int which) {
+    char line[96];
+    snprintf(line, sizeof line, " %s\n", unlit_exits[which - 1].after);
+    char *at = body->buf ? strstr(body->buf, line) : NULL;
+    if (!at || strstr(at + 1, line)) { fprintf(stderr, "[shader] a light's exit found no place (%d)\n", which); return; }
+    at += strlen(line);
+    Str o = {0};
+    sp(&o, "%.*s", (int)(at - body->buf), body->buf);
+    sp(&o, "    if (as_f(%s) == 0.0f && as_f(%s) == 0.0f && %s != 7u) { r0 = 0u; r1 = 0u; r2 = 0u; r3 = 0u; exit_now = true; pc = 0xFFFFFFFFu; break; }\n",
+       unlit_exits[which - 1].surface, unlit_exits[which - 1].through, unlit_exits[which - 1].model);
+    sp(&o, "%s", at);
+    free(body->buf);
+    *body = o;
+}
+
 static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     ShaderInfo *info = c->info;
     const ShaderKey *key = c->key;
@@ -2530,11 +2582,15 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     int set = stage == STAGE_FRAGMENT ? 1 : 0;
     Str s = {0};
     sp(&s, "#version 460\n");
+    static int native = -1;
+    if (native < 0) native = !getenv("RECOMP_NATIVE_MINMAX") || atoi(getenv("RECOMP_NATIVE_MINMAX"));
     if (c->uses_vote) sp(&s, "#extension GL_KHR_shader_subgroup_ballot : require\n");
     if (stage == STAGE_VERTEX && key && key->layer_from_last && c->out_attr_mask) info->writes_layer = true;
     if (info->writes_layer) sp(&s, "#extension GL_ARB_shader_viewport_layer_array : require\n");
     if (c->uses_buf_images) sp(&s, "#extension GL_EXT_shader_16bit_storage : require\n#extension GL_EXT_shader_explicit_arithmetic_types_int16 : enable\n");
     sp(&s, "%s", glsl_prelude);
+    sp(&s, "%s", native ? glsl_minmax : glsl_minmax_isnan);
+    if (c->log_hash) sp(&s, "// fs-hash %016llx\n", (unsigned long long)c->log_hash);
     for (int i = 0; i < 18; i++) {
         if (!(info->cbuf_mask & (1u << i))) continue;
         uint32_t n = info->cbuf_size[i] / 16;
@@ -3010,7 +3066,10 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
         static long guard = -1;
         if (guard < 0) { const char *e = getenv("RECOMP_SHADER_GUARD"); guard = e && atol(e) > 0 ? atol(e) : 100000; }
         if (hack & 1) sp(&s, "  if (false)\n");
-        if (c->ordered) {  // (AMD without the loop: 75 s instead of 31)
+        if (c->light && c->ordered) unlit_exit(&body, c->light);
+        if (c->forward) {
+            sp(&s, "  {\n%s  } while (false); }\n  }\n", body.buf ? body.buf : "");
+        } else if (c->ordered) {  // (AMD without the loop: 75 s instead of 31)
             sp(&s, "  for (uint guard = 0u; guard < %ldu; guard++) {\n", guard);
             sp(&s, "%s", body.buf ? body.buf : "");
             sp(&s, "  } while (false); }\n  if (exit_now || pc >= %uu) break;\n  }\n", c->nblocks);
@@ -3369,10 +3428,12 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
             {   // RECOMP_LOG_FS_HASH=1 (finding a shader for a flag like these): each fragment shader's hash and size
                 static int lg = -1;
                 if (lg < 0) lg = getenv("RECOMP_LOG_FS_HASH") != NULL;
+                if (lg) c->log_hash = hash;
                 if (lg) fprintf(stderr, "[fs-hash] %016llx extent 0x%zx first %08x %08x\n", (unsigned long long)hash, ext,
                                 *(const uint32_t *)(blob + 0x80), *(const uint32_t *)(blob + 0x84));
             }
             c->bokeh = blur_merge() && hash == 0xca59f79dc63e44f3ull;  // (Yoshi 1.0.1: blur_shape)
+            c->light = unlit_exit_for(hash);
             c->far_smooth = hash == 0x5e59c94e801f4d6cull;  // the distant view's G-buffer shader: 1.4.1
         }
         c->hud_smooth = c->glsl && key->hud_filter;
@@ -3473,6 +3534,26 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
         long ordered_min = ordered_env != 1000000 ? ordered_env : maxwell_buffer_fetch ? 8 : 256;
         c->ordered = ordered_min > 0 && next >= ordered_min;
         c->nblocks = next;
+        // Every jump forward (Unreal's lights: always): the blocks need no loop around them. With it each register was a
+        // value carried from pass to pass: the opening's night light, for a Legion Go 2 (RADV): 2,882 instructions -> 2,487,
+        // half the copies, 72 registers -> 64. Then fewer blocks are worth it too. Not a program of 256 blocks or more: AMD's
+        // compiler took 75 s without the loop, 31 with it. RECOMP_FORWARD_BLOCKS=0: the loop always.
+        static int forward_env = -1;
+        if (forward_env < 0) forward_env = !getenv("RECOMP_FORWARD_BLOCKS") || atoi(getenv("RECOMP_FORWARD_BLOCKS"));
+        if (forward_env && maxwell_buffer_fetch && c->pop_to && ordered_min > 0 && next < 256) {
+            c->forward = true;
+            for (size_t i = 0; i < end && c->forward; i++) {
+                if (i % 4 == 0) continue;
+                uint64_t w = ((const uint64_t *)code)[i];
+                if ((w & 0xfff0000000000000ull) == 0xe240000000000000ull)  // BRA
+                    c->forward = !(w & 0x20) && norm_target((int64_t)(i * 8) + 8 + sbits(w, 20, 24)) / 8 > (int64_t)i;
+                else if ((w & 0xfff8000000000000ull) == 0xf0f8000000000000ull || (w & 0xfff0000000000000ull) == 0xe340000000000000ull ||
+                         (w & 0xfff0000000000000ull) == 0xe350000000000000ull)  // SYNC, BRK, CONT
+                    c->forward = c->pop_to[i] > i * 8;  // (0xFFFFFFFF, never reached: ends the program)
+            }
+            if (nbrx) c->forward = false;  // (a BRX's table isn't checked)
+            if (c->forward) c->ordered = true;
+        }
     }
     // GLSL: a forward BRA over code that holds no label becomes an if block around that code, closed right before the
     // target's case label, instead of a round trip through the switch (state machine). Nested ones end at the same

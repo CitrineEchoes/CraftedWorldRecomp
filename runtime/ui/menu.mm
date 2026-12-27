@@ -1758,6 +1758,9 @@ static void yoshi_effects_rows(void) {
     opt_toggle("Background blur", &g_settings.background_blur, true,
                "The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: "
                "everything is sharp. Changes at once.");
+    static const char *mb[] = {"Off", "Original", "High"};
+    opt_choice("Motion blur", &g_settings.motion_blur, mb, MBLUR_COUNT, MBLUR_GAME,
+               "What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once.", false);
     opt_toggle("Bloom", &g_settings.glow, true, "The soft glow around bright things, such as the coins. Changes at once.");
     opt_toggle("Vignette", &g_settings.vignette, true,
                "The game darkens the corners of the picture. Off: the same brightness everywhere. Changes at once.");

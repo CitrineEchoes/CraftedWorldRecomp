@@ -68,7 +68,7 @@ Settings g_settings = {
     .fsr1_sharpness = 90,
     .aspect = ASPECT_AUTO,
     .deband = true,
-    .motion_blur = true,  // (as the Switch)
+    .motion_blur = MBLUR_GAME,
     .hud_quality = 0,  // (Switch: as the game draws it. The 0.4.4 sharpening, hud_sharpen, made the art look aliased - owner 2026-11-21)
     .hud_edges = 100, .antialias = AA_FXAA,  // (the game's own: owner 2026-12-23)
     .rumble = true,
@@ -453,7 +453,10 @@ void settings_load(void) {
             for (int i = 0; i < YSHADOW_COUNT; i++) if (!strcmp(val, YSHADOW_NAMES[i])) g_settings.yoshi_shadows = i;
         }
         else if (!strcmp(key, "deband")) g_settings.deband = atoi(val) != 0;
-        else if (!strcmp(key, "motion_blur")) g_settings.motion_blur = atoi(val) != 0;
+        else if (!strcmp(key, "motion_blur")) {
+            int v = atoi(val);
+            g_settings.motion_blur = v >= 0 && v < MBLUR_COUNT ? v : MBLUR_GAME;
+        }
         else if (!strcmp(key, "fov")) g_settings.fov = atoi(val) < 70 ? 70 : atoi(val) > 150 ? 150 : atoi(val);
         else if (!strcmp(key, "shadow_soft")) g_settings.shadow_soft = atoi(val) != 0;
         else if (!strcmp(key, "snapshot_full_rate")) g_settings.snapshot_full_rate = atoi(val) != 0;
@@ -853,7 +856,7 @@ bool settings_restore_switch(char *backup, size_t backup_size) {
     g_settings = g_first_start;
     g_settings.wide_view = false;
     g_settings.background_blur = g_settings.glow = g_settings.vignette = true;
-    g_settings.sharpen = 0, g_settings.yoshi_shadows = YSHADOW_GAME;
+    g_settings.sharpen = 0, g_settings.yoshi_shadows = YSHADOW_GAME, g_settings.motion_blur = MBLUR_GAME;
     g_settings.deband = false;
     // the player's own
 #define KEEP(f) g_settings.f = keep.f

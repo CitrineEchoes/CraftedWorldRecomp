@@ -627,7 +627,7 @@ void yoshi_goal_place(Cpu *c, GuestFn orig) {
         memcpy(end[i], (void *)(uintptr_t)(out + 0x10), sizeof end[i]);
         *c = keep;
     }
-    float f = 0.75f * (float)(many - 1 - 2 * which);
+    float f = 0.82f * (float)(many - 1 - 2 * which);  // (more, and the stars at the sides cover the first and the last)
     for (int k = 0; k < 3; k++) at[k] = (end[0][k] + end[1][k]) / 2 + (end[0][k] - end[1][k]) / 2 * f;
     memcpy((void *)(uintptr_t)(out + 0x10), at, sizeof at);
 }
@@ -877,7 +877,7 @@ void yoshi_solar_car(Cpu *c, GuestFn orig) {
 // players' stay hidden. For each it makes a model controller (+0x5c8, how many at +0x5d0: the colour, the shoes), emptied as
 // the scene ends. Players 3 and 4 get a copy of the second's and the first's: an actor with the same mesh that takes its pose
 // and its place, set off by what puts them in a second row, as the camera first sees it
-typedef struct { uint64_t demo, from[2], copy[2], aside; float off[2][3]; bool begun, placed, left; } SceneCopies;
+typedef struct { uint64_t demo, from[2], copy[2], aside; float off[2][3]; int by[2]; bool begun, placed, left; } SceneCopies;
 static SceneCopies scenes[4];
 #define SCENE_NEAR 500.0f  // (a close shot is made for those of the scene: the copies would stand in its way)
 // (after 0x7000625d70, which finds the scene's Yoshis: tools/gen.py wraps it)
@@ -970,6 +970,7 @@ static void scene_other(Cpu *c, uint64_t demo, uint64_t ctrl) {  // (the first Y
         return;
     }
 }
+static uint64_t player_choice(Cpu *c, int id, uint64_t *yoshis);
 static bool scene_seen(Cpu *c, uint64_t mesh) { return !(*(uint8_t *)(uintptr_t)(outer(mesh) + 0x84) & 1) && ask(c, rd(rd(mesh) + 0x438), mesh, 0) & 1; }
 static void scene_frame(Cpu *c) {
     for (int i = 0; i < 4; i++) {
@@ -1016,9 +1017,17 @@ static void scene_frame(Cpu *c) {
         if (!s->placed && seen[0] && seen[1]) {
             float dx = b[0] - a[0], dy = b[1] - a[1], d = sqrtf(dx * dx + dy * dy);
             if (d > 1 && cam) {
-                float w = d < 120 ? 120 : d > 260 ? 260 : d, ux = dx / d, uy = dy / d, px = -uy, py = ux;
-                if (px * (a[0] - eye[0]) + py * (a[1] - eye[1]) < 0) px = -px, py = -py;  // (away from the camera)
-                for (int k = 0; k < 2; k++) s->off[k][0] = px * 130 - ux * w / 2, s->off[k][1] = py * 130 - uy * w / 2, s->off[k][2] = 0;
+                float w = 180, ux = dx / d, uy = dy / d;
+                // One row (owner 2026-12-26), wide enough for costumes: 3 beside the first and 4 beside the second; both behind
+                // the last one where they go along it (the gem comes down before the first). The camera takes them in: yoshi_scene_fit
+                const float *q = (float *)(uintptr_t)(s->from[1] + 0x180);
+                float along = ux * 2 * (q[0] * q[1] - q[3] * q[2]) + uy * (1 - 2 * (q[0] * q[0] + q[2] * q[2]));  // (a figure looks to its Y)
+                for (int k = 0; k < 2; k++) {
+                    int by = along > 0.6f ? 0 : along < -0.6f ? 1 : k;  // (beside the first or the second)
+                    float far = fabsf(along) <= 0.6f ? 1 : (float)(k + 1), way = by ? far : -far;
+                    s->by[k] = by, s->off[k][0] = ux * w * way, s->off[k][1] = uy * w * way, s->off[k][2] = 0;
+                }
+                LOG("[3p] they look %.2f along the row\n", along);
                 s->placed = true;
                 LOG("[3p] the scene's Yoshis: %.0f %.0f %.0f, %.0f %.0f %.0f; seen from %.0f %.0f %.0f; off %.0f %.0f\n", a[0], a[1], a[2], b[0], b[1], b[2], eye[0], eye[1], eye[2], s->off[0][0], s->off[0][1]);
             }
@@ -1027,7 +1036,7 @@ static void scene_frame(Cpu *c) {
             uint64_t mesh = rd(s->copy[k] + 0x160);
             static _Alignas(16) float at[12];
             memcpy(at, (void *)(uintptr_t)(s->from[k] + 0x180), sizeof at);
-            for (int v = 0; v < 3; v++) at[4 + v] += s->off[k][v];
+            for (int v = 0; v < 3; v++) at[4 + v] = (s->by[k] ? b : a)[v] + s->off[k][v];  // (the pose of the one, beside the other: no twins side by side)
             float ex = at[4] - eye[0], ey = at[5] - eye[1], ez = at[6] - eye[2], far = sqrtf(ex * ex + ey * ey + ez * ez);
             static int nlog;
             if (getenv("RECOMP_YOSHI_FAR") && nlog++ % 60 == 0) LOG("[far] %.0f\n", far);
@@ -1036,6 +1045,181 @@ static void scene_frame(Cpu *c) {
             *c = keep;
             ask(c, rd(rd(s->copy[k]) + 0x2c0), s->copy[k], !(seen[k] && s->placed && far > SCENE_NEAR));  // SetActorHiddenInGame
         }
+    }
+}
+// RECOMP_YOSHI_COSTUME=<name>[,<name>...]|? (tests): all four wear that costume (one each, if so many); ?: the game's costumes
+static void test_costume(Cpu *c) {
+    static const char *spec;
+    static int n;
+    if (!n++) spec = getenv("RECOMP_YOSHI_COSTUME");
+    if (!spec || n % 30 || !world()) return;
+    uint64_t data = ask(c, 0x7000616868ull, world(), 0), save = obj_ok(data) ? ask(c, 0x7000019b94ull, data, 0) : 0;
+    if (*spec == '?') {
+        static bool told;
+        for (uint32_t i = 0; !told && n > 1140 && i < rd32(YP_OBJECTS + 0xc); i++) {
+            uint64_t t = rd(rd(YP_OBJECTS) + 24ull * i);  // (a UDataTable: its rows +0x30, {FName, row, hash} each)
+            if (!obj_ok(t) || !strstr(class_of(t), "DataTable") || !strstr(name_of(t), "ccessor") || !obj_ok(rd(t + 0x30))) continue;
+            LOG("[costume] %s %s: %u rows\n", class_of(t), name_of(t), rd32(t + 0x38));
+            for (uint32_t k = 0; k < rd32(t + 0x38) && k < 400; k++) LOG("[costume] %s_%d\n", text_of(rd32(rd(t + 0x30) + 24ull * k)), (int)rd32(rd(t + 0x30) + 24ull * k + 4) - 1);
+        }
+        if (n > 1140) {
+            told = true;
+        }
+        return;
+    }
+    if (!obj_ok(save) || rd32(save + 0x30) < 1) return;
+    char list[256], *at = list, *one[4] = { 0 };
+    int many = 0;
+    snprintf(list, sizeof list, "%s", spec);
+    while (many < 4 && (one[many] = strsep(&at, ","))) many++;
+    for (uint32_t k = 0; k < rd32(save + 0x30) && k < 4; k++) {
+        static uint64_t name[4];
+        if (!name[k]) {
+            Cpu keep = *c;
+            c->x[0] = (uint64_t)(uintptr_t)&name[k], c->x[1] = (uint64_t)(uintptr_t)one[k % (uint32_t)many], c->x[2] = 1;
+            guest_call(c, 0x7000c2e248ull);  // (FName)
+            *c = keep;
+        }
+        uint64_t *choice = (uint64_t *)(uintptr_t)(rd(save + 0x28) + 24ull * k);
+        if (choice[1] != name[k]) LOG("[costume] player %u: %s_%d %llx -> %s\n", k + 1, text_of((uint32_t)choice[1]), (int)(choice[1] >> 32) - 1, (unsigned long long)choice[2], one[k % (uint32_t)many]), choice[1] = name[k];
+    }
+}
+// The map has two Yoshis (WorldMapYoshi_C): player 1's, who is moved, and player 2's, who follows. For players 3 and 4 two
+// figures more, only to be seen, go in line behind: they take player 2's pose and walk where it has walked
+#define MAP_TRAIL 256
+static struct { uint64_t world, mesh[2], copy[2]; float at[MAP_TRAIL][3], now[2][3], stood[2][3], gap; int n, wait, still; bool left; } map_line;
+static void map_trail_begins(const float *a, const float *b) {  // (as if they had come in a straight line)
+    for (int k = 0; k < 4; k++) for (int v = 0; v < 3; v++) map_line.at[k][v] = b[v] + (b[v] - a[v]) * (float)(3 - k);
+    map_line.n = 4;
+}
+static void map_behind(float d, float *out) {  // (so far behind player 2, along its way)
+    for (int k = map_line.n - 1; k > 0; k--) {
+        const float *p = map_line.at[k], *q = map_line.at[k - 1];
+        float l = sqrtf((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]));
+        if (l >= d && l > 0) { for (int v = 0; v < 3; v++) out[v] = p[v] + (q[v] - p[v]) * d / l; return; }
+        d -= l;
+    }
+    memcpy(out, map_line.at[0], 12);
+}
+static void map_frame(Cpu *c) {
+    int want = 2 + input_extra_wanted();
+    if (getenv("RECOMP_YOSHI_PLAYERS") && players_want > want) want = players_want;
+    uint64_t w = world();
+    if (!w || !strstr(name_of(w), "WorldMap")) { map_line.world = 0; return; }
+    if (w != map_line.world) memset(&map_line, 0, sizeof map_line), map_line.world = w;
+    if (map_line.copy[0] && (!alive(map_line.mesh[0]) || !alive(map_line.mesh[1]) || !alive(map_line.copy[0]) || (map_line.copy[1] && !alive(map_line.copy[1])))) {
+        for (int k = 0; k < 2; k++) if (map_line.copy[k] && alive(map_line.copy[k])) ask(c, rd(rd(map_line.copy[k]) + 0x2c0), map_line.copy[k], 1);
+        memset(&map_line, 0, sizeof map_line), map_line.world = w;
+    }
+    if (map_line.left) return;
+    if (!map_line.copy[0]) {
+        if (want < 3 || map_line.wait++ % 20) return;
+        uint64_t mesh[2] = { 0 }, kind = 0;
+        int many = 0;
+        uint32_t number[2] = { 0 };
+        for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+            uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+            if (!obj_ok(o)) continue;
+            if (!kind && !strcmp(class_of(o), "Class") && !strcmp(name_of(o), "SkeletalMeshActor")) kind = o;
+            if (strcmp(class_of(o), "CustomYoshiModelController") || strcmp(class_of(outer(o)), "WorldMapYoshi_C")) continue;
+            uint64_t m = ask(c, 0x7000dd78c0ull, o + 0x28, 0);
+            if (!obj_ok(m) || !obj_ok(rd(m + 0x6b8)) || !scene_seen(c, m)) continue;
+            if (many < 2) mesh[many] = m, number[many] = rd32(outer(o) + 0x1c);  // (its name's number: in the order they were made)
+            many++;
+        }
+        if (many != 2 || !kind) return;
+        if (number[0] > number[1]) { uint64_t t = mesh[0]; mesh[0] = mesh[1], mesh[1] = t; }
+        const float *a = (float *)(uintptr_t)(mesh[0] + 0x190), *b = (float *)(uintptr_t)(mesh[1] + 0x190);
+        float gap = sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+        if (gap < 5) return;  // (one in the other yet)
+        uint64_t yoshis, save;
+        player_choice(c, 1, &yoshis);
+        save = ask(c, 0x7000019b94ull, ask(c, 0x7000616868ull, w, 0), 0);
+        test_choices(c, yoshis, save);
+        map_line.mesh[0] = mesh[0], map_line.mesh[1] = mesh[1], map_line.gap = gap;
+        map_trail_begins(a, b);
+        for (int k = 0; k < 2; k++) map_behind(gap * (float)(k + 1), map_line.now[k]);
+        for (int k = 0; k < (want > 3 ? 2 : 1); k++) map_line.copy[k] = scene_copy(c, outer(mesh[1]), mesh[1], kind, 0, k + 3);
+        LOG("[3p] the map: %d figures more, %.0f apart (%.0f %.0f %.0f; %.0f %.0f %.0f)\n", want - 2, gap, a[0], a[1], a[2], b[0], b[1], b[2]);
+        if (!map_line.copy[0] || (want > 3 && !map_line.copy[1])) { map_line.left = true; return; }
+    }
+    const float *a = (float *)(uintptr_t)(map_line.mesh[0] + 0x190), *b = (float *)(uintptr_t)(map_line.mesh[1] + 0x190), *last = map_line.at[map_line.n - 1];
+    float step = sqrtf((b[0] - last[0]) * (b[0] - last[0]) + (b[1] - last[1]) * (b[1] - last[1]) + (b[2] - last[2]) * (b[2] - last[2]));
+    bool jump = step > map_line.gap * 3;  // (put somewhere else)
+    if (jump) map_trail_begins(a, b);
+    else if (step > map_line.gap / 20) {
+        const float *before = map_line.at[map_line.n - 2];
+        if ((b[0] - last[0]) * (last[0] - before[0]) + (b[1] - last[1]) * (last[1] - before[1]) < 0) {  // (it turned back: the line goes on its other side now)
+            float from[3];
+            memcpy(from, last, sizeof from);
+            for (int v = 0; v < 2; v++) from[v] = b[v] - (from[v] - b[v]) / step * map_line.gap;
+            from[2] = b[2];  // (level: its first step's slope would sink them)
+            map_trail_begins(from, b);
+        }
+        if (map_line.n == MAP_TRAIL) memmove(map_line.at[0], map_line.at[1], sizeof map_line.at[0] * (MAP_TRAIL - 1)), map_line.n--;
+        memcpy(map_line.at[map_line.n++], b, 12);
+    }
+    // (both stand: the line goes on from them, whatever way they came)
+    bool moved = memcmp(map_line.stood[0], a, 12) || memcmp(map_line.stood[1], b, 12);
+    memcpy(map_line.stood[0], a, 12), memcpy(map_line.stood[1], b, 12);
+    map_line.still = moved ? 0 : map_line.still + 1;
+    if (map_line.still == 3 && fabsf(a[0] - b[0]) + fabsf(a[1] - b[1]) > map_line.gap / 2) {
+        float from[3] = { a[0], a[1], b[2] };
+        map_trail_begins(from, b);
+    }
+    bool seen = scene_seen(c, map_line.mesh[1]);
+    for (int k = 0; k < 2 && map_line.copy[k]; k++) {
+        static _Alignas(16) float at[12];
+        memcpy(at, (void *)(uintptr_t)(map_line.mesh[1] + 0x180), sizeof at);
+        float to[3], *now = map_line.now[k], d = 0, most = map_line.gap / 14;  // (it runs there)
+        map_behind(map_line.gap * (float)(k + 1), to);
+        for (int v = 0; v < 3; v++) d += (to[v] - now[v]) * (to[v] - now[v]);
+        d = sqrtf(d);
+        for (int v = 0; v < 3; v++) now[v] = jump || d <= most ? to[v] : now[v] + (to[v] - now[v]) * most / d;
+        memcpy(at + 4, now, sizeof to);
+        Cpu keep = *c;
+        c->x[0] = rd(map_line.copy[k] + 0x160), c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0, c->x[4] = 1;
+        guest_call(c, 0x7001ef03d8ull);  // SetWorldTransform
+        *c = keep;
+        ask(c, rd(rd(map_line.copy[k]) + 0x2c0), map_line.copy[k], !(seen && k < want - 2));  // SetActorHiddenInGame
+    }
+}
+// A scene's camera, made for two: with players 3 and 4 in the scene and both of its own in the picture, it turns to the four
+// and opens, as little as it takes, so that none is cut (hle/yoshi.c yoshi_camera_view; v: place, pitch / yaw / roll)
+void yoshi_scene_fit(float *v, float *fov) {
+    static float eye[3];
+    static bool on;  // (the last picture was so)
+    bool same = on && fabsf(v[0] - eye[0]) + fabsf(v[1] - eye[1]) + fabsf(v[2] - eye[2]) < 60;  // (the same shot goes on)
+    on = false, memcpy(eye, v, sizeof eye);
+    if (players_want < 3 || *fov < 5 || *fov > 120) return;
+    const float rad = 3.14159265f / 180;
+    float cy = cosf(v[4] * rad), sy = sinf(v[4] * rad), cp = cosf(v[3] * rad), sp = sinf(v[3] * rad), T = tanf(*fov * rad / 2);
+    for (int i = 0; i < (int)(sizeof scenes / sizeof *scenes); i++) {
+        SceneCopies *s = &scenes[i];
+        if (!s->demo || !s->placed || s->left || !s->copy[0] || !alive(s->copy[0]) || !alive(s->from[0]) || !alive(s->from[1])) continue;
+        float lo = 0, hi = 0;
+        bool in = true;
+        for (int k = 0; k < 4 && in; k++) {
+            uint64_t mesh = k < 2 ? s->from[k] : s->copy[k - 2] && alive(s->copy[k - 2]) ? rd(s->copy[k - 2] + 0x160) : 0;
+            if (!mesh) continue;
+            if (*(uint8_t *)(uintptr_t)(outer(mesh) + 0x84) & 1) { in = false; break; }  // (hidden)
+            const float *p = (float *)(uintptr_t)(mesh + 0x190);
+            float dx = p[0] - v[0], dy = p[1] - v[1], dz = p[2] + 60 - v[2];
+            float ahead = (dx * cy + dy * sy) * cp + dz * sp, side = dy * cy - dx * sy;
+            if (ahead < 80) { in = false; break; }
+            float t = side / ahead, half = 75 / ahead;  // (its width, with room for a costume)
+            if (k < 2 && fabsf(t) > (same ? T * 2.5f : T)) in = false;
+            if (t - half < lo) lo = t - half;
+            if (t + half > hi) hi = t + half;
+        }
+        if (!in || (lo >= -T && hi <= T)) continue;
+        if (lo > -T * 0.85f) lo = -T * 0.85f;  // (what the picture had on the other side stays in, but for a little)
+        if (hi < T * 0.85f) hi = T * 0.85f;
+        float a0 = atanf(lo), a1 = atanf(hi), half = (a1 - a0) / 2, most = atanf(T * 1.6f);
+        if (half < *fov * rad / 2) half = *fov * rad / 2;
+        if (half > most) half = most;
+        v[4] += (a0 + a1) / 2 / rad, *fov = 2 * half / rad, on = true;
+        return;
     }
 }
 // ---------------------------------------------------------------- the screens that show each player (tests)
@@ -1387,6 +1571,40 @@ static bool level_ready(Cpu *c, uint64_t w) {
     uint64_t cam = i && i < rd32(YP_OBJECTS + 0xc) ? rd(rd(YP_OBJECTS) + 24ull * i) : 0, o = obj_ok(cam) ? rd(cam + 0x408) : 0;
     return obj_ok(o) && rd32(o + 0x1e8) >= 2;
 }
+static void test_put(Cpu *c, uint64_t y, uint64_t path, float d, const float *at);
+// Players 3 and 4 come in the winged egg of who joins late: it falls from above player 1 for a second and opens as the curtain
+// is already up. So as a level begins they are let out at once, behind the curtain, and held a moment where they begin (it
+// throws them up)
+#define YP_EGG_OUT 0x7000142880ull  // (a Yoshi's winged egg component +0x908, where, 0, 0)
+static void players_out(Cpu *c, uint64_t y[4], int many, const float to[4][3], const float *along, uint64_t path) {
+    static uint64_t in;
+    static int held;
+    if (in != players_in) in = players_in, held = 0;
+    static float place[4][3], far[4];
+    if (held > 30) return;
+    if (!held) {  // (kept: player 2 moves too, so that all are as far from each other - by itself it is nearly twice as far from player 1)
+        memcpy(place, to, sizeof place), memcpy(far, along, sizeof far);
+        float last = far[many - 1] - far[0], step = last / (float)(many - 1);
+        bool behind = last * (far[1] - far[0]) > 0;  // (not where they had to stand before the first)
+        for (int k = 1; behind && k < many - 1; k++) {
+            float f = (float)k / (float)(many - 1);
+            for (int v = 0; v < 2; v++) place[k][v] = to[0][v] + (to[many - 1][v] - to[0][v]) * f;
+            far[k] = along[0] + step * (float)k;
+        }
+    }
+    for (int k = 1; k < many; k++) {
+        if (!held && k > 1 && ask(c, 0x70004b1618ull, y[k], 1) & 1) {
+            float at[4] = { place[k][0], place[k][1], place[k][2], 0 };
+            Cpu keep = *c;
+            c->x[0] = rd(y[k] + 0x908), c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0;
+            guest_call(c, YP_EGG_OUT);
+            *c = keep;
+            LOG("[3p] player %d out of the egg\n", k + 1);
+        }
+        test_put(c, y[k], path, far[k], place[k]);
+    }
+    held++;
+}
 // As a level begins the game puts players 3 and 4 at one place, one inside the other: then in a row behind the first two, as
 // far as those are from each other (no path left there: before the first), as they have stood there for half a second and while
 // nobody has gone anywhere. A Yoshi walks along a path (its component +0x8b0: the path +0x138, how far along it +0x140), and
@@ -1408,6 +1626,18 @@ static void players_apart(Cpu *c, uint64_t w, int many) {
         if (!y[k] || !obj_ok(rd(y[k] + 0x160)) || !obj_ok(rd(y[k] + 0x8b0))) return;
         memcpy(at[k], (void *)(uintptr_t)(rd(y[k] + 0x160) + 0x190), sizeof at[k]);
     }
+    for (int k = 0; k < 2; k++) path[k] = rd(rd(y[k] + 0x8b0) + 0x138), memcpy(&far[k], (void *)(uintptr_t)(rd(y[k] + 0x8b0) + 0x140), 4);
+    bool ways = obj_ok(path[0]) && path[0] == path[1] && fabsf(far[0] - far[1]) >= 50;  // (the first two stand on one path, apart)
+    float to[4][3] = { 0 }, along[4] = { far[0], far[1] };
+    for (int k = 0; k < 2; k++) memcpy(to[k], at[k], sizeof to[k]);
+    for (int k = 2, before = 0; ways && k < many; k++) {
+        float f = (float)(k - 1) * 0.55f, d = far[1] + (far[1] - far[0]) * f;
+        bool ahead = d < 20;  // (0.55: closer than the first two are, or player 4 begins off the screen in some levels)
+        if (ahead) f = (float)++before, d = far[0] + (far[0] - far[1]) * f;
+        for (int v = 0; v < 3; v++) to[k][v] = ahead ? at[0][v] + (at[0][v] - at[1][v]) * f : at[1][v] + (at[1][v] - at[0][v]) * f;
+        to[k][2] = (at[0][2] > at[1][2] ? at[0][2] : at[1][2]) + 5, along[k] = d;
+    }
+    if (ways) players_out(c, y, many, to, along, path[0]);
     bool one = false;  // (two of them in one place, a later one among them)
     for (int k = 2; k < many; k++)
         for (int j = many > 3 ? 2 : 0; j < k; j++) one |= fabsf(at[k][0] - at[j][0]) <= 40 && fabsf(at[k][1] - at[j][1]) <= 40;
@@ -1417,26 +1647,10 @@ static void players_apart(Cpu *c, uint64_t w, int many) {
     }
     if (still++ < 30) return;
     still = 0;
-    for (int k = 0; k < 2; k++) path[k] = rd(rd(y[k] + 0x8b0) + 0x138), memcpy(&far[k], (void *)(uintptr_t)(rd(y[k] + 0x8b0) + 0x140), 4);
     LOG("[3p] players 1 and 2 on %s, %s, %.0f and %.0f along it\n", obj_ok(path[0]) ? name_of(path[0]) : "-", obj_ok(path[1]) ? name_of(path[1]) : "-", far[0], far[1]);
-    if (!obj_ok(path[0]) || path[0] != path[1] || fabsf(far[0] - far[1]) < 50) return;
-    int before = 0;
-    for (int k = 2; k < many; k++) {
-        float f = (float)(k - 1) * 0.55f, d = far[1] + (far[1] - far[0]) * f;
-        bool ahead = d < 20;  // (0.55: closer than the first two are, or player 4 begins off the screen in some levels)
-        if (ahead) f = (float)++before, d = far[0] + (far[0] - far[1]) * f;
-        float to[3];
-        for (int v = 0; v < 3; v++) to[v] = ahead ? at[0][v] + (at[0][v] - at[1][v]) * f : at[1][v] + (at[1][v] - at[0][v]) * f;
-        to[2] = (at[0][2] > at[1][2] ? at[0][2] : at[1][2]) + 5;
-        Cpu keep = *c;
-        for (int v = 0; v < 3; v++) c->v[v] = 0, memcpy(&c->v[v], &to[v], 4);
-        c->x[0] = y[k], c->x[1] = c->x[2] = 0, c->x[3] = 1;
-        guest_call(c, 0x7001cc6f90ull);
-        *c = keep;
-        c->x[0] = rd(y[k] + 0x8b0), c->x[1] = path[0], c->x[2] = 0, c->v[0] = 0, memcpy(&c->v[0], &d, 4);
-        guest_call(c, 0x700049d944ull);
-        *c = keep;
-        LOG("[3p] player %d apart, at %.0f %.0f %.0f, %.0f along\n", k + 1, to[0], to[1], to[2], d);
+    for (int k = 2; ways && k < many; k++) {
+        test_put(c, y[k], path[0], along[k], to[k]);
+        LOG("[3p] player %d apart, at %.0f %.0f %.0f, %.0f along\n", k + 1, to[k][0], to[k][1], to[k][2], along[k]);
     }
 }
 static void test_players(Cpu *c) {
@@ -2041,6 +2255,8 @@ void yoshi_players_frame(Cpu *c) {
     test_onto(c);
     test_players(c);
     scene_frame(c);
+    test_costume(c);
+    map_frame(c);
     screens_frame(c);
     where_frame(c);
     uint64_t w = input_p2_assigned() ? world() : 0, y = w ? player(c, w, 2) : 0, ctrl = y ? rd(y + YP_ICON_CTRL) : 0;
