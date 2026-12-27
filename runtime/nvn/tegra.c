@@ -49,7 +49,9 @@ static uint64_t level_size(const TexLayout *t, uint32_t level, LevelLayout *out)
     uint64_t width_gobs = div_up(wb * t->fmt->bpb, 64);
     if (t->tile64k && d == 1) {  // (a tile: 128 GOBs, so 128 >> bh GOBs wide)
         uint64_t tile_w = 128u >> bh;
-        if ((div_up(hb, 8) > (1u << bh) || (bh == 3 && hb >= 64)) && width_gobs > tile_w) width_gobs = div_up(width_gobs, tile_w) * tile_w;
+        // (blocks of 8 or 16 GOBs only: with lower ones, 1440x144 BC3 and 1920x144 or x168 are cooked without it - padded,
+        // the last rows showed what the memory held before, squares under the map menu's title; 235 of 235 sizes right)
+        if (bh >= 3 && (div_up(hb, 8) > (1u << bh) || (bh == 3 && hb >= 64)) && width_gobs > tile_w) width_gobs = div_up(width_gobs, tile_w) * tile_w;
     }
     uint64_t size = width_gobs * 512 * (1u << bh) * (1u << bd) * div_up(hb, gob_rows) * div_up(d, gob_depth);
     if (out) {

@@ -13,8 +13,8 @@ So far it has been tested on an NVIDIA card only.
 
 Put the AppImage in a folder of its own, where you can write: by default the game is installed next to it.
 
-    chmod +x CraftedWorldRecomp-0.1.0-linux-x86_64.AppImage
-    ./CraftedWorldRecomp-0.1.0-linux-x86_64.AppImage
+    chmod +x CraftedWorldRecomp-0.1.1-linux-x86_64.AppImage
+    ./CraftedWorldRecomp-0.1.1-linux-x86_64.AppImage
 
 The installer asks for your game's folder and shows what it will install and where. Then
 it copies the game data, builds the game code for your PC and prepares the shaders. It does this once and takes several
