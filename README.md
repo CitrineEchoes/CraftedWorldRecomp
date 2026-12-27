@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.0-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.1-F5B81C?style=flat-square">
   <img alt="Game" src="https://img.shields.io/badge/Game-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-experimental-6E7681?style=flat-square">
@@ -26,7 +26,7 @@ The Nintendo Switch game *Yoshi's Crafted World*, statically recompiled into a n
 the game's ARM64 code is translated to C ahead of time, compiled for your PC, and linked to a runtime with a Vulkan renderer,
 PC controls, an installer and a settings menu.
 
-Version 0.1.0 is the first one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
+Version 0.1.1 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
 some bugs and keep a copy of your `save/` folder.
 
 ## What it adds
@@ -105,7 +105,7 @@ controller, press its two centre buttons together. **F11** changes between windo
 | Linux | NVIDIA GeForce RTX 5060 Laptop | Developed and played here |
 | Linux | Intel, integrated | Short tests only |
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Installed and played for a while, at 60 FPS |
-| Windows | Any | Never run on a Windows PC, only started through Proton |
+| Windows | Any | Little tested: a few reports from Windows PCs with NVIDIA, and through Proton |
 
 ## What to expect
 
@@ -140,7 +140,7 @@ Your own copy (exefs + romfs)
 - [Linux](docs/linux.md): installing, updating, Steam and building from source
 - [Windows](docs/BUILD-windows.md): building (experimental)
 - [Crash reports](docs/CRASH-REPORTS.md): what they hold and how they are made
-- [Release notes](docs/release-notes/0.1.0.md)
+- [Release notes](docs/release-notes/0.1.1.md)
 
 The project's name and game are set in one place, `project.mk`; what is only this game's is in `runtime/hle/yoshi*.c` and
 `runtime/nvn/yoshi_*.c`.
