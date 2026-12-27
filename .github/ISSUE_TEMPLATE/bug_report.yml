@@ -51,7 +51,8 @@ body:
     attributes:
       label: How you start the game
       options:
-        - The AppImage, from the desktop
+        - "Windows: CraftedWorldRecomp.exe"
+        - "Linux: the AppImage, from the desktop"
         - Added to Steam (desktop mode)
         - Added to Steam (Gaming Mode / Big Picture)
         - Another launcher

@@ -44,6 +44,7 @@ static void pcache_note(const VkPipelineCreationFeedback *fb) {
 #include "unreal_pak.h"
 #include "../../settings.h"
 #include "../../ui/performance.h"
+#include "../../building.h"
 #include "../../cache_path.h"  // (last)
 
 // ---- Recording thread (RECOMP_VK_RECORD_THREAD=1; dq_*): a draw's Vulkan calls - pipeline, dynamic state, descriptor
@@ -2385,7 +2386,14 @@ static void st_defaults(void) {
     for (int i = 0; i < 8; i++) { st.blend[i][1] = 2; st.blend[i][2] = 1; st.blend[i][3] = 2; st.blend[i][4] = 1; st.blend[i][5] = 1; st.blend[i][6] = 1; }
 }
 
+int vk_test_suspects(const char *journal, const Building *b, int n);
 void vk_exec_init(void) {
+    if (!g_vk.headless) {  // (before anything is compiled: the crash would only come again)
+        Building was[BUILDING_MAX];
+        int n = building_last(BUILDING_GAME, was);
+        if (n) vk_test_suspects(BUILDING_GAME, was, n);
+        building_open(BUILDING_GAME);
+    }
     prof = getenv("RECOMP_VK_PROF") != NULL;
     if (prof) {
         prof_up_ns = 0;
@@ -5118,7 +5126,9 @@ static void build_pipeline(void *arg) {
     fb_ci.pNext = pi.pNext;
     pi.pNext = &fb_ci;
     uint64_t t0 = plat_now_ns();
+    building_mark(k->prog->spv_key[0], k->prog->spv_key[1], 3);
     VkResult r = vkCreateGraphicsPipelines(g_vk.dev, k->prog->huge ? VK_NULL_HANDLE : g_vk.pcache, 1, &pi, NULL, &pp->pipe);  // (huge_cache)
+    building_done();
     shader_time_log("pipeline", k->prog->code[1], t0);
     if (r != VK_SUCCESS) {
         static int n;
@@ -5547,7 +5557,7 @@ static void pbin_migrate(Prog *p, bool frag, int fill) {
 
 // cached_only: only if the driver has it compiled already (otherwise VK_NULL_HANDLE right away)
 bool g_pcache_had_data;  // (device.c) cache/vk_pipelines.bin had data at the start
-static VkPipeline shader_lib_make(Prog *p, bool frag, int fill, bool cached_only, bool capture_only) {
+static VkPipeline shader_lib_make_(Prog *p, bool frag, int fill, bool cached_only, bool capture_only) {
     if (!prog_modules(p)) return VK_NULL_HANDLE;
     VkPipelineShaderStageCreateInfo stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                              .stage = frag ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT,
@@ -5733,6 +5743,13 @@ static void slib_done(const uint64_t k[3], VkPipeline lib) {
     pthread_cond_broadcast(&slib_cv);
     pthread_mutex_unlock(&slib_lock);
 }
+static VkPipeline shader_lib_make(Prog *p, bool frag, int fill, bool cached_only, bool capture_only) {
+    if (cached_only) return shader_lib_make_(p, frag, fill, cached_only, capture_only);
+    building_mark(p->spv_key[0], p->spv_key[1], frag ? 2 : 1);
+    VkPipeline lib = shader_lib_make_(p, frag, fill, cached_only, capture_only);
+    building_done();
+    return lib;
+}
 static VkPipeline shader_lib(Prog *p, bool frag, int fill, bool cached_only) {
     static int on = -1;
     if (on < 0) on = !getenv("RECOMP_SHARED_LIBS") || atoi(getenv("RECOMP_SHARED_LIBS")) != 0;
@@ -5843,6 +5860,43 @@ static void pm_crash(int sig) {
     if (pm_crash_note()) _exit(2);
     signal(sig, SIG_DFL);
     raise(sig);
+}
+// After a crash nobody noted (building.h): each shader that was being compiled is tried alone, in a process of its own, and the
+// one the driver crashes on is left out from then on (crash_file). How many were found; -1: nothing was left there.
+#define SUSPECTS_LIST "cache/suspects.list"
+int vk_test_suspects(const char *journal, const Building *b, int n) {
+    PrepItem items[BUILDING_MAX];
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        if (b[i].part < 1 || b[i].part > 3 || !b[i].vs || !b[i].fs) continue;
+        bool have = false;
+        for (int j = 0; j < m; j++) have |= items[j].spv[0] == b[i].vs && items[j].spv[1] == b[i].fs;
+        if (!have) items[m++] = (PrepItem){{b[i].vs, b[i].fs}};
+    }
+    char exe[1024];
+    if (!m || !plat_exe_path(exe, sizeof exe)) return -1;
+    FILE *f = fopen(SUSPECTS_LIST, "wb");
+    if (!f) return -1;
+    bool ok = fwrite(items, sizeof *items, (size_t)m, f) == (size_t)m;
+    if (fclose(f) || !ok) return -1;
+    remove(BUILDING_SOLO);
+    int found = 0, code = -1;
+    for (int run = 0; run < 2 * m + 1; run++) {  // (each crash is one shader: a program has two)
+        const char *argv[] = {exe, "--prepare-shaders", "suspects", "--data-root", rt_data_root(), NULL};
+        PlatProc pr = plat_spawn(argv, "cache/suspects.log", run > 0);
+        if (!pr) break;
+        uint64_t t0 = plat_now_ns();
+        while ((code = plat_proc_wait(pr, false)) < 0 && plat_now_ns() - t0 < 120000000000ull) SDL_Delay(20);
+        if (code < 0) { plat_proc_kill(pr); break; }
+        if (code <= 1) break;  // (0: they are all fine; 1: it couldn't start)
+        found++;
+    }
+    if (code != 0) found = 0;  // (something else is wrong: not the shaders one by one)
+    remove(BUILDING_SOLO);
+    remove(SUSPECTS_LIST);
+    LOG("[shader] %d programs were being compiled when a process ended (%s): tried alone, %d shaders crash the driver's compiler (exit %d)\n",
+        m, journal, found, code);
+    return found;
 }
 static void pm_crash_guard(void) {
     shader_crashes(0);
@@ -6769,7 +6823,9 @@ int vk_prepare_main(const char *list) {
     if (getenv("RECOMP_PREP_THREADS")) nt = atoi(getenv("RECOMP_PREP_THREADS"));
     if (nt < 1) nt = 1;
     if (nt > NT_MAX) nt = NT_MAX;
-    bool all = !strcmp(list, "all");
+    // "suspects": those a crash was on, one by one; the one a run before this ended on is left out from now on
+    bool all = !strcmp(list, "all"), solo = !strcmp(list, "suspects");
+    if (solo) list = SUSPECTS_LIST, nt = 1;
     if (all) {
         struct stat st;
         if (stat(PRECOMPILE_LIST, &st) != 0 && !precompile_collect(PRECOMPILE_LIST, nt)) return 4;
@@ -6828,7 +6884,18 @@ int vk_prepare_main(const char *list) {
         LOG("[prep] no pipeline binaries on this GPU: compiled into the pipeline cache\n");
         pm_mem_limit = 0;
     }
-    if (all) pm_crash_guard();
+    if (solo) {
+        Building was[BUILDING_MAX];
+        if (building_last(BUILDING_SOLO, was) == 1) {
+            uint64_t key = was[0].part == 1 ? was[0].vs : was[0].fs;
+            if (!shader_crashes(key) && crash_n < 1024) {  // (loads the list and its file's name)
+                t_building = key, pm_crash_note(), t_building = 0;
+                crash_keys[crash_n++] = key;
+            }
+        }
+        building_open(BUILDING_SOLO);
+    } else building_open(BUILDING_PREP);
+    if ((all || solo) && !getenv("RECOMP_PREP_NO_GUARD")) pm_crash_guard();  // (a test: a crash nobody notes)
     pthread_t th[NT_MAX];
     for (int s = 0; s < NT_MAX; s++) atomic_store(&pm_cur[s], -1);
     int workers = 0;
@@ -6863,14 +6930,16 @@ int vk_prepare_main(const char *list) {
         LOG("[prep] could not save prepared compute programs\n");
         return 1;
     }
-    if (!all) return 0;
+    if (!all) { building_close(); return 0; }
     if (next < pm_n) {
+        building_close();
         f = fopen(PRECOMPILE_NEXT, "w");
         if (!f) return 1;
         bool wrote = fprintf(f, "%d\n", next) > 0;
         if (fclose(f) != 0 || !wrote) return 1;
         return 2;
     }
+    building_close();
     remove(PRECOMPILE_NEXT);
     remove(PRECOMPILE_LIST);
     return 0;
@@ -7023,7 +7092,9 @@ static bool link_pipeline(Pipe *pp) {
     if (gpl_lto() == 1 || (gpl_lto() == 2 && k->ncolor == 0 && p->fs_discard))
         pi.flags |= VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT;
     uint64_t t0 = plat_now_ns();
+    building_mark(p->spv_key[0], p->spv_key[1], 3);
     VkResult r = vkCreateGraphicsPipelines(g_vk.dev, huge_cache(p), 1, &pi, NULL, &pp->pipe);
+    building_done();
     shader_time_log("link", p->code[1], t0);
     if (r != VK_SUCCESS) {
         static int n;
@@ -7123,7 +7194,9 @@ static VkPipeline create_compute_pipeline(VkShaderModule module, VkPipelineLayou
                                                 .pSpecializationInfo = &spec},
                                       .layout = layout};
     VkPipeline pipeline = VK_NULL_HANDLE;
+    building_mark((uint64_t)(uintptr_t)local[0] << 32 | local[1] << 16 | local[2], 0, 4);
     VkResult result = vkCreateComputePipelines(g_vk.dev, g_vk.pcache, 1, &ci, NULL, &pipeline);
+    building_done();
     if (result != VK_SUCCESS) LOG("[compute] pipeline failed: %d\n", result);
     return result == VK_SUCCESS ? pipeline : VK_NULL_HANDLE;
 }

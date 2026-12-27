@@ -37,6 +37,7 @@
 #include "../output_scale.h"
 #include "../../ui/performance.h"
 #include "../renderer.h"
+#include "../../building.h"
 #include "../../cache_path.h"  // (last)
 static bool chosen_gpu_is_nvidia(void);  // (below: Streamline only for NVIDIA's cards)
 
@@ -2663,6 +2664,16 @@ static void prep_rotate_logs(void) {
 // signal of a crash is noted, and what is left is the system's out-of-memory killer.)
 static bool prep_again(int code, int *crashes) {
     if (code == 2) { *crashes = 0; return true; }
+    if (code == 0 || code == 1 || code == 4) return false;
+    // the shaders it was on, each tried alone: the one that crashes the driver is left out, and the preparation goes on
+    static int healed;
+    Building was[BUILDING_MAX];
+    int n = building_read(BUILDING_PREP, was);
+    if (n && healed < 200) {
+        extern int vk_test_suspects(const char *journal, const Building *b, int n);
+        int found = vk_test_suspects(BUILDING_PREP, was, n);
+        if (found > 0) { healed += found, *crashes = 0; return true; }
+    }
 #ifdef _WIN32
     if ((code == 3 || code == 255) && ++*crashes <= 10) {
         LOG("[prep] the round crashed (exit %d), nothing noted: once more (%d of 10)\n", code, *crashes);

@@ -1575,7 +1575,12 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         set_reg(c, d, FRES(x, false));
     } else if (OPM(0x5c58000000000000ull, 0xfff8000000000000ull) || OPM(0x4c58000000000000ull, 0xfff8000000000000ull) ||
                OPM(0x3858000000000000ull, 0xfef8000000000000ull)) {  // FADD
-        sprintf(t, "(%s + %s)", NA(F(R(a)), bits(w, 48, 1), bits(w, 46, 1)), NA(F(B(true)), bits(w, 45, 1), bits(w, 49, 1)));
+        // (+ -infinity: Unreal's reflection cube of a mirror, its level of detail - log2(0). NVIDIA's compiler crashes on a
+        // textureLod of a cube with it, 25 of the 28 programs that have it (620.85; on Windows the game closed without a word:
+        // an RTX 5070, 2026-12-26). The lowest finite number gives the same level)
+        const char *fb = B(true);
+        if (b_form(w) == B_IMM && !strcmp(fb, "0xff800000u")) fb = "0xff7fffffu";
+        sprintf(t, "(%s + %s)", NA(F(R(a)), bits(w, 48, 1), bits(w, 46, 1)), NA(F(fb), bits(w, 45, 1), bits(w, 49, 1)));
         set_reg(c, d, FRES(t, bits(w, 50, 1)));
     } else if (OPM(0x0800000000000000ull, 0xfc00000000000000ull)) {  // FADD32I
         sprintf(u, "as_type<float>(0x%08xu)", (uint32_t)bits(w, 20, 32));

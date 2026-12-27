@@ -29,6 +29,7 @@
 #include "rt.h"
 #include "settings.h"
 #include "version.h"
+#include "building.h"
 #include "cache_path.h"  // (last)
 
 static char gpu[1024], fault[256], fault_short[128];  // (short: what and the address - no host addresses, for signatures)
@@ -677,6 +678,66 @@ static bool report_directory(char directory[1024]) {
     return snprintf(directory, 1024, "%s/reports", root) < 1024;
 }
 
+// What the crash was on: the shaders the driver was compiling, and what Windows itself noted of the program's last crashes - for
+// a fast fail (0xC0000409: a graphics driver, an overlay) the only place that says which module it was in
+static void report_building(FILE *out) {
+    Building b[BUILDING_MAX];
+    int n = prev_session ? building_last(BUILDING_GAME, b) : building_now(b);
+    fprintf(out, "\n=== Shaders being compiled %s ===\n", prev_session ? "when that session ended" : "now");
+    if (!n) fprintf(out, "none\n");
+    for (int i = 0; i < n; i++)
+        fprintf(out, "%016llx %016llx %s\n", (unsigned long long)b[i].vs, (unsigned long long)b[i].fs,
+                b[i].part == 1 ? "vertex" : b[i].part == 2 ? "fragment" : b[i].part == 4 ? "compute" : "both");
+}
+
+#ifdef _WIN32
+// (wevtapi.dll by hand: no import more for one report. The events are XML: <Data Name='ModuleName'>nvoglv64.dll</Data>...)
+static void report_windows_events(FILE *out) {
+    typedef HANDLE(WINAPI *Query)(HANDLE, LPCWSTR, LPCWSTR, DWORD);
+    typedef BOOL(WINAPI *Next)(HANDLE, DWORD, HANDLE *, DWORD, DWORD, DWORD *);
+    typedef BOOL(WINAPI *Render)(HANDLE, HANDLE, DWORD, DWORD, void *, DWORD *, DWORD *);
+    typedef BOOL(WINAPI *Close)(HANDLE);
+    HMODULE m = LoadLibraryExA("wevtapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    Query query = m ? (Query)(void *)GetProcAddress(m, "EvtQuery") : NULL;
+    Next next = m ? (Next)(void *)GetProcAddress(m, "EvtNext") : NULL;
+    Render render = m ? (Render)(void *)GetProcAddress(m, "EvtRender") : NULL;
+    Close shut = m ? (Close)(void *)GetProcAddress(m, "EvtClose") : NULL;
+    fprintf(out, "\n=== Windows' own record of the program's crashes (the last 7 days, newest first) ===\n");
+    HANDLE q = query && next && render && shut
+        ? query(NULL, L"Application", L"*[System[Provider[@Name='Application Error'] and TimeCreated[timediff(@SystemTime) <= 604800000]]]",
+                0x1 | 0x200) : NULL;  // (EvtQueryChannelPath | EvtQueryReverseDirection)
+    int found = 0;
+    static wchar_t wide[16384];
+    static char xml[49152];
+    HANDLE e;
+    DWORD got = 0;
+    for (int seen = 0; q && found < 6 && seen < 400 && next(q, 1, &e, 2000, 0, &got) && got; seen++) {
+        DWORD used = 0, props = 0;
+        BOOL ok = render(NULL, e, 1, sizeof wide - 2, wide, &used, &props);  // (EvtRenderEventXml)
+        shut(e);
+        if (!ok) continue;
+        wide[sizeof wide / sizeof *wide - 1] = 0;
+        if (!WideCharToMultiByte(CP_UTF8, 0, wide, -1, xml, sizeof xml, NULL, NULL) || !strstr(xml, APP_EXE)) continue;
+        found++;
+        const char *t = strstr(xml, "SystemTime=");
+        fprintf(out, "%.19s UTC:", t ? t + 12 : "?");
+        int k = 0;
+        for (const char *d = strstr(xml, "<Data"); d && k < 14; d = strstr(d + 1, "<Data"), k++) {
+            // (older systems leave the names out: the same order, by its place)
+            static const char *const names[] = {"AppName", "AppVersion", "AppTimeStamp", "ModuleName", "ModuleVersion", "ModuleTimeStamp",
+                                                "ExceptionCode", "FaultingOffset", "ProcessId"};
+            const char *a = strchr(d, '>'), *z = a ? strstr(a, "</Data>") : NULL;
+            if (k >= 9 || !a || !z) break;
+            int n = (int)(z - a - 1);
+            fprintf(out, " %s=%.*s", names[k], n, a + 1);
+        }
+        fprintf(out, "\n");
+    }
+    if (!found) fprintf(out, q ? "none\n" : "not available\n");
+    if (q) shut(q);
+}
+#endif
+
 static bool write_report(char *path, size_t capacity, bool crash) {
     if (!capacity) return false;
     path[0] = 0;
@@ -776,6 +837,10 @@ static bool write_report(char *path, size_t capacity, bool crash) {
                  "shader preparation's, copied as-is and including local paths. No process memory dump or additional "
                  "game/key/save files are collected.\n");
     if (prev_session) fprintf(out, "The session this report is about: %s\n", prev_log ? prev_log : "unknown");
+    report_building(out);
+#ifdef _WIN32
+    report_windows_events(out);
+#endif
     fflush(stderr);
     zip_end(out);
     zip_file(out, "settings.ini", settings_current_file());
@@ -797,18 +862,16 @@ static bool write_report(char *path, size_t capacity, bool crash) {
         }
     }
     if (!prev_in) zip_file(out, "previous-session.log", prev_log);
-    const char *root = rt_data_root();
-    if (root && *root) {
-        static const char *const prep[] = {"prepare", "prepare-pipelines"};
-        for (int k = 0; k < 2; k++)
-            for (int i = 0; i <= PLAT_PREP_LOGS_KEPT; i++) {
-                char p[1100], name[96];
-                if (i) snprintf(name, sizeof name, "cache/%s.%d.log", prep[k], i);
-                else snprintf(name, sizeof name, "cache/%s.log", prep[k]);
-                snprintf(p, sizeof p, "%s/%s", root, name);
-                zip_file(out, name, p);
-            }
-    }
+    // (they are in the shader cache's folder, not the data root: runtime/paths.c)
+    static const char *const prep[] = {"prepare", "prepare-pipelines"};
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i <= PLAT_PREP_LOGS_KEPT; i++) {
+            char name[96];
+            if (i) snprintf(name, sizeof name, "cache/%s.%d.log", prep[k], i);
+            else snprintf(name, sizeof name, "cache/%s.log", prep[k]);
+            zip_file(out, name, rt_cache_path(name));
+        }
+    zip_file(out, "cache/suspects.log", rt_cache_path("cache/suspects.log"));
     zip_finish(out);
     bool ok = !ferror(out);
     if (fclose(out)) ok = false;
@@ -843,7 +906,9 @@ static void marker_write(const char *name, const char *reason, bool seen) {
     if (marker_path(legacy, sizeof legacy, true)) remove(legacy);
 }
 
+static bool crashed;  // (what was being compiled stays noted: the next start tries it alone)
 bool diagnostics_capture_crash(char *path, size_t capacity) {
+    crashed = true;
     diagnostics_session_end();  // (reported here: not again at the next start)
     if (!write_report(path, capacity, true)) return false;
     char head[256], advice[8], detail[8];
@@ -885,6 +950,7 @@ void diagnostics_session_begin(void) {
 }
 
 void diagnostics_session_end(void) {
+    if (!crashed) building_close();
     if (!session_marker[0]) return;
 #ifdef _WIN32
     SetFileAttributesA(session_marker, FILE_ATTRIBUTE_NORMAL);
