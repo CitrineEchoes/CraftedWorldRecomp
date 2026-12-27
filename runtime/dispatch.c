@@ -11,6 +11,7 @@
 
 #include "gamelib.h"
 #include "hle.h"
+#include "sjlj.h"
 
 typedef struct { const uint64_t *addrs; const GuestFn *fns; uint64_t count, lo, hi; } FnTable;
 static FnTable tables[GAMELIB_MAX_MODULES];  // one per module of the game code library
@@ -250,6 +251,7 @@ static void hle_longjmp(Cpu *c) {
     c->sp = e[0x68 / 8];
     for (int r = 8; r <= 15; r++) c->v[r] = e[0x70 / 8 + (r - 8)];
     c->x[0] = val ? val : 1;
+    sjlj_fix_frame(buf);  // (Windows)
     __builtin_longjmp(buf, 1);
 }
 HLE_FUNC("longjmp", hle_longjmp_import) { hle_longjmp(c); }

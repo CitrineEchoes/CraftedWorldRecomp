@@ -332,7 +332,7 @@ test-settings-player-name: $(SETTINGS_NAME_TEST)
 	$(SETTINGS_NAME_TEST)
 
 # The Windows runtime's own tests: plain console programs over the real runtime files (no game, no SDL), each printing
-# ok/FAIL and exiting non-zero on a FAIL. `make test-win-native` builds and runs all four: on a Windows host with the
+# ok/FAIL and exiting non-zero on a FAIL. `make test-win-native` builds and runs all five: on a Windows host with the
 # build's own compiler (MSYS2 UCRT64 clang), on a Linux host with clang's MinGW target
 # under Wine (WINE=... for Proton-GE's, WIN_PREFIX=<a throwaway prefix>).
 #   1. tests/win_alias_test.c       the guest window: commits, first touches, which pages were written, the reboot's
@@ -343,6 +343,7 @@ test-settings-player-name: $(SETTINGS_NAME_TEST)
 #                                   and after a reboot (tests/fs_hostfs_test.c's Windows counterpart)
 #   4. tests/win_wine_test.c        Wine detection is off on real Windows (runtime/gamebuild.c's zig_clang); under Wine
 #                                   the check is skipped, with a note
+#   5. tests/win_setjmp_test.c      the game's longjmp (runtime/sjlj.h): the function it goes back to keeps its locals
 WINE       ?= wine
 WIN_PREFIX ?= $(CURDIR)/build/wineprefix
 ifeq ($(PLATFORM),windows)
@@ -384,18 +385,24 @@ $(WIN_WINE_TEST): $(B)/inc/project.h tests/win_wine_test.c
 	@mkdir -p $(dir $@)
 	$(WIN_CC) -O2 -g -Wall -o $@ tests/win_wine_test.c
 
+WIN_SETJMP_TEST := $(B)/win_setjmp_test.exe
+$(WIN_SETJMP_TEST): tests/win_setjmp_test.c runtime/sjlj.h
+	@mkdir -p $(dir $@)
+	$(WIN_CC) -O1 -g -Wall -fno-omit-frame-pointer -Iruntime -o $@ tests/win_setjmp_test.c
+
 ifeq ($(PLATFORM),macos)
 .PHONY: test-win-native test-win-alias
 test-win-native test-win-alias:
 	@echo "test-win-native: a Windows host, or a Linux host with clang's MinGW target and Wine"; exit 2
 else
 .PHONY: test-win-native
-test-win-native: $(WIN_ALIAS_TEST) $(WIN_BSD_TEST) $(WIN_FS_TEST) $(WIN_WINE_TEST)
+test-win-native: $(WIN_ALIAS_TEST) $(WIN_BSD_TEST) $(WIN_FS_TEST) $(WIN_WINE_TEST) $(WIN_SETJMP_TEST)
 	@mkdir -p "$(WIN_PREFIX)"  # (Wine refuses a prefix folder that isn't there; it fills it on the first run)
 	$(WIN_TEST_RUN) $(WIN_ALIAS_TEST)
 	$(WIN_TEST_RUN) $(WIN_BSD_TEST)
 	$(WIN_TEST_RUN) $(WIN_FS_TEST)
 	$(WIN_TEST_RUN) $(WIN_WINE_TEST)
+	$(WIN_TEST_RUN) $(WIN_SETJMP_TEST)
 
 .PHONY: test-win-alias
 test-win-alias: $(WIN_ALIAS_TEST)
