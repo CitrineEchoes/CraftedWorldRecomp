@@ -20,7 +20,7 @@ typedef struct {
     uint32_t block_height_log2;  // GOBs per block (log2) for level 0
     uint32_t block_depth_log2;
     // The driver's own layout (no packaged one): a level more than a block high and wider than a 64 KB tile
-    // (512 bytes x 128 rows for 16-GOB blocks, ...) has its width padded to whole tiles (Yoshi's Crafted World:
+    // (512 bytes x 128 rows for 16-GOB blocks, ...; blocks of 8 or 16 GOBs) has its width padded to whole tiles (Yoshi's Crafted World:
     // Unreal's cooked mips are laid out so)
     bool tile64k;
 } TexLayout;

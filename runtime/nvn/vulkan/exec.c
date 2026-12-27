@@ -9217,8 +9217,9 @@ int vk_pages_changed(uint64_t addr, uint64_t size, uint32_t since, uint32_t *now
 // Heap pages [lo, hi) (offsets) written by the GPU: never cached from now on.
 static void vc_mark_gpu(uint64_t lo, uint64_t hi) {
     if (!pt_init()) return;
-    for (uint64_t p = lo / VC_PAGE; p < (hi + VC_PAGE - 1) / VC_PAGE && p < HEAP_MAX / VC_PAGE; p++) vc_page_gpu[p] = 1;
-    vc_epoch++;
+    bool more = false;  // (the same pages every frame: nothing to check again)
+    for (uint64_t p = lo / VC_PAGE; p < (hi + VC_PAGE - 1) / VC_PAGE && p < HEAP_MAX / VC_PAGE; p++) more |= !vc_page_gpu[p], vc_page_gpu[p] = 1;
+    vc_epoch += more;
 }
 
 // A storing shader (stage 0 / 1 / 5) may write any of its bound storage buffers.
@@ -9839,6 +9840,9 @@ static VkDescriptorBufferInfo tbuf_build(int stage, ShaderInfo *si, uint32_t tb[
         }
         row[0] = (uint32_t)(ga >> 2), row[1] = 0x80000000u | (bpb < 4 ? buffer_fetch_kind(fmt) : 0), row[2] = bpb, row[3] = (uint32_t)(bytes / bpb);
         smem_row(ga, bytes, si->images[i].access != SHADER_IMAGE_READ, row);
+        // (Unreal skins its characters so: the OS doesn't see these writes, and the vertex cache drew last frame's or another
+        // mesh's vertices - polygons across the whole picture on Windows, the only one with the cache; 2026-12-27)
+        if (si->images[i].access != SHADER_IMAGE_READ) vc_mark_gpu(ga, ga + bytes);
         if (si->images[i].access != SHADER_IMAGE_READ && !gpu_buffer(tx->addr, bytes)) {
             gpu_buf[ngpu_buf % 256].a = tx->addr, gpu_buf[ngpu_buf % 256].n = bytes;
             ngpu_buf++;

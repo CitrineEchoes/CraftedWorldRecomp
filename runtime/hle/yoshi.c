@@ -554,6 +554,33 @@ static void ym_covers(Cpu *c) {
     *c = keep;
 }
 
+// The menus' glove, put on its button: (this, the button's transform on the screen {2x2, x, y}, where). To undo the scale k
+// it takes away half its size times (k - 1) where (1 - 1 / k) is right, so it moved up and left as the picture grew: at 4K
+// it pointed at the button above. Here always the place it has at 1920x1080, k = 1.5 (a sixth of that half off). Reached by vtables only: this, and two that begin 0x380 into the object
+#define YM_GLOVE_PLACE 0x70006980c0ull
+#define YM_WIDGET_SIZE 0x70019a609cull  // UWidget::GetDesiredSize
+static float g_ui_scale;
+static void ym_glove(Cpu *c, uint64_t entry, uint64_t inside) {
+    uint64_t w = c->x[0] - inside;
+    float t[6], size[2], k = g_ui_scale;
+    if (k > 0 && *(uint8_t *)(uintptr_t)(w + 0x38c)) {
+        const float *pivot = (const float *)(uintptr_t)(w + 0xac);
+        memcpy(t, (const void *)(uintptr_t)c->x[1], sizeof t);
+        Cpu keep = *c;
+        c->x[0] = w;
+        guest_call(c, YM_WIDGET_SIZE);
+        memcpy(&size[0], &c->v[0], 4), memcpy(&size[1], &c->v[1], 4);
+        *c = keep;
+        for (int i = 0; i < 2; i++) t[4 + i] += size[i] * pivot[i] * (k - 1 - (1 - 1 / k) - 1 / 6.0f) * k;
+        c->x[1] = (uint64_t)(uintptr_t)t;
+    }
+    dispatch_lookup(entry)(c);
+}
+static void ym_glove_0(Cpu *c) { ym_glove(c, YM_GLOVE_PLACE, 0); }
+static void ym_glove_1(Cpu *c) { ym_glove(c, 0x70005f9c30ull, 0); }
+static void ym_glove_2(Cpu *c) { ym_glove(c, 0x70005f9c34ull, 0x380); }
+static void ym_glove_3(Cpu *c) { ym_glove(c, 0x70006982e4ull, 0x380); }
+
 // The interface's scale in a picture of this size: UUserInterfaceSettings::GetDPIScaleBasedOnSize(this, {w, h}) -> s0. The
 // game's own curve goes by the height alone, with steps: at 1280x800 the title's logo ran out of the picture. Here
 // always the size it has at 1920x1080, as large as fits both ways.
@@ -572,6 +599,7 @@ void yoshi_ui_scale(Cpu *c, GuestFn orig) {
     orig(c);
     memcpy(&s, &c->v[0], 4);
     s *= fminf(w / 1920.0f, h / 1080.0f);
+    g_ui_scale = s;
     g_ui_w = fmaxf(1280, 720.0f * w / h), g_ui_h = fmaxf(720, 1280.0f * h / w);
     c->v[0] = 0, memcpy(&c->v[0], &s, 4);
     if (log && (w != lw || h != lh)) lw = w, lh = h, LOG("[yoshi] interface at %dx%d: %.3f (the game's own %.3f)\n", w, h, s, own);
@@ -719,6 +747,10 @@ void yoshi_boot(void) {
     g_ym_res_ok = g_ym_pop && ym_set_res_text(1920, 1080);
     if (g_ym_res_ok) hle_override(g_ym_pop, ym_pop_message, "nn::oe::TryPopNotificationMessage"), yoshi_players_boot();
     else LOG("[yoshi] resolution: not found in this version, the game's own stays\n");
+    if (g_ym_res_ok) {
+        hle_override(YM_GLOVE_PLACE, ym_glove_0, "the menus' glove"), hle_override(0x70005f9c30ull, ym_glove_1, "the menus' glove");
+        hle_override(0x70005f9c34ull, ym_glove_2, "the menus' glove"), hle_override(0x70006982e4ull, ym_glove_3, "the menus' glove");
+    }
     if (getenv("RECOMP_TEXDEBUG")) hle_override(YM_CREATERES, ym_createres, "UTexture2D::CreateResource (texdebug)");
     if (getenv("RECOMP_TEXDEBUG")) hle_override(YM_UPDATERES, ym_updateres, "UTexture::UpdateResource (texdebug)");
     if (getenv("RECOMP_FREECHECK")) {
