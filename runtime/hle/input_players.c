@@ -164,13 +164,14 @@ static void test_frame(void) {
         long f = (long)renderer_present_count();
         extern int menu_players_joined(void);  // (0: that screen isn't there)
         static long joining, full;
-        int joined = many ? menu_players_joined() : 0, most = 0, later = 0;  // ("<n>:<m>": m from the second time on)
+        int joined = many ? menu_players_joined() : 0, most = 0;  // ("<n>:<m>:...": m the second time, and so on; the last from then on)
         static int times;
         static bool there;
-        if (getenv("RECOMP_PLAYERS_AUTO")) sscanf(getenv("RECOMP_PLAYERS_AUTO"), "%d:%d", &most, &later);
         if (joined && !there) times++;
         there = joined;
-        if (later && times > 1) most = later;
+        const char *how = getenv("RECOMP_PLAYERS_AUTO");
+        for (int k = 1; how && k < times && strchr(how, ':'); k++) how = strchr(how, ':') + 1;
+        if (how) most = atoi(how);
         if (!joined) joining = f;
         if (!joined || joined < most) full = f;
         for (int i = 0; i < many; i++) {

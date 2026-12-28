@@ -471,6 +471,7 @@ static uint64_t game_of(Cpu *c, uint64_t w) {  // (the world's UOmGameInstance)
     return game;
 }
 static int players_want;  // (how many players a level shall have; 0: the game's own)
+static uint64_t extras_in;   // (the level where players 3 and 4 are or have been: what was made for them there is hidden, not forgotten)
 static uint64_t players_in;  // (the level that has them; 0: one just set up. A level begun again can have the old one's address)
 // A level is set up for two: begun with more local players, the third and fourth get EPlayerID 0 and no Yoshi, and what goes
 // through all players as it begins (the starting tape: 0x70004759ac) falls over the missing one. So before a game mode sets up
@@ -486,7 +487,7 @@ static int players_chosen(Cpu *c) {
     return more ? 2 + more : 0;
 }
 static void setup_two(Cpu *c, int which) {
-    players_in = 0;
+    players_in = extras_in = 0;
     int before = players_want;
     players_want = players_chosen(c);
     if (players_want > 2 || before > 2) {
@@ -718,6 +719,7 @@ static void vibration_on(Cpu *c, uint64_t w, int players) {
         }
     *c = keep;
 }
+static bool joining;  // (in the pause menu, in the middle of a level)
 static void add_players(Cpu *c, int want) {
     uint64_t mode = object_of("CourseGameMode"), w = world(), game = 0;
     { Cpu keep = *c; if (w) c->x[0] = w, guest_call(c, 0x70006167acull), game = c->x[0]; *c = keep; }  // (its UOmGameInstance)
@@ -771,11 +773,13 @@ static void add_players(Cpu *c, int want) {
         c->x[0] = p, c->x[1] = (uint64_t)(uintptr_t)url, c->x[2] = (uint64_t)(uintptr_t)err, c->x[3] = w;
         guest_call(c, rd(rd(p) + 0x270));  // SpawnPlayActor
         uint64_t pc = rd(p + 0x30);
-        uint64_t y = player(c, w, k + 1);  // (they all start at player 1's place, one inside another: apart)
+        uint64_t y1, y = player(c, w, k + 1);  // (they all start at player 1's place, one inside another: apart)
         if (y && obj_ok(rd(y + 0x160))) {
             float at[3];
             memcpy(at, (void *)(uintptr_t)(rd(y + 0x160) + 0x15c), sizeof at);
-            at[0] += 200.0f * (float)(k - 1), at[2] += 50;
+            if (joining && (y1 = player(c, w, 1)) && obj_ok(rd(y1 + 0x160))) memcpy(at, (void *)(uintptr_t)(rd(y1 + 0x160) + 0x190), sizeof at);
+            else at[0] += 200.0f * (float)(k - 1);
+            at[2] += 50;
             Cpu mid = *c;
             for (int v = 0; v < 3; v++) c->v[v] = 0, memcpy(&c->v[v], &at[v], 4);
             c->x[0] = y, c->x[1] = c->x[2] = 0, c->x[3] = 1;
@@ -810,7 +814,8 @@ void yoshi_vibration_players(Cpu *c, GuestFn orig) {  // (the manager, EPlayerID
 }
 // What the game keeps of each player in lists made for two (TArray::SetNum(2)), and goes through for as many as play: as long as
 // four from the start, with the first's fresh values. tools/gen.py wraps the functions that make them
-static bool players_test(void) { return players_want > 2 || input_extra_wanted() || getenv("RECOMP_YOSHI_PLAYERS"); }
+// (always: they can join in the pause menu of a level begun with fewer; the game itself has room for player 2 while one plays)
+static bool players_test(void) { return true; }
 // The game's watch over the players' controllers (0x700061e9d4, tools/gen.py: every frame, playing or paused; s0: the time since the
 // last): it asks for one that has been gone for 5 seconds, where it may (+0x2c), but only knows players 1 and 2. The same for 3
 // and 4: the players' screen. Cancelled: not asked again until another one is lost
@@ -876,8 +881,8 @@ void yoshi_solar_car(Cpu *c, GuestFn orig) {
 // A scene (ADemoPlayerBase, a level sequence) has two Yoshis of its own, actors of its sublevel that the sequence moves; the
 // players' stay hidden. For each it makes a model controller (+0x5c8, how many at +0x5d0: the colour, the shoes), emptied as
 // the scene ends. Players 3 and 4 get a copy of the second's and the first's: an actor with the same mesh that takes its pose
-// and its place, set off by what puts them in a second row, as the camera first sees it
-typedef struct { uint64_t demo, from[2], copy[2], aside; float off[2][3]; int by[2]; bool begun, placed, left; } SceneCopies;
+// and its place, set off along the row by as much as there is between the scene's own two
+typedef struct { uint64_t demo, from[2], copy[2], aside; float way[2], u[2], gap, eye[3], was[2]; int by[2], as[2]; bool begun, placed, left; } SceneCopies;
 static SceneCopies scenes[4];
 #define SCENE_NEAR 500.0f  // (a close shot is made for those of the scene: the copies would stand in its way)
 // (after 0x7000625d70, which finds the scene's Yoshis: tools/gen.py wraps it)
@@ -904,6 +909,31 @@ static void scene_ends(Cpu *c, SceneCopies *s) {
     for (int k = 0; k < 2; k++)
         if (s->copy[k] && alive(s->copy[k]) && !strcmp(class_of(s->copy[k]), "SkeletalMeshActor")) ask(c, rd(rd(s->copy[k]) + 0x2c8), s->copy[k], 0);
     memset(s, 0, sizeof *s);
+}
+// The wings of the relaxed mode (the save's +0x61): as the scene's own have them (0x7000627b88), beating with its animation
+// (+0x490), each at its own moment; elsewhere (list 0) with the beat of those of the one copied
+static void copy_wings(Cpu *c, uint64_t demo, uint64_t from, uint64_t list, uint64_t save, uint64_t ctrl, int id) {
+    if (!(*(uint8_t *)(uintptr_t)(save + 0x61) & 1)) return;
+    ask(c, 0x700052ecd0ull, ctrl, 1);
+    uint64_t wings = rd(ctrl + 0x48), beat = list ? rd(demo + 0x490) : 0;
+    if (!obj_ok(wings)) return;
+    if (obj_ok(beat)) {
+        Cpu keep = *c;
+        c->x[0] = wings, c->x[1] = beat, c->x[2] = 1, guest_call(c, 0x7001ef8344ull);  // PlayAnimation
+        c->x[0] = beat, guest_call(c, rd(rd(beat) + 0x280));  // (its length)
+        float at;
+        memcpy(&at, &c->v[0], 4), at *= id == 3 ? 0.35f : 0.7f;
+        *c = keep;
+        c->x[0] = wings, c->x[1] = 1, c->v[0] = 0, memcpy(&c->v[0], &at, 4), guest_call(c, 0x7001ef8688ull);  // SetPosition
+        *c = keep;
+        return;
+    }
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+        if (!obj_ok(o) || o == ctrl || strcmp(class_of(o), "CustomYoshiModelController") || ask(c, 0x7000dd78c0ull, o + 0x28, 0) != from) continue;
+        if (obj_ok(rd(o + 0x48))) ask(c, 0x7001efc5b4ull, wings, rd(o + 0x48));  // SetMasterPoseComponent
+        return;
+    }
 }
 // (from: the mesh component copied; kind: the class of the copy's actor; list: where the colour's controller is kept, 0: nowhere)
 static uint64_t scene_copy(Cpu *c, uint64_t demo, uint64_t from, uint64_t kind, uint64_t list, int id) {
@@ -950,6 +980,7 @@ static uint64_t scene_copy(Cpu *c, uint64_t demo, uint64_t from, uint64_t kind, 
     ask(c, 0x700052eba0ull, ctrl, (uint64_t)(uintptr_t)choice);
     choice[1] = 0;
     ask(c, 0x700052ed44ull, ctrl, (uint64_t)(uintptr_t)&choice[1]);
+    copy_wings(c, demo, from, list, save, ctrl, id);
     return copy;
 }
 static void scene_other(Cpu *c, uint64_t demo, uint64_t ctrl) {  // (the first Yoshi that none of the save's choices has)
@@ -984,6 +1015,8 @@ static void scene_frame(Cpu *c) {
             uint32_t n = rd32(demo + 0x5d0);
             LOG("[3p] a scene with %u Yoshis\n", n);
         }
+        const char *what = obj_ok(rd(s->demo + 0x388)) ? name_of(rd(s->demo + 0x388)) : "";
+        if (!s->copy[0] && !s->left && (strstr(what, "_ST_") || strstr(what, "_ED_"))) s->left = true, LOG("[3p] %s: the story's, for two\n", what);  // (owner 2026-12-27)
         if (!s->copy[0]) {  // (as two of its Yoshis show; a third is one of the village, who comes for the gem: in a colour nobody plays)
             uint32_t n = rd32(s->demo + 0x5d0);
             uint64_t pair[2] = { 0 };
@@ -1014,36 +1047,55 @@ static void scene_frame(Cpu *c) {
         float eye[3] = { 0 };
         if (cam) { guest_call(c, 0x70022a1aa0ull); for (int v = 0; v < 3; v++) memcpy(&eye[v], &c->v[v], 4); }
         *c = keep;
+        if (getenv("RECOMP_YOSHI_FAR")) {  // (tests: where the scene's two are, picture by picture)
+            static int nf;
+            if (nf++ % 6 == 0) LOG("[gap] %d kind %d %s: a %.0f %.0f b %.0f %.0f eye %.0f %.0f %.0f seen %d %d\n", nf, rd32(s->demo + 0x390), obj_ok(rd(s->demo + 0x388)) ? name_of(rd(s->demo + 0x388)) : "-",
+                a[0], a[1], b[0], b[1], eye[0], eye[1], eye[2], seen[0], seen[1]);
+        }
         if (!s->placed && seen[0] && seen[1]) {
             float dx = b[0] - a[0], dy = b[1] - a[1], d = sqrtf(dx * dx + dy * dy);
             if (d > 1 && cam) {
-                float w = 180, ux = dx / d, uy = dy / d;
-                // One row (owner 2026-12-26), wide enough for costumes: 3 beside the first and 4 beside the second; both behind
-                // the last one where they go along it (the gem comes down before the first). The camera takes them in: yoshi_scene_fit
+                float ux = dx / d, uy = dy / d;
+                // One row: 3 beside the first and 4 beside the second; both behind the last one where they go along it (the gem
+                // comes down before the first)
                 const float *q = (float *)(uintptr_t)(s->from[1] + 0x180);
                 float along = ux * 2 * (q[0] * q[1] - q[3] * q[2]) + uy * (1 - 2 * (q[0] * q[0] + q[2] * q[2]));  // (a figure looks to its Y)
                 for (int k = 0; k < 2; k++) {
-                    int by = along > 0.6f ? 0 : along < -0.6f ? 1 : k;  // (beside the first or the second)
-                    float far = fabsf(along) <= 0.6f ? 1 : (float)(k + 1), way = by ? far : -far;
-                    s->by[k] = by, s->off[k][0] = ux * w * way, s->off[k][1] = uy * w * way, s->off[k][2] = 0;
+                    s->by[k] = along > 0.6f ? 0 : along < -0.6f ? 1 : k;  // (beside the first or the second)
+                    s->way[k] = (s->by[k] ? 1 : -1) * (fabsf(along) <= 0.6f ? 1 : (float)(k + 1));
                 }
-                LOG("[3p] they look %.2f along the row\n", along);
+                // (in a row that goes along they do as the second does; side by side, 4 as the first: owner 2026-12-27)
+                s->as[0] = 0, s->as[1] = fabsf(along) > 0.6f ? 0 : 1;
+                if (s->copy[1] && !s->as[1]) ask(c, 0x7001efc5b4ull, rd(s->copy[1] + 0x160), s->from[0]);  // SetMasterPoseComponent
+                s->u[0] = ux, s->u[1] = uy, s->gap = fmaxf(180, fminf(d, 450)), memcpy(s->was, b, 8), memcpy(s->eye, eye, 12);
                 s->placed = true;
-                LOG("[3p] the scene's Yoshis: %.0f %.0f %.0f, %.0f %.0f %.0f; seen from %.0f %.0f %.0f; off %.0f %.0f\n", a[0], a[1], a[2], b[0], b[1], b[2], eye[0], eye[1], eye[2], s->off[0][0], s->off[0][1]);
+                LOG("[3p] the scene's Yoshis: %.0f %.0f %.0f, %.0f %.0f %.0f; seen from %.0f %.0f %.0f; %.2f along the row\n", a[0], a[1], a[2], b[0], b[1], b[2], eye[0], eye[1], eye[2], along);
+            }
+        }
+        if (s->placed) {
+            // The same space between all (owner 2026-12-27): what there is between the scene's two, who don't walk at once. It is
+            // taken as the shot changes; within one, only as the second walks and by less than its steps, or the others would slide
+            float dx = b[0] - a[0], dy = b[1] - a[1], d = sqrtf(dx * dx + dy * dy), step = hypotf(b[0] - s->was[0], b[1] - s->was[1]);
+            bool cut = fabsf(eye[0] - s->eye[0]) + fabsf(eye[1] - s->eye[1]) + fabsf(eye[2] - s->eye[2]) > 60;
+            memcpy(s->was, b, 8), memcpy(s->eye, eye, 12);
+            if (d > 100) {
+                float want = fmaxf(180, fminf(d, 450)), most = step * 0.4f;
+                if (cut) s->gap = want, s->u[0] = dx / d, s->u[1] = dy / d;
+                else s->gap += fmaxf(-most, fminf(want - s->gap, most));
             }
         }
         for (int k = 0; k < 2 && s->copy[k]; k++) {
             uint64_t mesh = rd(s->copy[k] + 0x160);
             static _Alignas(16) float at[12];
-            memcpy(at, (void *)(uintptr_t)(s->from[k] + 0x180), sizeof at);
-            for (int v = 0; v < 3; v++) at[4 + v] = (s->by[k] ? b : a)[v] + s->off[k][v];  // (the pose of the one, beside the other: no twins side by side)
+            memcpy(at, (void *)(uintptr_t)(s->from[s->placed ? s->as[k] : k] + 0x180), sizeof at);
+            for (int v = 0; v < 3; v++) at[4 + v] = (s->by[k] ? b : a)[v] + (v < 2 ? s->u[v] * s->gap * s->way[k] : 0);
             float ex = at[4] - eye[0], ey = at[5] - eye[1], ez = at[6] - eye[2], far = sqrtf(ex * ex + ey * ey + ez * ez);
             static int nlog;
             if (getenv("RECOMP_YOSHI_FAR") && nlog++ % 60 == 0) LOG("[far] %.0f\n", far);
             c->x[0] = mesh, c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0, c->x[4] = 1;
             guest_call(c, 0x7001ef03d8ull);  // SetWorldTransform
             *c = keep;
-            ask(c, rd(rd(s->copy[k]) + 0x2c0), s->copy[k], !(seen[k] && s->placed && far > SCENE_NEAR));  // SetActorHiddenInGame
+            ask(c, rd(rd(s->copy[k]) + 0x2c0), s->copy[k], !(s->placed && seen[s->as[k]] && far > SCENE_NEAR));  // SetActorHiddenInGame
         }
     }
 }
@@ -1084,106 +1136,6 @@ static void test_costume(Cpu *c) {
         if (choice[1] != name[k]) LOG("[costume] player %u: %s_%d %llx -> %s\n", k + 1, text_of((uint32_t)choice[1]), (int)(choice[1] >> 32) - 1, (unsigned long long)choice[2], one[k % (uint32_t)many]), choice[1] = name[k];
     }
 }
-// The map has two Yoshis (WorldMapYoshi_C): player 1's, who is moved, and player 2's, who follows. For players 3 and 4 two
-// figures more, only to be seen, go in line behind: they take player 2's pose and walk where it has walked
-#define MAP_TRAIL 256
-static struct { uint64_t world, mesh[2], copy[2]; float at[MAP_TRAIL][3], now[2][3], stood[2][3], gap; int n, wait, still; bool left; } map_line;
-static void map_trail_begins(const float *a, const float *b) {  // (as if they had come in a straight line)
-    for (int k = 0; k < 4; k++) for (int v = 0; v < 3; v++) map_line.at[k][v] = b[v] + (b[v] - a[v]) * (float)(3 - k);
-    map_line.n = 4;
-}
-static void map_behind(float d, float *out) {  // (so far behind player 2, along its way)
-    for (int k = map_line.n - 1; k > 0; k--) {
-        const float *p = map_line.at[k], *q = map_line.at[k - 1];
-        float l = sqrtf((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]));
-        if (l >= d && l > 0) { for (int v = 0; v < 3; v++) out[v] = p[v] + (q[v] - p[v]) * d / l; return; }
-        d -= l;
-    }
-    memcpy(out, map_line.at[0], 12);
-}
-static void map_frame(Cpu *c) {
-    int want = 2 + input_extra_wanted();
-    if (getenv("RECOMP_YOSHI_PLAYERS") && players_want > want) want = players_want;
-    uint64_t w = world();
-    if (!w || !strstr(name_of(w), "WorldMap")) { map_line.world = 0; return; }
-    if (w != map_line.world) memset(&map_line, 0, sizeof map_line), map_line.world = w;
-    if (map_line.copy[0] && (!alive(map_line.mesh[0]) || !alive(map_line.mesh[1]) || !alive(map_line.copy[0]) || (map_line.copy[1] && !alive(map_line.copy[1])))) {
-        for (int k = 0; k < 2; k++) if (map_line.copy[k] && alive(map_line.copy[k])) ask(c, rd(rd(map_line.copy[k]) + 0x2c0), map_line.copy[k], 1);
-        memset(&map_line, 0, sizeof map_line), map_line.world = w;
-    }
-    if (map_line.left) return;
-    if (!map_line.copy[0]) {
-        if (want < 3 || map_line.wait++ % 20) return;
-        uint64_t mesh[2] = { 0 }, kind = 0;
-        int many = 0;
-        uint32_t number[2] = { 0 };
-        for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
-            uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
-            if (!obj_ok(o)) continue;
-            if (!kind && !strcmp(class_of(o), "Class") && !strcmp(name_of(o), "SkeletalMeshActor")) kind = o;
-            if (strcmp(class_of(o), "CustomYoshiModelController") || strcmp(class_of(outer(o)), "WorldMapYoshi_C")) continue;
-            uint64_t m = ask(c, 0x7000dd78c0ull, o + 0x28, 0);
-            if (!obj_ok(m) || !obj_ok(rd(m + 0x6b8)) || !scene_seen(c, m)) continue;
-            if (many < 2) mesh[many] = m, number[many] = rd32(outer(o) + 0x1c);  // (its name's number: in the order they were made)
-            many++;
-        }
-        if (many != 2 || !kind) return;
-        if (number[0] > number[1]) { uint64_t t = mesh[0]; mesh[0] = mesh[1], mesh[1] = t; }
-        const float *a = (float *)(uintptr_t)(mesh[0] + 0x190), *b = (float *)(uintptr_t)(mesh[1] + 0x190);
-        float gap = sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
-        if (gap < 5) return;  // (one in the other yet)
-        uint64_t yoshis, save;
-        player_choice(c, 1, &yoshis);
-        save = ask(c, 0x7000019b94ull, ask(c, 0x7000616868ull, w, 0), 0);
-        test_choices(c, yoshis, save);
-        map_line.mesh[0] = mesh[0], map_line.mesh[1] = mesh[1], map_line.gap = gap;
-        map_trail_begins(a, b);
-        for (int k = 0; k < 2; k++) map_behind(gap * (float)(k + 1), map_line.now[k]);
-        for (int k = 0; k < (want > 3 ? 2 : 1); k++) map_line.copy[k] = scene_copy(c, outer(mesh[1]), mesh[1], kind, 0, k + 3);
-        LOG("[3p] the map: %d figures more, %.0f apart (%.0f %.0f %.0f; %.0f %.0f %.0f)\n", want - 2, gap, a[0], a[1], a[2], b[0], b[1], b[2]);
-        if (!map_line.copy[0] || (want > 3 && !map_line.copy[1])) { map_line.left = true; return; }
-    }
-    const float *a = (float *)(uintptr_t)(map_line.mesh[0] + 0x190), *b = (float *)(uintptr_t)(map_line.mesh[1] + 0x190), *last = map_line.at[map_line.n - 1];
-    float step = sqrtf((b[0] - last[0]) * (b[0] - last[0]) + (b[1] - last[1]) * (b[1] - last[1]) + (b[2] - last[2]) * (b[2] - last[2]));
-    bool jump = step > map_line.gap * 3;  // (put somewhere else)
-    if (jump) map_trail_begins(a, b);
-    else if (step > map_line.gap / 20) {
-        const float *before = map_line.at[map_line.n - 2];
-        if ((b[0] - last[0]) * (last[0] - before[0]) + (b[1] - last[1]) * (last[1] - before[1]) < 0) {  // (it turned back: the line goes on its other side now)
-            float from[3];
-            memcpy(from, last, sizeof from);
-            for (int v = 0; v < 2; v++) from[v] = b[v] - (from[v] - b[v]) / step * map_line.gap;
-            from[2] = b[2];  // (level: its first step's slope would sink them)
-            map_trail_begins(from, b);
-        }
-        if (map_line.n == MAP_TRAIL) memmove(map_line.at[0], map_line.at[1], sizeof map_line.at[0] * (MAP_TRAIL - 1)), map_line.n--;
-        memcpy(map_line.at[map_line.n++], b, 12);
-    }
-    // (both stand: the line goes on from them, whatever way they came)
-    bool moved = memcmp(map_line.stood[0], a, 12) || memcmp(map_line.stood[1], b, 12);
-    memcpy(map_line.stood[0], a, 12), memcpy(map_line.stood[1], b, 12);
-    map_line.still = moved ? 0 : map_line.still + 1;
-    if (map_line.still == 3 && fabsf(a[0] - b[0]) + fabsf(a[1] - b[1]) > map_line.gap / 2) {
-        float from[3] = { a[0], a[1], b[2] };
-        map_trail_begins(from, b);
-    }
-    bool seen = scene_seen(c, map_line.mesh[1]);
-    for (int k = 0; k < 2 && map_line.copy[k]; k++) {
-        static _Alignas(16) float at[12];
-        memcpy(at, (void *)(uintptr_t)(map_line.mesh[1] + 0x180), sizeof at);
-        float to[3], *now = map_line.now[k], d = 0, most = map_line.gap / 14;  // (it runs there)
-        map_behind(map_line.gap * (float)(k + 1), to);
-        for (int v = 0; v < 3; v++) d += (to[v] - now[v]) * (to[v] - now[v]);
-        d = sqrtf(d);
-        for (int v = 0; v < 3; v++) now[v] = jump || d <= most ? to[v] : now[v] + (to[v] - now[v]) * most / d;
-        memcpy(at + 4, now, sizeof to);
-        Cpu keep = *c;
-        c->x[0] = rd(map_line.copy[k] + 0x160), c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0, c->x[4] = 1;
-        guest_call(c, 0x7001ef03d8ull);  // SetWorldTransform
-        *c = keep;
-        ask(c, rd(rd(map_line.copy[k]) + 0x2c0), map_line.copy[k], !(seen && k < want - 2));  // SetActorHiddenInGame
-    }
-}
 // A scene's camera, made for two: with players 3 and 4 in the scene and both of its own in the picture, it turns to the four
 // and opens, as little as it takes, so that none is cut (hle/yoshi.c yoshi_camera_view; v: place, pitch / yaw / roll)
 void yoshi_scene_fit(float *v, float *fov) {
@@ -1197,7 +1149,7 @@ void yoshi_scene_fit(float *v, float *fov) {
     for (int i = 0; i < (int)(sizeof scenes / sizeof *scenes); i++) {
         SceneCopies *s = &scenes[i];
         if (!s->demo || !s->placed || s->left || !s->copy[0] || !alive(s->copy[0]) || !alive(s->from[0]) || !alive(s->from[1])) continue;
-        float lo = 0, hi = 0;
+        float lo = 0, hi = 0, middle = 0;  // (of the scene's own two)
         bool in = true;
         for (int k = 0; k < 4 && in; k++) {
             uint64_t mesh = k < 2 ? s->from[k] : s->copy[k - 2] && alive(s->copy[k - 2]) ? rd(s->copy[k - 2] + 0x160) : 0;
@@ -1207,12 +1159,17 @@ void yoshi_scene_fit(float *v, float *fov) {
             float dx = p[0] - v[0], dy = p[1] - v[1], dz = p[2] + 60 - v[2];
             float ahead = (dx * cy + dy * sy) * cp + dz * sp, side = dy * cy - dx * sy;
             if (ahead < 80) { in = false; break; }
-            float t = side / ahead, half = 75 / ahead;  // (its width, with room for a costume)
+            float t = side / ahead, half = 150 / ahead;  // (its width, with the tail and the wings)
             if (k < 2 && fabsf(t) > (same ? T * 2.5f : T)) in = false;
+            if (k < 2) middle += t / 2;
             if (t - half < lo) lo = t - half;
             if (t + half > hi) hi = t + half;
         }
-        if (!in || (lo >= -T && hi <= T)) continue;
+        // (a boss's arrival, BP_ST_Master, as the game shows it: the row goes on out of the picture. Its end with the gem,
+        // BP_ED_Master, shows all; another scene, if the two are in the middle. Owner 2026-12-27)
+        const char *what = obj_ok(rd(s->demo + 0x388)) ? name_of(rd(s->demo + 0x388)) : "";
+        bool all = strstr(what, "_ED_") || (!strstr(what, "_ST_") && fabsf(middle) <= T * (same ? 0.5f : 0.35f));
+        if (!in || !all || (lo >= -T && hi <= T)) continue;
         if (lo > -T * 0.85f) lo = -T * 0.85f;  // (what the picture had on the other side stays in, but for a little)
         if (hi < T * 0.85f) hi = T * 0.85f;
         float a0 = atanf(lo), a1 = atanf(hi), half = (a1 - a0) / 2, most = atanf(T * 1.6f);
@@ -1338,7 +1295,8 @@ static void widget_scale(Cpu *c, uint64_t w, float k) {  // (about the middle of
 // Two copies of what is in a row, at its end
 static void row_copies(Cpu *c, uint64_t w) {
     uint64_t row = panel_of(w), s = rd(w + W_SLOT);
-    for (int id = 3; id <= players_want && id <= 4; id++) {
+    LOG("[3p] a row of %s, each takes %s\n", class_of(s), *(uint8_t *)(uintptr_t)(s + 0x4c) ? "an equal part" : "its own size");
+    for (int id = 3; id <= 4; id++) {  // (both: who is not there is hidden, and the row closes up)
         uint64_t o = widget_copy(c, w, id), t = o ? ask(c, 0x7001970f48ull, row, o) : 0;
         if (!obj_ok(t)) continue;
         Cpu keep = *c;
@@ -1399,70 +1357,167 @@ static int player_life(Cpu *c, int id) {
     uint64_t w = world(), state = w ? ask(c, 0x70000582a0ull, w, 0) : 0;
     return obj_ok(state) && rd32(state + 0x620) >= (uint32_t)id ? (int)rd32(rd(state + 0x618) + 8ull * (uint64_t)(id - 1)) : -1;
 }
-// The pause menu's Yoshis: an actor of its own (CourseUIPauseCapture_C) with a mesh for each of two (+0x378, +0x380) and what draws
-// it on the menu (+0x388, +0x390). Players 3 and 4 get a mesh with the first's and the second's pose; the four stand in the room of
-// two, as the arrows over them do
-static struct { uint64_t cap, copy[2]; float was[2][3], put[2][3]; bool tried; } front;
-static void front_ends(Cpu *c) {
-    for (int k = 0; k < 2; k++)
-        if (front.copy[k] && alive(front.copy[k]) && !strcmp(class_of(front.copy[k]), "SkeletalMeshActor")) ask(c, rd(rd(front.copy[k]) + 0x2c8), front.copy[k], 0);
-    memset(&front, 0, sizeof front);
-}
-static void put_at(Cpu *c, uint64_t mesh, uint64_t like, const float *place) {
-    static _Alignas(16) float at[12];
-    memcpy(at, (void *)(uintptr_t)(like + 0x180), sizeof at), memcpy(at + 4, place, 12);
+// The pause menu shows the Yoshis of two (its own object: the widget's +0x4e0; +0x188 what each does as their number changes, 0xe0
+// bytes each: 0 nothing, 2 comes in, 3 goes, 4 stays and says goodbye; +0xfc how many). They are the game's alone: players 3 and 4
+// are icons in a row under them (owner 2026-12-27; models of their own had to move the game's two). As one of these leaves, for the
+// menu nobody does: its goodbye (a montage in its settings, +0x78) is played here, by what animates each of the two (+0x50)
+#define YP_PAUSE_TICK 0x7000555730ull  // (the menu's widget, s0: its tick, by its table only)
+static struct { uint64_t menu; int stay; float bye; bool ticked; } front;
+#define YP_PAUSE_PLAY 0x700054bcacull  // (what animates it, the montage, how: {2 flags, blend in, out, rate, from})
+static uint64_t weak_get(Cpu *c, uint64_t at);
+static float gone_length(Cpu *c, uint64_t montage) {
     Cpu keep = *c;
-    c->x[0] = mesh, c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0, c->x[4] = 1;
-    guest_call(c, 0x7001ef03d8ull);  // SetWorldTransform
+    float t = 0;
+    c->x[0] = montage, guest_call(c, rd(rd(montage) + 0x280));
+    memcpy(&t, &c->v[0], 4);
     *c = keep;
+    return t > 0 && t < 10 ? t : 1;
 }
-static void front_frame(Cpu *c) {
-    if (!front.cap) return;
-    if (!alive(front.cap) || strcmp(class_of(front.cap), "CourseUIPauseCapture_C")) { memset(&front, 0, sizeof front); return; }
-    uint64_t mesh[2] = { rd(front.cap + 0x378), rd(front.cap + 0x380) };
-    if (!obj_ok(mesh[0]) || !obj_ok(mesh[1]) || !obj_ok(rd(mesh[0] + 0x6b8)) || !obj_ok(rd(mesh[1] + 0x6b8)) || rd32(front.cap + 0x438) != 2) return;
-    bool shown = scene_seen(c, mesh[0]) && scene_seen(c, mesh[1]);
-    if (!front.copy[0]) {
-        if (front.tried || !shown) return;
-        front.tried = true;
-        uint64_t kind = 0;
-        for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc) && !kind; i++) {
-            uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
-            if (obj_ok(o) && !strcmp(name_of(o), "SkeletalMeshActor") && !strcmp(class_of(o), "Class")) kind = o;
-        }
-        if (!kind) return;
-        for (int k = 0; k < 2; k++) {
-            front.copy[k] = scene_copy(c, front.cap, mesh[k], kind, 0, k + 3);
-            if (!front.copy[k]) return;
-            for (int v = 0; v < 2; v++) ask(c, 0x7001ee1784ull, rd(front.cap + 0x388 + 8ull * (uint64_t)v), front.copy[k]);  // ShowOnlyActorComponents
-        }
-        LOG("[3p] the pause menu's Yoshis for players 3 and 4\n");
+static uint64_t pause_set(Cpu *c, uint64_t menu) {  // (its settings)
+    uint64_t set = weak_get(c, menu + 0x74), kind = set ? 0 : ask(c, 0x70007be754ull, 0, 0);
+    return set ? set : obj_ok(kind) ? rd(kind + 0xf8) : 0;
+}
+static void pause_gone(Cpu *c, uint64_t menu, float dt) {
+    if (rd32(menu + 0x190) != 2 || !rd(menu + 0x188)) return;
+    const uint64_t state = rd(menu + 0x188);
+    const bool busy = rd32(state) || rd32(state + 0xe0);
+    if (busy) front.bye = 0;
+    if (front.bye > 0 && (front.bye -= dt) <= 0)  // the goodbye is over: at its first step the menu starts its walk on the spot again
+        *(uint32_t *)(uintptr_t)(state + 8) = *(uint32_t *)(uintptr_t)(state + 0xe8) = 0;
+    const uint32_t step = rd32(menu + 0x30);
+    if (step >= 3 && step <= 7) return;  // (the players' screen, and until the menu itself knows how many)
+    const int stay = rd32(menu + 0xfc) < 2 ? 1 : 2 + input_extra_wanted(), before = front.stay;
+    if (stay == before) return;
+    front.stay = stay;
+    if (busy || stay < 2 || stay > before) return;
+    const uint64_t set = pause_set(c, menu), bye = set ? rd(set + 0x78) : 0;
+    LOG("[3p] the pause menu: from %d to %d players, goodbye %s\n", before, stay, obj_ok(bye) ? name_of(bye) : "none");
+    static _Alignas(16) struct { uint8_t flag[4]; float how[4]; } play;
+    memcpy(play.how, (void *)(uintptr_t)0x700474c8e0ull, 16);  // (as the menu's tick does)
+    for (int k = 0; k < 2 && obj_ok(bye); k++) {
+        uint64_t by = weak_get(c, state + 0xe0ull * (uint64_t)k + 0x50);
+        if (!by) continue;
+        Cpu keep = *c;
+        c->x[0] = by, c->x[1] = bye, c->x[2] = (uint64_t)(uintptr_t)&play, guest_call(c, YP_PAUSE_PLAY);
+        *c = keep;
+        front.bye = fmaxf(0.1f, gone_length(c, bye) - 0.25f);
     }
-    if (!front.copy[1] || !alive(front.copy[0]) || !alive(front.copy[1])) return;
+}
+// The number of players chosen in the pause menu of a level (its step 6, +0x30; how many: +0x19c). The game's own function for it
+// (0x700003e3e8) knows two, and took both extra players away. So for that step the level has two for it, and here goes only who
+// left, as the game takes its second away, and comes who joined. While paused the game keeps the players there were in a list
+// (+0x290) and, as it goes on, has them all back and goes down to two again: who left leaves that list too
+#define YP_EGG_OUT 0x7000142880ull  // (a Yoshi's winged egg component +0x908, where, 0, 0)
+static int apart_wait;  // (players_apart: for how long yet)
+#define YP_PAUSE_STEP(menu) rd32((menu) + 0x30)
+static void level_players(Cpu *c, uint64_t w, uint64_t game, int want) {
+    int have = (int)rd32(game + 0x40), kept = (int)rd32(game + 0x298);
+    LOG("[3p] in the level: %d players (%d kept), now %d\n", have, kept, want);
+    for (; want >= 2 && have >= 2 && have < kept && have < (int)rd32(game + 0x44); have++)  // (one player chosen in this same pause: those there were)
+        *(uint64_t *)(uintptr_t)(rd(game + 0x38) + 8ull * (uint64_t)have) = rd(rd(game + 0x290) + 8ull * (uint64_t)have), *(uint32_t *)(uintptr_t)(game + 0x40) = (uint32_t)have + 1;
+    for (int k = have - 1; k >= 2 && k >= want; k--) {
+        uint64_t p = rd(rd(game + 0x38) + 8ull * (uint64_t)k), pc = obj_ok(p) ? rd(p + 0x30) : 0, y = obj_ok(pc) ? rd(pc + 0x370) : 0;
+        if (!obj_ok(p)) break;
+        for (int i = 1; i <= 4; i++) if (i == k + 1 || landed_on[i] == k + 1) landed_on[i] = 0;
+        ask(c, 0x7001fe1450ull, game, p);  // RemoveLocalPlayer
+        if (obj_ok(y) && alive(y)) {
+            Cpu keep = *c;
+            c->x[0] = y, c->x[1] = 0, c->x[2] = 1, guest_call(c, 0x7001cb5728ull);  // Destroy
+            *c = keep;
+        }
+        LOG("[3p] player %d leaves the level: %d left\n", k + 1, (int)rd32(game + 0x40));
+    }
+    if (want >= 2 && kept > want) *(uint32_t *)(uintptr_t)(game + 0x298) = (uint32_t)want;
+    if (want < 3 && players_want < 3) return;
+    players_want = want > 2 ? want : 0;
+    input_extra_begin(want > 2 ? want - 2 : 0);
+    players_in = extras_in = w, apart_wait = 0;
+    if (want > (int)rd32(game + 0x40) && (int)rd32(game + 0x40) >= 2) {
+        joining = true, add_players(c, want), joining = false, scenes_find();
+    }
+    if (want < 2) return;
+    bool any = false;
+    uint64_t first = player(c, w, 1);
+    for (int i = 1; i <= 4; i++) { uint64_t y = player(c, w, i); any |= y && about(c, y); }
+    if (!any && first && obj_ok(rd(first + 0x160)) && ask(c, 0x70004b1618ull, first, 1) & 1) {  // (all the others wait in their eggs, and the one who played has left)
+        static _Alignas(16) float at[4];
+        memcpy(at, (void *)(uintptr_t)(rd(first + 0x160) + 0x190), 12);
+        Cpu keep = *c;
+        c->x[0] = rd(first + 0x908), c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0, guest_call(c, YP_EGG_OUT);
+        *c = keep;
+        LOG("[3p] nobody was about: player 1 out of the egg\n");
+    }
+}
+static void pause_tick(Cpu *c) {
+    const uint64_t menu = rd(c->x[0] + 0x4e0);
+    float dt;
+    memcpy(&dt, &c->v[0], 4);
+    uint64_t w = menu && YP_PAUSE_STEP(menu) == 6 ? world() : 0, game = w && object_of("CourseGameMode") ? game_of(c, w) : 0;
+    const int have = obj_ok(game) ? (int)rd32(game + 0x40) : 0, pick = have ? (int)rd32(menu + 0x19c) : 0;
+    const bool two = pick >= 2 && have > 2;
+    if (two) *(uint32_t *)(uintptr_t)(game + 0x40) = 2;
+    dispatch_lookup(YP_PAUSE_TICK)(c);
+    if (two && rd32(game + 0x40) == 2) *(uint32_t *)(uintptr_t)(game + 0x40) = (uint32_t)have;
+    if (have && YP_PAUSE_STEP(menu) != 6) level_players(c, w, game, pick < 2 ? 1 : 2 + input_extra_wanted());
+    if (!menu || !obj_ok(menu)) return;
+    if (menu != front.menu) memset(&front, 0, sizeof front), front.menu = menu;
+    pause_gone(c, menu, dt > 0 && dt < 0.1f ? dt : 1 / 60.0f), front.ticked = true;
+}
+// Players 3 and 4 in the pause menu: for each its arrow, its Yoshi's face and its hearts, copies of what the menu has for player 2, in
+// a row under the two Yoshis (in the menu's canvas of 1280 x 720 from its middle; the two's own part: 320, 60 and 460 x 560)
+static struct { uint64_t canvas, slot[2][3]; int row; } icons;
+static uint64_t icon_piece(Cpu *c, uint64_t from, int id) {
+    uint64_t o = widget_copy(c, from, id), s = o ? ask(c, 0x7001970f48ull, icons.canvas, o) : 0;  // (AddChild)
+    return obj_ok(s) ? s : 0;
+}
+static void icons_make(Cpu *c, uint64_t column) {  // (player 2's, FrontPlayer_01)
+    static uint32_t hearts, face;
+    if (!hearts) hearts = name_id(c, "HeartNumGp_01"), face = name_id(c, "YoshiIcon_01");
+    uint64_t user = outer(outer(column)), arrow = 0, count = 0, yoshi = 0;
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i), in = obj_ok(o) ? outer(outer(o)) : 0;
+        if (!in) continue;
+        if (in == user && rd32(o + 0x18) == hearts) count = o;
+        else if (in == user && !strcmp(class_of(o), "PlayerIcon_C") && strstr(name_of(o), "_01")) arrow = o;
+        else if (rd32(o + 0x18) == face && !strcmp(class_of(in), "CourseInformationParts_C") && painted(o)) yoshi = o;
+    }
+    if (!count || !yoshi || copied(count)) return;  // (the level's card, with the face, comes a little later)
+    uint64_t own = panel_of(panel_of(column));  // (the row, FrontPlayerGp)
+    memset(&icons, 0, sizeof icons);
+    icons.canvas = obj_ok(own) ? panel_of(own) : 0;
+    if (!icons.canvas || strcmp(class_of(icons.canvas), "OmCanvasPanel")) { LOG("[3p] the pause menu: no room for the icons\n"); icons.canvas = 0; return; }
     for (int k = 0; k < 2; k++) {
-        const void *now = (void *)(uintptr_t)(mesh[k] + 0x190);
-        if (memcmp(now, front.put[k], 12)) memcpy(front.was[k], now, 12);  // (the game has put it there)
+        if (arrow) icons.slot[k][0] = icon_piece(c, arrow, k + 3);
+        if (yoshi) icons.slot[k][1] = icon_piece(c, yoshi, k + 3);
+        if (count) icons.slot[k][2] = icon_piece(c, count, k + 3);
     }
-    for (int i = 0; i < 4; i++) {
-        float at[3], f = -0.25f + 0.5f * (float)i;
-        for (int v = 0; v < 3; v++) at[v] = front.was[0][v] + (front.was[1][v] - front.was[0][v]) * f;
-        put_at(c, i < 2 ? mesh[i] : rd(front.copy[i - 2] + 0x160), mesh[i & 1], at);
-        if (i < 2) memcpy(front.put[i], (void *)(uintptr_t)(mesh[i] + 0x190), 12);
-        else ask(c, rd(rd(front.copy[i - 2]) + 0x2c0), front.copy[i - 2], !shown || i >= players_want);
+    LOG("[3p] the pause menu's icons for players 3 and 4: arrow %d, face %d, hearts %d\n", arrow != 0, yoshi != 0, count != 0);
+}
+static void icons_place(Cpu *c, int here) {
+    if (!icons.canvas || here < 3 || icons.row == here || !alive(icons.canvas)) return;
+    icons.row = here;
+    static const float x[3] = { -80, -40, 36 }, w[3] = { 37, 54, 104 }, h[3] = { 41, 54, 36 };
+    for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) {
+        if (!icons.slot[k][i]) continue;
+        static _Alignas(16) float at[12];
+        memset(at, 0, sizeof at);
+        at[0] = 320 + ((float)k - (float)(here - 3) / 2) * 232 + x[i], at[1] = 331, at[2] = w[i], at[3] = h[i];
+        for (int v = 4; v < 10; v++) at[v] = 0.5f;  // (from the middle, by its middle)
+        ask(c, 0x70019714b0ull, icons.slot[k][i], (uint64_t)(uintptr_t)at);  // SetLayout
     }
 }
 static void screens_find(Cpu *c) {
-    static uint32_t face, heart, gone, gone_back, gone2, front_id, capture;
+    static uint32_t face, heart, gone, gone_back, gone2, front_id;
     if (!face) {
         face = name_id(c, "YoshiIcon_01"), heart = name_id(c, "HeartGp_01"), gone = name_id(c, "GameOverImage_00");
-        gone_back = name_id(c, "GameOverImage_00_revival"), gone2 = name_id(c, "GameOverImage_02Gp"), front_id = name_id(c, "FrontPlayer_01"), capture = name_id(c, "CourseUIPauseCapture_C");
+        gone_back = name_id(c, "GameOverImage_00_revival"), gone2 = name_id(c, "GameOverImage_02Gp"), front_id = name_id(c, "FrontPlayer_01");
     }
     uint64_t list = rd(YP_OBJECTS);
     for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
         uint64_t o = rd(list + 24ull * i);
         if (!obj_ok(o)) continue;
         uint32_t n = rd32(o + 0x18);
-        if (n == capture && o != front.cap && !strcmp(class_of(o), "CourseUIPauseCapture_C") && !strcmp(name_of(outer(o)), "PersistentLevel")) front_ends(c), front.cap = o;
+        if (players_want < 3) continue;  // (they have left: nothing more is made for them)
         if (n != face && n != gone && n != gone_back && n != gone2 && n != front_id) continue;
         uint64_t tree = outer(o), user = tree ? outer(tree) : 0;
         if (!user || strcmp(class_of(tree), "WidgetTree") || strstr(class_of(user), "Class") || !panel_of(o)) continue;
@@ -1483,7 +1538,7 @@ static void screens_find(Cpu *c) {
                 *c = keep;
             }
         } else if (n == front_id) {
-            if (!copied(o)) row_copies(c, o);
+            if (panel_of(panel_of(panel_of(o))) != icons.canvas) icons_make(c, o);
         } else if (n == gone2) {
             uint64_t s = rd32(o + P_SLOTS + 8) ? rd(rd(o + P_SLOTS)) : 0, in = obj_ok(s) ? rd(s + S_CONTENT) : 0;
             if (in && painted(in) && !copied(o) && players_want > 3) {  // (each pair side by side, smaller)
@@ -1495,7 +1550,7 @@ static void screens_find(Cpu *c) {
 }
 static void screens_frame(Cpu *c) {
     static int wait;
-    if (players_want < 3) { copies_n = 0, memset(&front, 0, sizeof front); return; }
+    if (players_want < 3 && !(extras_in && world() == extras_in)) { copies_n = 0, memset(&icons, 0, sizeof icons), front.ticked = false; return; }
     int n = 0;
     for (int i = 0; i < copies_n; i++) {
         WidgetCopy *p = &copies[i];
@@ -1504,7 +1559,9 @@ static void screens_frame(Cpu *c) {
     }
     copies_n = n;
     if (wait++ % 8 == 0) screens_find(c);
-    front_frame(c);
+    const int here = front.ticked && front.stay ? front.stay : players_want > 2 ? players_want : 2;  // (the pause menu: whom it has by now)
+    front.ticked = false;
+    icons_place(c, here);
     for (int i = 0; i < copies_n; i++) {
         WidgetCopy *p = &copies[i];
         if (memcmp((void *)(uintptr_t)(p->from + W_TRANSFORM), (void *)(uintptr_t)(p->copy + W_TRANSFORM), 0x1c)) {
@@ -1513,7 +1570,7 @@ static void screens_frame(Cpu *c) {
             c->x[0] = p->copy, guest_call(c, 0x70019a265cull);
             *c = keep;
         }
-        uint8_t v = *(uint8_t *)(uintptr_t)(p->from + W_VISIBILITY);
+        uint8_t v = p->id > here ? 1 : *(uint8_t *)(uintptr_t)(p->from + W_VISIBILITY);  // (1: takes no room)
         if (v != *(uint8_t *)(uintptr_t)(p->copy + W_VISIBILITY)) ask(c, rd(rd(p->copy) + 0x248), p->copy, v);
         if (!strcmp(class_of(p->from), "OmImage") && memcmp((void *)(uintptr_t)(p->from + IMAGE_COLOUR), (void *)(uintptr_t)(p->copy + IMAGE_COLOUR), 16)) {
             Cpu keep = *c;
@@ -1575,25 +1632,15 @@ static void test_put(Cpu *c, uint64_t y, uint64_t path, float d, const float *at
 // Players 3 and 4 come in the winged egg of who joins late: it falls from above player 1 for a second and opens as the curtain
 // is already up. So as a level begins they are let out at once, behind the curtain, and held a moment where they begin (it
 // throws them up)
-#define YP_EGG_OUT 0x7000142880ull  // (a Yoshi's winged egg component +0x908, where, 0, 0)
 static void players_out(Cpu *c, uint64_t y[4], int many, const float to[4][3], const float *along, uint64_t path) {
     static uint64_t in;
     static int held;
     if (in != players_in) in = players_in, held = 0;
     static float place[4][3], far[4];
     if (held > 30) return;
-    if (!held) {  // (kept: player 2 moves too, so that all are as far from each other - by itself it is nearly twice as far from player 1)
-        memcpy(place, to, sizeof place), memcpy(far, along, sizeof far);
-        float last = far[many - 1] - far[0], step = last / (float)(many - 1);
-        bool behind = last * (far[1] - far[0]) > 0;  // (not where they had to stand before the first)
-        for (int k = 1; behind && k < many - 1; k++) {
-            float f = (float)k / (float)(many - 1);
-            for (int v = 0; v < 2; v++) place[k][v] = to[0][v] + (to[many - 1][v] - to[0][v]) * f;
-            far[k] = along[0] + step * (float)k;
-        }
-    }
-    for (int k = 1; k < many; k++) {
-        if (!held && k > 1 && ask(c, 0x70004b1618ull, y[k], 1) & 1) {
+    if (!held) memcpy(place, to, sizeof place), memcpy(far, along, sizeof far);
+    for (int k = 2; k < many; k++) {  // (the first two stay where the game has them)
+        if (!held && ask(c, 0x70004b1618ull, y[k], 1) & 1) {
             float at[4] = { place[k][0], place[k][1], place[k][2], 0 };
             Cpu keep = *c;
             c->x[0] = rd(y[k] + 0x908), c->x[1] = (uint64_t)(uintptr_t)at, c->x[2] = c->x[3] = 0;
@@ -1609,7 +1656,6 @@ static void players_out(Cpu *c, uint64_t y[4], int many, const float to[4][3], c
 // far as those are from each other (no path left there: before the first), as they have stood there for half a second and while
 // nobody has gone anywhere. A Yoshi walks along a path (its component +0x8b0: the path +0x138, how far along it +0x140), and
 // goes back to its place on it if only moved
-static int apart_wait;
 static void players_apart(Cpu *c, uint64_t w, int many) {
     static int still;
     static float first[2];  // (where the first two stand)
@@ -1631,8 +1677,8 @@ static void players_apart(Cpu *c, uint64_t w, int many) {
     float to[4][3] = { 0 }, along[4] = { far[0], far[1] };
     for (int k = 0; k < 2; k++) memcpy(to[k], at[k], sizeof to[k]);
     for (int k = 2, before = 0; ways && k < many; k++) {
-        float f = (float)(k - 1) * 0.55f, d = far[1] + (far[1] - far[0]) * f;
-        bool ahead = d < 20;  // (0.55: closer than the first two are, or player 4 begins off the screen in some levels)
+        float f = (float)(k - 1), d = far[1] + (far[1] - far[0]) * f;
+        bool ahead = d < 20;  // (as far from each other as the first two are, even if player 4 begins off the screen: owner 2026-12-27)
         if (ahead) f = (float)++before, d = far[0] + (far[0] - far[1]) * f;
         for (int v = 0; v < 3; v++) to[k][v] = ahead ? at[0][v] + (at[0][v] - at[1][v]) * f : at[1][v] + (at[1][v] - at[0][v]) * f;
         to[k][2] = (at[0][2] > at[1][2] ? at[0][2] : at[1][2]) + 5, along[k] = d;
@@ -1670,7 +1716,7 @@ static void test_players(Cpu *c) {
         steady = w && player(c, w, 1) && player(c, w, 2) && level_ready(c, w) ? steady + 1 : 0;
         if (steady >= enough) {
             steady = 0, players_in = w;
-            if (object_of("CourseGameMode")) LOG("[3p] %d: another level, %d players\n", n, players_want), add_players(c, players_want), scenes_find(), apart_wait = 700;
+            if (object_of("CourseGameMode")) LOG("[3p] %d: another level, %d players\n", n, players_want), add_players(c, players_want), scenes_find(), extras_in = w, apart_wait = 700;
         }
     }
     if (players_want > 2 && world() && world() == players_in) players_apart(c, world(), players_want);
@@ -1844,6 +1890,205 @@ static uint64_t show_class(Cpu *c, const char *path) {
     uint64_t k = c->x[0];
     *c = keep;
     return obj_ok(k) ? k : 0;
+}
+// The map has two Yoshis (WorldMapYoshi_C) and no room for more. With three or four players a row low in the middle has
+// those two, who are not on it (only them: owner 2026-12-27): the game's own paper face of a Yoshi (its marker on the map seen from afar) in each one's colours, and at its corner
+// the number the game's gloves have. The face is cut out of white paper: copies of it in white, a little off (owner 2026-12-27)
+#define MAP_EDGE 12
+#define MAP_FAR 12000
+static struct { uint64_t world, yoshi, card, face[4]; int open, wait, players, made; bool left, seen; } map_line;
+static void render_scale(Cpu *c, uint64_t w, float x, float y) {
+    Cpu keep = *c;
+    float v[2] = { x, y };
+    c->v[0] = c->v[1] = 0, c->x[0] = w, guest_call(c, 0x70019a2da8ull);  // SetRenderTransformPivot (its corner: its pieces are about it)
+    for (int i = 0; i < 2; i++) c->v[i] = 0, memcpy(&c->v[i], &v[i], 4);
+    c->x[0] = w, guest_call(c, 0x70019a2d7cull);  // SetRenderScale
+    *c = keep;
+}
+static void middle_scale(Cpu *c, uint64_t w, float x, float y) {  // (about its middle)
+    Cpu keep = *c;
+    float v[2] = { x, y };
+    for (int i = 0; i < 2; i++) c->v[i] = 0, memcpy(&c->v[i], &v[i], 4);
+    c->x[0] = w, guest_call(c, 0x70019a2d7cull);  // SetRenderScale
+    *c = keep;
+}
+static uint64_t map_piece(Cpu *c, uint64_t face, uint64_t canvas, int id, float dx, float dy) {  // (one more of the face's picture)
+    static _Alignas(16) float at[12];
+    uint64_t o = new_like(c, face);
+    if (!o) return 0;
+    if (painted(o)) *(uint64_t *)(uintptr_t)(o + IMAGE_PICTURE) = rd(rd(o + IMAGE_PICTURE) + 0x78);  // (a material of its own)
+    *(uint64_t *)(uintptr_t)(o + W_SLOT) = 0;
+    if (id) {
+        uint64_t yoshis = 0, choice = player_choice(c, id, &yoshis), m = ask(c, 0x70006e33f8ull, o, 0);
+        if (choice && obj_ok(m)) ask(c, 0x70006ea4d4ull, m, ask(c, 0x700003ca28ull, yoshis, choice));
+    } else {
+        static const char *const part[3] = { "Color_Body", "Color_Shoes", "Color_Extention" };
+        uint64_t m = ask(c, 0x70006e33f8ull, o, 0);
+        for (int k = 0; k < 3 && obj_ok(m); k++) {
+            Cpu keep = *c;
+            float one = 1;
+            c->x[0] = m, c->x[1] = name_id(c, part[k]);
+            for (int v = 0; v < 4; v++) c->v[v] = 0, memcpy(&c->v[v], &one, 4);
+            guest_call(c, 0x700212a170ull);  // SetVectorParameterValue
+            *c = keep;
+        }
+    }
+    uint64_t s = ask(c, 0x7001970f48ull, canvas, o);  // AddChild
+    if (!obj_ok(s)) return 0;
+    memset(at, 0, sizeof at);
+    at[0] = dx, at[1] = dy, at[2] = at[3] = 96;
+    for (int v = 4; v < 10; v++) at[v] = 0.5f;
+    ask(c, 0x70019714b0ull, s, (uint64_t)(uintptr_t)at);  // SetLayout
+    middle_scale(c, o, -1, 1);  // (it looks to the right)
+    return o;
+}
+static uint64_t map_object(const char *kind) {
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+        if (obj_ok(o) && !strcmp(class_of(o), kind) && strncmp(name_of(o), "Default__", 9)) return o;
+    }
+    return 0;
+}
+static uint64_t map_badge(Cpu *c, uint64_t canvas, int id) {  // (J1, J2...: a glove's label, round, with a white edge)
+    static const float tint[2][3] = { { 0.03f, 0.35f, 1.0f }, { 1.0f, 0.62f, 0.0f } };  // (3's and 4's, as in hand_labels)
+    static _Alignas(16) float at[12];
+    uint64_t from = 0, one = 0;  // (one: "J1", in the game's language)
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc) && !(from && one); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+        if (!obj_ok(o) || strcmp(class_of(outer(outer(o))), "3DAreaHandCursor_C") || !(ask(c, 0x70019c4d18ull, outer(outer(o)), 0) & 1)) continue;  // (the one in use)
+        if (!strcmp(name_of(o), id == 2 ? "P2Gp" : "P1Gp")) from = o;
+        if (!strcmp(name_of(o), "PlayerNumText_00")) one = o;
+    }
+    if (!from) return 0;
+    int before = copies_n;
+    uint64_t o = widget_copy(c, from, id), s = o ? ask(c, 0x7001970f48ull, canvas, o) : 0;  // (AddChild)
+    copies_n = before;
+    if (!obj_ok(s)) return 0;
+    memset(at, 0, sizeof at);
+    at[0] = -26, at[1] = 23, at[2] = at[3] = 44;
+    for (int v = 4; v < 10; v++) at[v] = 0.5f;
+    ask(c, 0x70019714b0ull, s, (uint64_t)(uintptr_t)at);  // SetLayout
+    for (uint32_t i = 0; i < rd32(o + P_SLOTS + 8); i++) {
+        uint64_t in = rd(rd(o + P_SLOTS) + 8ull * i), w = rd(in + S_CONTENT);
+        if (strstr(class_of(w), "Image")) {
+            memset(at, 0, sizeof at), at[6] = at[7] = 1, at[8] = at[9] = 0.5f;
+            for (int v = 0; v < 4; v++) at[v] = 4;
+            ask(c, 0x70019714b0ull, in, (uint64_t)(uintptr_t)at);
+            if (id > 2) for (int k = 0; k < 2; k++) memcpy((void *)(uintptr_t)(w + (k ? 0x1e8 : 0x118)), tint[id - 3], 12);
+        } else if (id > 1 && strstr(class_of(w), "Text")) {
+            char text[16] = "";
+            if (one) text_ascii(c, one, text, sizeof text);
+            for (char *q = text; *q; q++) if (*q == '1') *q = (char)('0' + id);
+            set_text(c, w, *text ? text : (const char *[]){ "2", "3", "4" }[id - 2]);
+        }
+        ask(c, rd(rd(w) + 0x248), w, 3);
+    }
+    ask(c, rd(rd(o) + 0x248), o, 3), middle_scale(c, o, 0.95f, 0.95f);
+    return o;
+}
+static uint64_t map_face(Cpu *c, int id) {
+    uint64_t kind = object_of("WorldMapCharaCursorOverallView_C");
+    if (!kind) return 0;
+    kind = rd(kind + 0x10);
+    Cpu keep = *c;
+    c->x[0] = kind, c->x[1] = 0, c->x[2] = world(), c->x[3] = 0;
+    guest_call(c, 0x70019c8398ull);  // CreateWidget
+    uint64_t w = obj_ok(c->x[0]) ? c->x[0] : 0, disc = 0, face = 0;
+    *c = keep;
+    if (!w) return 0;
+    for (uint32_t i = 0; i < rd32(YP_OBJECTS + 0xc); i++) {
+        uint64_t o = rd(rd(YP_OBJECTS) + 24ull * i);
+        if (!obj_ok(o) || !strstr(class_of(o), "Image") || outer(outer(o)) != w) continue;
+        if (!strcmp(name_of(o), "CharacterBase")) disc = o; else face = o;
+    }
+    uint64_t canvas = disc ? panel_of(disc) : 0;
+    if (!face || !canvas) return 0;
+    uint64_t shade = map_piece(c, face, canvas, 0, 4, 7);
+    static const float dark[4] = { 0, 0, 0, 0.3f }, white[4] = { 1, 1, 1, 1 };
+    if (shade) for (int k = 0; k < 2; k++) memcpy((void *)(uintptr_t)(shade + (k ? 0x1e8 : 0x118)), dark, 16);
+    for (int k = 0; k < MAP_EDGE; k++) map_piece(c, face, canvas, 0, 3.6f * cosf(6.2832f * (float)k / MAP_EDGE), 3.6f * sinf(6.2832f * (float)k / MAP_EDGE));
+    map_piece(c, face, canvas, id, 0, 0);
+    static _Alignas(16) float at[12];
+    uint64_t edge = new_like(c, disc), s;  // (the badge's white edge)
+    if (edge) *(uint64_t *)(uintptr_t)(edge + W_SLOT) = 0;
+    if (edge && obj_ok(s = ask(c, 0x7001970f48ull, canvas, edge))) {
+        memset(at, 0, sizeof at), at[0] = -26, at[1] = 23, at[2] = at[3] = 43;
+        for (int v = 4; v < 10; v++) at[v] = 0.5f;
+        ask(c, 0x70019714b0ull, s, (uint64_t)(uintptr_t)at);
+        for (int k = 0; k < 2; k++) memcpy((void *)(uintptr_t)(edge + (k ? 0x1e8 : 0x118)), white, 16);
+    }
+    if (!map_badge(c, canvas, id)) LOG("[3p] the map: no number for player %d\n", id);
+    ask(c, rd(rd(disc) + 0x248), disc, 1), ask(c, rd(rd(face) + 0x248), face, 1);  // (SetVisibility: collapsed)
+    ask(c, rd(rd(w) + 0x248), w, 1);
+    ask(c, 0x70019c3494ull, w, (uint64_t)(uint32_t)-20);  // AddToViewport (under the map's own signs and its menus)
+    return w;
+}
+static void map_place(Cpu *c, int k, int players) {
+    static const float anchors[4] = { 0.5f, 1, 0.5f, 1 };
+    uint64_t f = map_line.face[k];
+    float x = ((float)(k - 2) - (float)(players - 3) / 2) * 76, y = -50;
+    render_scale(c, f, 0.82f, 0.82f);
+    Cpu keep = *c;
+    c->v[0] = 0, c->v[1] = 0, memcpy(&c->v[0], &x, 4), memcpy(&c->v[1], &y, 4);
+    c->x[0] = f, c->x[1] = 0, guest_call(c, 0x70019c4e58ull);  // SetPositionInViewport
+    *c = keep;
+    memcpy((void *)(uintptr_t)(f + 0x1d0), anchors, sizeof anchors);  // (from the middle of the picture's lower side)
+}
+static void map_frame(Cpu *c) {
+    int want = 2 + input_extra_wanted();
+    if (getenv("RECOMP_YOSHI_PLAYERS") && players_want > want) want = players_want;
+    if (want > 4) want = 4;
+    uint64_t w = world();
+    if (!w || !strstr(name_of(w), "WorldMap")) { map_line.world = 0; return; }
+    if (w != map_line.world) memset(&map_line, 0, sizeof map_line), map_line.world = w;
+    if (map_line.left) return;
+    for (int k = 0; k < 4; k++) if (map_line.face[k] && !alive(map_line.face[k])) memset(&map_line, 0, sizeof map_line), map_line.world = w;
+    // Another number of players: all made anew, at once. The animation of a hidden one stands still, and it came back out of step
+    if (map_line.face[2] && want > 2 && want != map_line.made) {
+        for (int k = 2; k < 4; k++) ask(c, rd(rd(map_line.face[k]) + 0x250), map_line.face[k], 0), map_line.face[k] = 0;  // RemoveFromParent
+        map_line.wait = 0, map_line.players = 0, map_line.seen = false;
+    }
+    if (!map_line.face[2]) {
+        if (want < 3 || map_line.wait++ % 20 || !(map_line.yoshi = object_of("WorldMapYoshi_C"))) return;
+        uint64_t yoshis, save;
+        player_choice(c, 1, &yoshis);
+        save = ask(c, 0x7000019b94ull, ask(c, 0x7000616868ull, w, 0), 0);
+        test_choices(c, yoshis, save);
+        for (int k = 2; k < 4; k++) if (!(map_line.face[k] = map_face(c, k + 1))) { LOG("[3p] the map: no face for player %d\n", k + 1), map_line.left = true; break; }
+        map_line.made = want;
+        LOG("[3p] the map: a row for %d players\n", want);
+        if (map_line.left) { for (int k = 0; k < 4; k++) if (map_line.face[k]) ask(c, rd(rd(map_line.face[k]) + 0x248), map_line.face[k], 1); return; }
+    }
+    if (!map_line.card || !alive(map_line.card)) map_line.card = map_object("WorldMapCourseInfo");
+    // A level's card goes where the row is. It is open when a course is chosen (+0xd8) and both of the title's strips (+0x58,
+    // +0x78) are away; on the way between two areas they are too, but no course is chosen
+    uint64_t card = map_line.card;
+    bool open = card && *(uint8_t *)(uintptr_t)(card + 0x140) && rd32(card + 0xd8) && !rd(card + 0x58) && !rd(card + 0x78);
+    map_line.open = open ? map_line.open + 1 : 0;
+    bool seen = want > 2 && map_line.open < 8;
+    // The map from afar has its own help there: the camera is far from the Yoshis
+    if (seen && alive(map_line.yoshi) && obj_ok(rd(map_line.yoshi + 0x160))) {
+        const float *at = (float *)(uintptr_t)(rd(map_line.yoshi + 0x160) + 0x190);
+        Cpu keep = *c;
+        float eye[3], d = 0;
+        c->x[0] = w, c->x[1] = 0, guest_call(c, 0x7001feb240ull);  // GetPlayerCameraManager
+        bool ok = obj_ok(c->x[0]);
+        if (ok) { guest_call(c, 0x70022a1aa0ull); for (int v = 0; v < 3; v++) memcpy(&eye[v], &c->v[v], 4), d += (eye[v] - at[v]) * (eye[v] - at[v]); }
+        *c = keep;
+        d = sqrtf(d);
+        static int nf;
+        if (getenv("RECOMP_YOSHI_FAR") && nf++ % 30 == 0) LOG("[face] camera %.0f away\n", d);
+        if (ok && d > MAP_FAR) seen = false;
+    }
+    for (int k = 2; k < 4; k++) if (!(ask(c, 0x70019c4d18ull, map_line.face[k], 0) & 1)) {  // (IsInViewport: a scene that ends takes away all that is there)
+        ask(c, 0x70019c3494ull, map_line.face[k], (uint64_t)(uint32_t)-20), map_line.players = 0;
+    }
+    if (seen == map_line.seen && want == map_line.players) return;
+    map_line.seen = seen, map_line.players = want;
+    for (int k = 2; k < 4; k++) {
+        if (k < want) map_place(c, k, want);
+        ask(c, rd(rd(map_line.face[k]) + 0x248), map_line.face[k], seen && k < want ? 3 : 1);  // (3: seen, not to be touched)
+    }
 }
 static void test_show(Cpu *c) {
     static int n, start = -1, at;
@@ -2169,6 +2414,32 @@ static void opening_ends(Cpu *c) {
     choice_players = 0, choice_demo = 0;
     dispatch_lookup(YP_OPENING_ENDS)(c);
 }
+// They go: the game has each run to the same point, the farthest one the fastest, so that a row of four ends in a heap. All at
+// player 1's pace instead, as far from one another as they stood, until they are out of the picture
+static void choice_run(Cpu *c, uint32_t state) {
+    static float stood[4];
+    uint64_t root[4] = { 0 }, who[4] = { 0 };
+    if (choice_players <= 2 || state < 5) return;
+    for (uint32_t i = 0; i < rd32(choice_demo + 0x3e0); i++) {
+        uint64_t a = rd(rd(rd(choice_demo + 0x3d8) + 8ull * i) + 0x370);
+        int id = obj_ok(a) && *(uint8_t *)(uintptr_t)(a + 0x828) ? *(uint8_t *)(uintptr_t)(a + 0x840) : 0;
+        if (id >= 1 && id <= 4 && obj_ok(rd(a + 0x160))) who[id - 1] = a, root[id - 1] = rd(a + 0x160);
+    }
+    if (!root[0]) return;
+    float x = *(float *)(uintptr_t)(root[0] + 0x190);
+    if (state == 5) { for (int k = 0; k < 4; k++) if (root[k]) stood[k] = *(float *)(uintptr_t)(root[k] + 0x190); return; }
+    if (state != 6 || x < stood[0] + 1 || x > 1100) return;
+    for (int k = 1; k < choice_players; k++) if (root[k]) {
+        float at[3];
+        memcpy(at, (void *)(uintptr_t)(root[k] + 0x190), sizeof at);
+        at[0] = x + stood[k] - stood[0];
+        Cpu keep = *c;
+        for (int v = 0; v < 3; v++) c->v[v] = 0, memcpy(&c->v[v], &at[v], 4);
+        c->x[0] = who[k], c->x[1] = 0, c->x[2] = 0, c->x[3] = 1;
+        guest_call(c, 0x7001cc6f90ull);  // AActor::SetActorLocation
+        *c = keep;
+    }
+}
 static void opening_tick(Cpu *c) {
     choice_demo = c->x[0];
     uint32_t state = rd32(choice_demo + 0x39c), step = rd32(choice_demo + 0x3a4), *players = (uint32_t *)(uintptr_t)(choice_demo + 0x3f8);
@@ -2188,6 +2459,7 @@ static void opening_tick(Cpu *c) {
         choice_players = 0;
     }
     if (choice_players > 2) choice_read();
+    choice_run(c, state);
     test_choice(c);
     static uint32_t was;
     uint32_t now = state << 8 | step;
@@ -2207,6 +2479,14 @@ static void test_choice(Cpu *c) {
         for (uint32_t i = 0; in && i < 1 && i < rd32(in + 0x10); i++) if (memcmp(last[i], (void *)(uintptr_t)(rd(in + 8) + 0xf0ull * i), 16)) {
             memcpy(last[i], (void *)(uintptr_t)(rd(in + 8) + 0xf0ull * i), 16);
             LOG("[choice] input %u: %x %x %x %x\n", i, last[i][0], last[i][1], last[i][2], last[i][3]);
+        }
+    }
+    static int nw;
+    if (rd32(choice_demo + 0x39c) >= 5 && nw++ % 5 == 0) {  // (they go: where each is, and the camera's place)
+        for (uint32_t i = 0; i < rd32(choice_demo + 0x3e0); i++) {
+            uint64_t a = rd(rd(rd(choice_demo + 0x3d8) + 8ull * i) + 0x370), r = a ? rd(a + 0x160) : 0;
+            const float *p = (const float *)(uintptr_t)(r + 0x190), *q = (const float *)(uintptr_t)(a + 0x844);
+            if (r && *(uint8_t *)(uintptr_t)(a + 0x828)) LOG("[go] %d state %u %u: player %d %.0f %.0f %.0f (place %.0f %.0f %.0f) hidden %d\n", nw, rd32(choice_demo + 0x39c), rd32(choice_demo + 0x3a4), *(uint8_t *)(uintptr_t)(a + 0x840), p[0], p[1], p[2], q[0], q[1], q[2], *(uint8_t *)(uintptr_t)(a + 0x84) & 1);
         }
     }
     if (done || wait++ % 4) return;
@@ -2244,6 +2524,15 @@ static void test_choice(Cpu *c) {
     }
 }
 // Once a frame, on the game's thread: player 2's icon shows letters of the second set
+// How many controllers the engine reads (a console variable of its, 4 as it starts: *limit; 0x7002cab184 leaves the others out). The
+// game makes it 2 as it asks for the players' screen: chosen again in the pause menu of a level, players 3 and 4 who stayed were no
+// longer read (seen 2026-12-27)
+static void controllers_read(void) {
+    const uint64_t limit = players_want > 2 ? rd(0x7007152c80ull) : 0;
+    if (!limit || limit & 3 || rd32(limit) >= 4) return;
+    LOG("[3p] the engine read %u controllers: 4\n", rd32(limit));
+    *(uint32_t *)(uintptr_t)limit = 4;
+}
 void yoshi_players_frame(Cpu *c) {
     static uint64_t icon, text, seen;  // (the widget, its letter's text piece and what that had)
     static int wait;
@@ -2254,6 +2543,7 @@ void yoshi_players_frame(Cpu *c) {
     test_refs();
     test_onto(c);
     test_players(c);
+    controllers_read();
     scene_frame(c);
     test_costume(c);
     map_frame(c);
@@ -2336,6 +2626,7 @@ void yoshi_players_boot(void) {
         hle_override(YP_MENU_HELD, menu_held, "the menus' input: held (3-4 players)");
         hle_override(YP_MENU_LEFT, menu_left, "the menus' input: let go (3-4 players)");
         hle_override(YP_MENU_REPEAT, menu_repeat, "the menus' input: repeated (3-4 players)");
+        hle_override(YP_PAUSE_TICK, pause_tick, "the pause menu's tick (3-4 players)");
         hle_override(YP_PAIR_TICK, pair_tick, "contact between two Yoshis (3-4 players)");
         hle_override(YP_EGG_BEGINS, egg_begins, "OnBeginWingEgg (3-4 players)");
         hle_override(mode_setup[0], setup_course, "course game mode: players' setup (3-4 players)");

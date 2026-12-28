@@ -576,12 +576,50 @@ static void ym_glove(Cpu *c, uint64_t entry, uint64_t inside) {
         for (int i = 0; i < 2; i++) t[4 + i] += size[i] * pivot[i] * (k - 1 - (1 - 1 / k) - 1 / 6.0f) * k;
         c->x[1] = (uint64_t)(uintptr_t)t;
     }
+    // RECOMP_YOSHI_GLOVES=1 (tests): the opening's gloves, which have no scale of their own to undo (+0x38c)
+    static int on = -1, n;
+    if (on < 0) on = getenv("RECOMP_YOSHI_GLOVES") != NULL;
+    if (on && !*(uint8_t *)(uintptr_t)(w + 0x38c) && n++ % 40 < 4) {
+        const float *m = (const float *)(uintptr_t)c->x[1], *at = (const float *)(uintptr_t)c->x[2], *pivot = (const float *)(uintptr_t)(w + 0xac), *slot = (const float *)(uintptr_t)(w + 0x1d0);
+        Cpu keep = *c;
+        c->x[0] = w;
+        guest_call(c, YM_WIDGET_SIZE);
+        memcpy(&size[0], &c->v[0], 4), memcpy(&size[1], &c->v[1], 4);
+        *c = keep;
+        LOG("[glove] %llx scale %.3f, interface %.0f x %.0f: at %.1f %.1f, turn %.3f %.3f %.3f %.3f + %.1f %.1f, size %.1f %.1f, pivot %.2f %.2f, slot", (unsigned long long)w, k, g_ui_w, g_ui_h, at[0], at[1], m[0], m[1], m[2], m[3], m[4], m[5], size[0], size[1], pivot[0], pivot[1]);
+        for (int i = 0; i < 10; i++) LOG(" %.2f", slot[i]);
+        LOG("\n");
+    }
     dispatch_lookup(entry)(c);
 }
 static void ym_glove_0(Cpu *c) { ym_glove(c, YM_GLOVE_PLACE, 0); }
 static void ym_glove_1(Cpu *c) { ym_glove(c, 0x70005f9c30ull, 0); }
 static void ym_glove_2(Cpu *c) { ym_glove(c, 0x70005f9c34ull, 0x380); }
 static void ym_glove_3(Cpu *c) { ym_glove(c, 0x70006982e4ull, 0x380); }
+
+// Where a point of the scene falls on the picture, by the game's own reckoning (a component of each camera: the matrix at
+// +0x120, used by 0x700066e0f8): made for 16:9 whatever the camera's shape, so on a wider picture the opening's gloves were too
+// low, and too high on a taller one. The matrix is made anew by its actor's tick and as the game sends it to the players
+// (0x700066e9b4, by their tables only): what gives the height is put right after each, once
+#define YM_POINT_TICK 0x700066cad8ull
+#define YM_POINT_SENT 0x700066e9b4ull
+static void ym_point(uint64_t o) {
+    static struct { uint64_t of; float m[16]; } done[8];
+    static int next;
+    float *m = (float *)(uintptr_t)(o + 0x120), k = game_wide_shape();
+    int i = 0;
+    while (i < 8 && done[i].of != o) i++;
+    if (i < 8 && !memcmp(m, done[i].m, sizeof done[i].m)) return;  // (still as we left it)
+    if (i == 8) i = next, next = (next + 1) % 8;
+    for (int r = 0; r < 4; r++) m[4 * r + 1] *= k;
+    done[i].of = o, memcpy(done[i].m, m, sizeof done[i].m);
+}
+static void ym_point_tick(Cpu *c) {  // (of the actor that has it, +0x368)
+    uint64_t o = *(uint64_t *)(uintptr_t)(c->x[0] + 0x368);
+    dispatch_lookup(YM_POINT_TICK)(c);
+    if (o) ym_point(o);
+}
+static void ym_point_sent(Cpu *c) { uint64_t o = c->x[0]; dispatch_lookup(YM_POINT_SENT)(c); ym_point(o); }
 
 // The interface's scale in a picture of this size: UUserInterfaceSettings::GetDPIScaleBasedOnSize(this, {w, h}) -> s0. The
 // game's own curve goes by the height alone, with steps: at 1280x800 the title's logo ran out of the picture. Here
@@ -752,6 +790,7 @@ void yoshi_boot(void) {
     if (g_ym_res_ok) hle_override(g_ym_pop, ym_pop_message, "nn::oe::TryPopNotificationMessage"), yoshi_players_boot();
     else LOG("[yoshi] resolution: not found in this version, the game's own stays\n");
     if (g_ym_res_ok) {
+        hle_override(YM_POINT_TICK, ym_point_tick, "a camera's points on the picture"), hle_override(YM_POINT_SENT, ym_point_sent, "a camera's points on the picture");
         hle_override(YM_GLOVE_PLACE, ym_glove_0, "the menus' glove"), hle_override(0x70005f9c30ull, ym_glove_1, "the menus' glove");
         hle_override(0x70005f9c34ull, ym_glove_2, "the menus' glove"), hle_override(0x70006982e4ull, ym_glove_3, "the menus' glove");
     }
