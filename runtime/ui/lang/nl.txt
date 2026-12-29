@@ -649,3 +649,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| Het spel is daar al geïnstalleerd
 It is used as it is: nothing is copied again. ||| Het wordt gebruikt zoals het is: er wordt niets opnieuw gekopieerd.
 Use this folder ||| Deze map gebruiken
+Mods ||| Mods
+Nothing the game can use ||| Niets wat het spel kan gebruiken
+It needs a romfs folder or a .pak file. ||| Er is een romfs-map of een .pak-bestand nodig.
+Only code: not supported ||| Alleen code: niet ondersteund
+Mods that change the game's code (exefs) don't work here. ||| Mods die de code van het spel wijzigen (exefs) werken hier niet.
+Damaged file ||| Beschadigd bestand
+Copy it again. ||| Kopieer het opnieuw.
+Made for another version ||| Gemaakt voor een andere versie
+Its .pak file can't be read by this game. ||| Dit spel kan het .pak-bestand niet lezen.
+Too many files ||| Te veel bestanden
+It has more files than can be loaded. ||| De mod heeft meer bestanden dan er geladen kunnen worden.
+%s and %d more ||| %s en nog %d
+Changes the texts in: %s ||| Wijzigt de teksten in: %s
+It has models or levels: there may be stutter the first time they appear. ||| Bevat modellen of levels: het kan haperen als ze voor het eerst verschijnen.
+It has code as well, which isn't loaded. ||| Bevat ook code, die niet wordt geladen.
+The change couldn't be saved. ||| De wijziging kon niet worden opgeslagen.
+No mods ||| Geen mods
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Kopieer de map of het .pak-bestand van elke mod daarheen. Ze worden geladen als het spel weer start.
+Open the mods folder ||| De modsmap openen
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Sluit het spel en opent het opnieuw met de wijzigingen. De voortgang sinds je laatste opslag gaat verloren.
+Start without mods ||| Starten zonder mods
+If a mod could be the cause, start without mods this time. ||| Als een mod de oorzaak kan zijn, start dan deze keer zonder mods.
+texts: English ||| Engels
+texts: Spanish ||| Spaans
+texts: German ||| Duits
+texts: French ||| Frans
+texts: Italian ||| Italiaans
+texts: Dutch ||| Nederlands
+texts: Portuguese ||| Portugees
+texts: Russian ||| Russisch
+texts: Japanese ||| Japans
+texts: Korean ||| Koreaans
+texts: Chinese ||| Chinees

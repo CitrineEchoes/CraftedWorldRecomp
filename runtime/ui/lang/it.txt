@@ -649,3 +649,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| Il gioco è già installato lì
 It is used as it is: nothing is copied again. ||| Viene usato così com'è: non viene copiato di nuovo nulla.
 Use this folder ||| Usa questa cartella
+Mods ||| Mod
+Nothing the game can use ||| Niente che il gioco possa usare
+It needs a romfs folder or a .pak file. ||| Serve una cartella romfs o un file .pak.
+Only code: not supported ||| Solo codice: non supportato
+Mods that change the game's code (exefs) don't work here. ||| Le mod che cambiano il codice del gioco (exefs) qui non funzionano.
+Damaged file ||| File danneggiato
+Copy it again. ||| Copialo di nuovo.
+Made for another version ||| Fatta per un'altra versione
+Its .pak file can't be read by this game. ||| Questo gioco non può leggere il suo file .pak.
+Too many files ||| Troppi file
+It has more files than can be loaded. ||| Ha più file di quanti se ne possano caricare.
+%s and %d more ||| %s e altre %d
+Changes the texts in: %s ||| Cambia i testi in: %s
+It has models or levels: there may be stutter the first time they appear. ||| Contiene modelli o livelli: possono esserci scatti la prima volta che appaiono.
+It has code as well, which isn't loaded. ||| Contiene anche codice, che non viene caricato.
+The change couldn't be saved. ||| Impossibile salvare la modifica.
+No mods ||| Nessuna mod
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copia lì la cartella o il file .pak di ogni mod. Vengono caricate al prossimo avvio del gioco.
+Open the mods folder ||| Apri la cartella delle mod
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Chiude il gioco e lo riapre con le modifiche. I progressi dall'ultimo salvataggio andranno persi.
+Start without mods ||| Avvia senza mod
+If a mod could be the cause, start without mods this time. ||| Se la causa può essere una mod, questa volta avvia senza mod.
+texts: English ||| inglese
+texts: Spanish ||| spagnolo
+texts: German ||| tedesco
+texts: French ||| francese
+texts: Italian ||| italiano
+texts: Dutch ||| olandese
+texts: Portuguese ||| portoghese
+texts: Russian ||| russo
+texts: Japanese ||| giapponese
+texts: Korean ||| coreano
+texts: Chinese ||| cinese

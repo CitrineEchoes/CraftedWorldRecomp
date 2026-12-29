@@ -766,3 +766,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| 游戏已安装在该位置
 It is used as it is: nothing is copied again. ||| 将直接使用，不会重新复制任何内容。
 Use this folder ||| 使用此文件夹
+Mods ||| 模组
+Nothing the game can use ||| 没有游戏能用的内容
+It needs a romfs folder or a .pak file. ||| 需要 romfs 文件夹或 .pak 文件。
+Only code: not supported ||| 仅含代码:不支持
+Mods that change the game's code (exefs) don't work here. ||| 修改游戏代码(exefs)的模组在这里不起作用。
+Damaged file ||| 文件已损坏
+Copy it again. ||| 请重新复制。
+Made for another version ||| 为其他版本制作
+Its .pak file can't be read by this game. ||| 本游戏无法读取它的 .pak 文件。
+Too many files ||| 文件过多
+It has more files than can be loaded. ||| 它的文件数超过了可加载的数量。
+%s and %d more ||| %s等,另有 %d 种
+Changes the texts in: %s ||| 更改以下语言的文本:%s
+It has models or levels: there may be stutter the first time they appear. ||| 包含模型或关卡:首次出现时可能会卡顿。
+It has code as well, which isn't loaded. ||| 还包含代码,代码不会被加载。
+The change couldn't be saved. ||| 无法保存更改。
+No mods ||| 没有模组
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| 请将每个模组的文件夹或 .pak 文件复制到那里。下次启动游戏时加载。
+Open the mods folder ||| 打开模组文件夹
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| 关闭游戏并以更改后的设置重新打开。上次保存之后的进度将会丢失。
+Start without mods ||| 不使用模组启动
+If a mod could be the cause, start without mods this time. ||| 如果可能是模组造成的,这次请不使用模组启动。
+texts: English ||| 英语
+texts: Spanish ||| 西班牙语
+texts: German ||| 德语
+texts: French ||| 法语
+texts: Italian ||| 意大利语
+texts: Dutch ||| 荷兰语
+texts: Portuguese ||| 葡萄牙语
+texts: Russian ||| 俄语
+texts: Japanese ||| 日语
+texts: Korean ||| 韩语
+texts: Chinese ||| 中文

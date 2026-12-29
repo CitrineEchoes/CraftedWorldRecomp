@@ -2145,7 +2145,7 @@ static void test_show(Cpu *c) {
 // language fills again: looked at when a scene begins and when that window asks for its texts.
 static void players_texts(Cpu *c) {
     static const struct { const char32_t *two, *four; } words[] = {
-        {U"2", U"2-4"}, {U"\uff12", U"\uff12\uff0d\uff14"}, {U"Two", U"2-4"}, {U"Dos", U"2-4"}, {U"Deux", U"2-4"}, {U"Due", U"2-4"},
+        {U"2", U"2-4"}, {U"\uff12", U"\uff12\uff0d\uff14"}, {U"Two", U"2-4"}, {U"Dos", U"2-4"}, {U"Dois", U"2-4"}, {U"Deux", U"2-4"}, {U"Due", U"2-4"},
         {U"Zwei", U"2-4"}, {U"Twee", U"2-4"}, {U"\u0414\u0432\u0430", U"2-4"},  // (Два)
         {U"\u3075\u305f\u308a", U"2-4\u4eba"}, {U"\ub458\uc774\uc11c", U"2-4\uba85\uc774\uc11c"},  // (ふたり, 둘이서)
         {U"\u53cc\u4eba", U"2-4\u4eba"}, {U"\u96d9\u4eba", U"2-4\u4eba"},  // (双人, 雙人)

@@ -308,15 +308,27 @@ test-fs-hostfs:
 	@echo "test-fs-hostfs: a POSIX host (a temporary folder, /proc/self/fd)"; exit 2
 else
 FS_HOSTFS_TEST := $(B)/test_fs_hostfs
-$(FS_HOSTFS_TEST): $(B)/inc/project.h tests/fs_hostfs_test.c runtime/services/fs.c runtime/ipc.c runtime/ipc.h runtime/kernel.h \
-		runtime/hle.h runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/romfs_read.h
+$(FS_HOSTFS_TEST): $(B)/inc/project.h tests/fs_hostfs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c runtime/ipc.h runtime/kernel.h \
+		runtime/hle.h runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/mods.h runtime/romfs_build.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -Iruntime/nvn -I$(B)/inc $(OSFLAGS) \
-		-o $@ tests/fs_hostfs_test.c runtime/services/fs.c runtime/ipc.c -lpthread
+		-o $@ tests/fs_hostfs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c -lpthread
 
 test-fs-hostfs: $(FS_HOSTFS_TEST)
 	$(FS_HOSTFS_TEST)
 endif
+
+# The player's mods (runtime/mods.c) and the tables of the image with them: tests/mods_test.c, in a temporary folder it leaves
+# where it runs. No game files.
+MODS_TEST := $(B)/test_mods$(if $(filter windows,$(PLATFORM)),.exe)
+$(MODS_TEST): $(B)/inc/project.h tests/mods_test.c runtime/mods.c runtime/mods.h runtime/romfs_build.c runtime/romfs_build.h runtime/romfs_read.c
+	@mkdir -p $(dir $@)
+	$(CC) -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -I$(B)/inc $(OSFLAGS) \
+		-o $@ tests/mods_test.c runtime/mods.c runtime/romfs_build.c runtime/romfs_read.c
+
+.PHONY: test-mods
+test-mods: $(MODS_TEST)
+	cd $(B) && $(abspath $(MODS_TEST))
 
 # The account nickname setting (runtime/settings.c settings_player_name; the menu's Mods tab, Player name):
 # tests/settings_player_name_test.c includes settings.c itself (its read-once values started over between checks) -
@@ -374,11 +386,11 @@ $(WIN_BSD_TEST): $(B)/inc/project.h tests/win_bsd_reboot_test.c tests/bsd_test_s
 		runtime/kernel.c $(WIN_TEST_LIBS)
 
 WIN_FS_TEST := $(B)/win_fs_test.exe
-$(WIN_FS_TEST): $(B)/inc/project.h tests/win_fs_test.c runtime/services/fs.c runtime/ipc.c runtime/ipc.h runtime/kernel.h runtime/hle.h \
-		runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/romfs_read.h
+$(WIN_FS_TEST): $(B)/inc/project.h tests/win_fs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c runtime/ipc.h runtime/kernel.h runtime/hle.h \
+		runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/mods.h runtime/romfs_build.h
 	@mkdir -p $(dir $@)
 	$(WIN_CC) -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -Iruntime/nvn -I$(B)/inc \
-		-o $@ tests/win_fs_test.c runtime/services/fs.c runtime/ipc.c $(WIN_TEST_LIBS)
+		-o $@ tests/win_fs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c $(WIN_TEST_LIBS)
 
 WIN_WINE_TEST := $(B)/win_wine_test.exe
 $(WIN_WINE_TEST): $(B)/inc/project.h tests/win_wine_test.c

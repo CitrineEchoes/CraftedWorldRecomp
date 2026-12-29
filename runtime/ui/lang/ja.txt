@@ -649,3 +649,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| ゲームはすでにそこにインストールされています
 It is used as it is: nothing is copied again. ||| そのまま使用します。再度コピーはしません。
 Use this folder ||| このフォルダーを使う
+Mods ||| MOD
+Nothing the game can use ||| ゲームで使えるものがありません
+It needs a romfs folder or a .pak file. ||| romfsフォルダーか.pakファイルが必要です。
+Only code: not supported ||| コードのみ:非対応
+Mods that change the game's code (exefs) don't work here. ||| ゲームのコード(exefs)を変更するMODはここでは動作しません。
+Damaged file ||| ファイルが壊れています
+Copy it again. ||| もう一度コピーしてください。
+Made for another version ||| 別のバージョン用
+Its .pak file can't be read by this game. ||| このゲームでは.pakファイルを読み込めません。
+Too many files ||| ファイルが多すぎます
+It has more files than can be loaded. ||| 読み込める数を超えるファイルがあります。
+%s and %d more ||| %s、ほか%d言語
+Changes the texts in: %s ||| 変更されるテキスト:%s
+It has models or levels: there may be stutter the first time they appear. ||| モデルやコースを含みます。初めて表示されるときにカクつくことがあります。
+It has code as well, which isn't loaded. ||| コードも含まれていますが、読み込まれません。
+The change couldn't be saved. ||| 変更を保存できませんでした。
+No mods ||| MODはありません
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| 各MODのフォルダーか.pakファイルをそこにコピーしてください。次回のゲーム起動時に読み込まれます。
+Open the mods folder ||| MODフォルダーを開く
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| ゲームを閉じて、変更を適用して開き直します。最後のセーブ以降の進行は失われます。
+Start without mods ||| MODなしで始める
+If a mod could be the cause, start without mods this time. ||| MODが原因と思われる場合は、今回はMODなしで始めてください。
+texts: English ||| 英語
+texts: Spanish ||| スペイン語
+texts: German ||| ドイツ語
+texts: French ||| フランス語
+texts: Italian ||| イタリア語
+texts: Dutch ||| オランダ語
+texts: Portuguese ||| ポルトガル語
+texts: Russian ||| ロシア語
+texts: Japanese ||| 日本語
+texts: Korean ||| 韓国語
+texts: Chinese ||| 中国語

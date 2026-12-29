@@ -1065,6 +1065,31 @@ void diagnostics_last_crash_seen(void) {
 
 // The report in the file manager: Explorer with the file selected; elsewhere its folder (file managers differ in
 // how to select a file)
+bool diagnostics_open_folder(const char *path) {
+#ifdef _WIN32
+    char native[1200], command[1300];
+    snprintf(native, sizeof native, "%s", path);
+    for (char *p = native; *p; p++) if (*p == '/') *p = '\\';
+    snprintf(command, sizeof command, "explorer.exe \"%s\"", native);
+    STARTUPINFOA si = {.cb = sizeof si};
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#elif defined(__linux__)
+    // (as diagnostics_show_report: without a startup notice, sh ends at once)
+    const char *argv[] = {"/bin/sh", "-c", "unset XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; command -v xdg-open >/dev/null || exit 1; ( xdg-open \"$1\" >/dev/null 2>&1 ) &",
+                          "sh", path, NULL};
+    PlatProc p = plat_spawn(argv, NULL, false);
+    return p && plat_proc_wait(p, true) == 0;
+#else
+    const char *argv[] = {"/usr/bin/open", path, NULL};
+    PlatProc p = plat_spawn(argv, NULL, false);
+    return p && plat_proc_wait(p, true) == 0;
+#endif
+}
+
 bool diagnostics_show_report(const char *path) {
 #ifdef _WIN32
     char native[1200], command[1300];

@@ -18,6 +18,8 @@
 #include <vector>
 #include <unordered_map>
 
+#include <sys/stat.h>
+#include <unistd.h>
 #include "imgui.h"
 #include "option_rows.h"
 #include "pages.h"
@@ -44,6 +46,7 @@ extern "C" {
 #include "../version.h"  // (APP_VERSION beside the name)
 #include "../diagnostics.h"
 #include "../dlc.h"
+#include "../mods.h"
 #include "../platform.h"
 #include "../settings.h"
 #include "../updater.h"
@@ -2111,11 +2114,88 @@ static void shader_rows(void) {
 #endif
 }
 
+// Mods (runtime/mods.h; owner 2026-12-29, build/maqueta-mods): each one On / Off, what can't be used greyed with its reason
+static void mods_rows(void) {
+    static int seen = -100;
+    static bool away, unsaved, unshown;
+    static char folder[1200];
+    int f = ImGui::GetFrameCount();
+    bool focus = SDL_GetKeyboardFocus() != NULL;
+    if (f - seen > 2 || (focus && away)) mods_scan();  // (the page opened, or back from the file manager)
+    if (f - seen > 2) unsaved = false, folder[0] = 0;
+    seen = f, away = !focus;
+
+    opt_section("Mods");
+    int i = 0;
+    for (const Mod *m; (m = mods_get(i)); i++) {
+        static const struct { const char *what, *why; } bad[] = {
+            {"", ""}, {"Nothing the game can use", "It needs a romfs folder or a .pak file."}, {"Only code: not supported", "Mods that change the game's code (exefs) don't work here."},
+            {"Damaged file", "Copy it again."}, {"Made for another version", "Its .pak file can't be read by this game."}, {"Too many files", "It has more files than can be loaded."},
+        };
+        std::string shown = m->name, note;  // (a long name cut where a letter ends; the whole one on the right)
+        size_t letters = 0, cut = 0;
+        for (size_t k = 0; k < shown.size(); k++)
+            if ((shown[k] & 0xc0) != 0x80 && letters++ == (m->state != MOD_OK ? 24 : 30)) cut = k;
+        if (letters > (m->state != MOD_OK ? 27 : 33)) shown.resize(cut), shown += "...", note = m->name;
+        ImGui::PushID(m->name);
+        if (m->state != MOD_OK) {
+            opt_disable_next();
+            note += (note.empty() ? "" : "\n") + std::string(tr(bad[m->state].why));
+            opt_next_notice(note.c_str());
+            opt_action(shown.c_str(), bad[m->state].what, note.c_str());
+            ImGui::PopID();
+            continue;
+        }
+        auto add = [&](const char *t) { note += (note.empty() ? "" : "\n") + std::string(t); };
+        // the languages whose texts it changes: which one to choose for a translation
+        static const struct { const char *code, *name; } names[] = {{"en", "English"}, {"es", "Spanish"}, {"de", "German"}, {"fr", "French"}, {"it", "Italian"},
+            {"nl", "Dutch"}, {"pt", "Portuguese"}, {"ru", "Russian"}, {"ja", "Japanese"}, {"ko", "Korean"}, {"zh", "Chinese"}};
+        std::string langs, all = std::string(" ") + m->languages;
+        int many = 0;
+        for (auto &n : names)
+            if (all.find(std::string(" ") + n.code) != std::string::npos && many++ < 4) {
+                std::string key = std::string("texts: ") + n.name;  // (its own words in lang/*.txt: the languages' list keeps its names)
+                const char *t = tr(key.c_str());
+                langs += (langs.empty() ? "" : ", ") + std::string(t == key.c_str() ? n.name : t);
+            }
+        char line[400];
+        if (many) {
+            if (many > 4) snprintf(line, sizeof line, tr_fmt("%s and %d more"), langs.c_str(), many - 4), langs = line;
+            snprintf(line, sizeof line, tr_fmt("Changes the texts in: %s"), langs.c_str()), add(line);
+        }
+        if (m->graphics) add(tr("It has models or levels: there may be stutter the first time they appear."));
+        if (m->code) add(tr("It has code as well, which isn't loaded."));
+        if (unsaved) note = tr("The change couldn't be saved.");
+        if (note.empty()) note = tr("Applies the next time the game starts.");
+        bool on = m->on;
+        opt_next_notice(note.c_str());
+        if (opt_toggle(shown.c_str(), &on, true, note.c_str())) unsaved = !mods_set(i, on);
+        ImGui::PopID();
+    }
+    if (!i) opt_disable_next(), opt_action("No mods", "", "");
+    std::string where = std::string(tr("Copy each mod's folder or .pak file there. They are loaded the next time the game starts."));
+    if (folder[0]) where = (unshown ? std::string(tr("Couldn't open the folder")) : where) + "\n\n" + folder;
+    opt_next_notice(where.c_str());
+    if (opt_action("Open the mods folder", "", where.c_str())) {
+        char here[1024];
+        mkdir("mods", 0755);
+        if (getcwd(here, sizeof here)) snprintf(folder, sizeof folder, "%s/mods", here);
+        unshown = !folder[0] || !diagnostics_open_folder(folder);
+        LOG("[menu] the mods folder: %s\n", unshown ? "couldn't be opened" : folder);
+    }
+    if (plat_configure_mode()) return;
+    if (!mods_changed()) opt_disable_next();
+    const char *again = "Closes the game and opens it again with the changes. Progress since your last save will be lost.";
+    opt_next_notice(again);
+    if (opt_action("Restart now", "", again) && mods_changed()) dlc_restart();
+}
+
 // The last page (Game; it was Quit until the DLC came to it: owner 2026-12-10)
 static void tab_quit(float scale) {
     // (owner 2026-12-06: only closing the game - Restore defaults, the crash reports and the menu recorder left out;
     // 2026-12-14: Report a problem back, above Quit)
     opt_begin("##quit", scale);
+    mods_rows();
     shader_rows();
     dlc_rows();
     update_rows();

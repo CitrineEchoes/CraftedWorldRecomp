@@ -47,6 +47,7 @@
 extern "C" {
 #include "../diagnostics.h"
 #include "../dlc.h"
+#include "../mods.h"
 #include "../gamebuild.h"
 #include "../gamelib.h"
 #include "../paths.h"
@@ -981,13 +982,20 @@ float menu_hint_bar_height(float scale);
 // The last session's crash (2026-11-19), at the next start, once: its reason, and the report's text copied or its
 // file shown for a bug report (on Linux the crash's own box can't have buttons, so this is where they are)
 static char g_crash_path[1200], g_crash_reason[256];
-static bool g_crash_notice;
+static bool g_crash_notice, g_crash_mods;  // (g_crash_mods: with mods on, this start can leave them out)
 static void crash_page(float scale) {
     static int shown = -1;
     pg_page_changed(&shown, 1);
     const char *what, *todo;
     diagnostics_plain(g_crash_reason, &what, &todo);
-    if (page_say(-1, "The game closed unexpectedly last time", what, todo, g_crash_path, "Continue to the game", NULL)) g_config_result = 1;
+    static std::string lead;
+    if (g_crash_mods) lead = std::string(tr(todo)) + "\n" + tr("If a mod could be the cause, start without mods this time."), todo = lead.c_str();
+    int r = page_say(-1, "The game closed unexpectedly last time", what, todo, g_crash_path, g_crash_mods ? "Start without mods" : "Continue to the game",
+                     g_crash_mods ? "Continue to the game" : NULL);
+    static int frames;
+    if (getenv("RECOMP_TEST_NO_MODS") && g_crash_mods && ++frames == 90) r = 1;  // (tests: that button)
+    if (r == 1 && g_crash_mods) mods_skip();
+    if (r) g_config_result = 1;
     pg_footer(scale, 39 * ov_unit(), 3, NULL, true);
 }
 
@@ -1119,18 +1127,23 @@ bool config_run(void) {
     // --play (RecompLauncher starts the game so, and Steam launch options): no settings - but a full shader preparation
     // that is due runs here, on the page's progress card, then the game starts. It had a small window of its own
     // (vk_prepare_before_start), stuck at "0 / 0" while the shaders were read, which players took for an old version.
-    bool play_prep = false;
+    bool play_prep = false, play_crash = false;  // (play_crash: the last session crashed with mods on: its page, or a mod could keep the game from starting)
 #ifndef __APPLE__
     if (getenv("RECOMP_PLAY")) {
         bool test = false;
         for (size_t i = 1; i < sizeof skip_vars / sizeof *skip_vars; i++) test |= getenv(skip_vars[i]) && *getenv(skip_vars[i]);
-        if (!test) { settings_load(); play_prep = vk_prepare_due(); }
+        if (!test) {
+            settings_load(), play_prep = vk_prepare_due();
+            char path[1200];
+            bool seen = true;
+            play_crash = mods_in_use() && diagnostics_last_crash_info(path, sizeof path, NULL, 0, &seen) && !seen;
+        }
         if (play_prep) LOG("[config] --play with a shader preparation due: it runs on the page, then the game\n");
     }
 #endif
     for (const char *v : skip_vars)
         if (const char *e = getenv(v); e && *e && !(v == skip_vars[0] && !strcmp(e, "0")) && !getenv("RECOMP_PREP_PAGE_TEST") &&
-                                       !(v == skip_vars[0] && play_prep)) {
+                                       !(v == skip_vars[0] && (play_prep || play_crash))) {
             LOG("[config] page skipped: %s is set%s\n", v, v == skip_vars[0] ? " (or --play)" : "");
             return true;
         }
@@ -1147,7 +1160,8 @@ bool config_run(void) {
         if (g_crash_notice) {
             LOG("[config] the last session crashed: %s (%s)\n", g_crash_reason, g_crash_path);
             diagnostics_last_crash_seen();
-            if (getenv("RECOMP_PLAY")) g_crash_notice = false;  // (--play: straight into the game - the report is in the log)
+            g_crash_mods = mods_in_use();
+            if (getenv("RECOMP_PLAY") && !play_crash) g_crash_notice = false;  // (--play: straight into the game - the report is in the log)
         }
     }
     if (!prep_due && !g_crash_notice) {
@@ -1650,7 +1664,8 @@ extern "C" bool error_run(int argc, char **argv) {
     } else diagnostics_plain(head, &g_err_what, &g_err_todo);
     g_err_report = *report ? report : NULL;
     menu_soft_start(r);
-    if (strcmp(kind, "folder")) diagnostics_last_crash_seen();  // (said here: not again at the next start)
+    // (said here: not again at the next start - but with mods on, whose page then can leave them out)
+    if (strcmp(kind, "folder") && !mods_in_use()) diagnostics_last_crash_seen();
     g_config_result = 0;
     g_config = true;
     menu_setup_mode(true);

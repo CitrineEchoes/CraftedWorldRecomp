@@ -649,3 +649,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| Das Spiel ist dort schon installiert
 It is used as it is: nothing is copied again. ||| Es wird so verwendet, wie es ist: Nichts wird erneut kopiert.
 Use this folder ||| Diesen Ordner verwenden
+Mods ||| Mods
+Nothing the game can use ||| Nichts, was das Spiel verwenden kann
+It needs a romfs folder or a .pak file. ||| Es braucht einen romfs-Ordner oder eine .pak-Datei.
+Only code: not supported ||| Nur Code: nicht unterstützt
+Mods that change the game's code (exefs) don't work here. ||| Mods, die den Code des Spiels ändern (exefs), funktionieren hier nicht.
+Damaged file ||| Beschädigte Datei
+Copy it again. ||| Kopiere sie noch einmal.
+Made for another version ||| Für eine andere Version gemacht
+Its .pak file can't be read by this game. ||| Dieses Spiel kann die .pak-Datei nicht lesen.
+Too many files ||| Zu viele Dateien
+It has more files than can be loaded. ||| Der Mod hat mehr Dateien, als geladen werden können.
+%s and %d more ||| %s und %d weitere
+Changes the texts in: %s ||| Ändert die Texte in: %s
+It has models or levels: there may be stutter the first time they appear. ||| Enthält Modelle oder Level: Beim ersten Erscheinen kann es ruckeln.
+It has code as well, which isn't loaded. ||| Enthält auch Code, der nicht geladen wird.
+The change couldn't be saved. ||| Die Änderung konnte nicht gespeichert werden.
+No mods ||| Keine Mods
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Kopiere den Ordner oder die .pak-Datei jedes Mods dorthin. Sie werden beim nächsten Start des Spiels geladen.
+Open the mods folder ||| Mod-Ordner öffnen
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Schließt das Spiel und öffnet es mit den Änderungen erneut. Der Fortschritt seit dem letzten Speichern geht verloren.
+Start without mods ||| Ohne Mods starten
+If a mod could be the cause, start without mods this time. ||| Wenn ein Mod die Ursache sein könnte, starte diesmal ohne Mods.
+texts: English ||| Englisch
+texts: Spanish ||| Spanisch
+texts: German ||| Deutsch
+texts: French ||| Französisch
+texts: Italian ||| Italienisch
+texts: Dutch ||| Niederländisch
+texts: Portuguese ||| Portugiesisch
+texts: Russian ||| Russisch
+texts: Japanese ||| Japanisch
+texts: Korean ||| Koreanisch
+texts: Chinese ||| Chinesisch

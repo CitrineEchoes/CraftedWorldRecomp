@@ -649,3 +649,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| Le jeu est déjà installé à cet endroit
 It is used as it is: nothing is copied again. ||| Il est utilisé tel quel : rien n'est copié à nouveau.
 Use this folder ||| Utiliser ce dossier
+Mods ||| Mods
+Nothing the game can use ||| Rien que le jeu puisse utiliser
+It needs a romfs folder or a .pak file. ||| Il faut un dossier romfs ou un fichier .pak.
+Only code: not supported ||| Code uniquement : non pris en charge
+Mods that change the game's code (exefs) don't work here. ||| Les mods qui modifient le code du jeu (exefs) ne fonctionnent pas ici.
+Damaged file ||| Fichier endommagé
+Copy it again. ||| Copiez-le à nouveau.
+Made for another version ||| Fait pour une autre version
+Its .pak file can't be read by this game. ||| Ce jeu ne peut pas lire son fichier .pak.
+Too many files ||| Trop de fichiers
+It has more files than can be loaded. ||| Il contient plus de fichiers que ce qui peut être chargé.
+%s and %d more ||| %s et %d de plus
+Changes the texts in: %s ||| Modifie les textes en : %s
+It has models or levels: there may be stutter the first time they appear. ||| Contient des modèles ou des niveaux : des saccades sont possibles à leur première apparition.
+It has code as well, which isn't loaded. ||| Contient aussi du code, qui n'est pas chargé.
+The change couldn't be saved. ||| La modification n'a pas pu être enregistrée.
+No mods ||| Aucun mod
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copiez-y le dossier ou le fichier .pak de chaque mod. Ils sont chargés au prochain démarrage du jeu.
+Open the mods folder ||| Ouvrir le dossier des mods
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Ferme le jeu et le rouvre avec les modifications. La progression depuis la dernière sauvegarde sera perdue.
+Start without mods ||| Démarrer sans mods
+If a mod could be the cause, start without mods this time. ||| Si un mod peut être en cause, démarrez sans mods cette fois.
+texts: English ||| anglais
+texts: Spanish ||| espagnol
+texts: German ||| allemand
+texts: French ||| français
+texts: Italian ||| italien
+texts: Dutch ||| néerlandais
+texts: Portuguese ||| portugais
+texts: Russian ||| russe
+texts: Japanese ||| japonais
+texts: Korean ||| coréen
+texts: Chinese ||| chinois

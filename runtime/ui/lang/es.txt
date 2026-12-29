@@ -671,3 +671,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| El juego ya está instalado ahí
 It is used as it is: nothing is copied again. ||| Se usa tal como está: no se copia nada de nuevo.
 Use this folder ||| Usar esta carpeta
+Mods ||| Mods
+Nothing the game can use ||| No hay nada que el juego pueda usar
+It needs a romfs folder or a .pak file. ||| Necesita una carpeta romfs o un archivo .pak.
+Only code: not supported ||| Solo código: no compatible
+Mods that change the game's code (exefs) don't work here. ||| Los mods que cambian el código del juego (exefs) no funcionan aquí.
+Damaged file ||| Archivo dañado
+Copy it again. ||| Vuelve a copiarlo.
+Made for another version ||| Hecho para otra versión
+Its .pak file can't be read by this game. ||| Este juego no puede leer su archivo .pak.
+Too many files ||| Demasiados archivos
+It has more files than can be loaded. ||| Tiene más archivos de los que se pueden cargar.
+%s and %d more ||| %s y %d más
+Changes the texts in: %s ||| Cambia los textos en: %s
+It has models or levels: there may be stutter the first time they appear. ||| Trae modelos o niveles: puede haber tirones la primera vez que aparecen.
+It has code as well, which isn't loaded. ||| También trae código, que no se carga.
+The change couldn't be saved. ||| No se pudo guardar el cambio.
+No mods ||| No hay mods
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copia ahí la carpeta o el archivo .pak de cada mod. Se cargan la próxima vez que se inicie el juego.
+Open the mods folder ||| Abrir la carpeta de mods
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Cierra el juego y lo vuelve a abrir con los cambios. Se perderá lo avanzado desde la última vez que se guardó.
+Start without mods ||| Empezar sin mods
+If a mod could be the cause, start without mods this time. ||| Si la causa puede ser un mod, empieza sin mods esta vez.
+texts: English ||| inglés
+texts: Spanish ||| español
+texts: German ||| alemán
+texts: French ||| francés
+texts: Italian ||| italiano
+texts: Dutch ||| neerlandés
+texts: Portuguese ||| portugués
+texts: Russian ||| ruso
+texts: Japanese ||| japonés
+texts: Korean ||| coreano
+texts: Chinese ||| chino

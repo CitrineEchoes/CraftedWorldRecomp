@@ -13,7 +13,8 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "../paths.h"
-#include "../romfs_read.h"
+#include "../mods.h"
+#include "../romfs_build.h"
 
 #define FS_PATH_NOT_FOUND MAKE_RESULT(2, 1)
 #define FS_PATH_EXISTS MAKE_RESULT(2, 2)
@@ -27,16 +28,17 @@ _Atomic uint64_t g_fs_read_ns, g_fs_read_bytes;  // (the game's files: exec.c, [
 
 // ------------------------------------------------------------------ RomFS file index (offset -> path)
 // Lets the runtime see which game files are being streamed (e.g. which level is loading).
-typedef struct { uint64_t off, size; char *path; uint32_t meta; } RomFile;
+typedef struct { uint64_t off, size; char *path; } RomFile;
 static RomFile *rom_files;
 static int rom_nfiles;
 static uint64_t rom_data_off;
-// A file of the image served with other contents (romfs_override): its entry in the file table (its data offset and
-// size, 16 bytes at meta_at) changed on the way to the game, its new bytes past the image's end (at img_off)
-typedef struct { uint64_t meta_at, img_off; uint8_t *data; size_t n; } RomOverride;
-static RomOverride rom_ovr[8];
-static int rom_novr;
-static uint64_t rom_fmeta_off, rom_img_size, rom_end;  // (rom_end: the image's size as the game sees it)
+static uint64_t rom_img_size, rom_end;  // (rom_end: the image's size as the game sees it)
+// The image with the mods' files (rom_with_mods): the image's own bytes, but for these parts: a new header, the mods' files
+// past the image's end (each read from its own file) and new tables after them. Changed only while the game isn't running
+typedef struct { uint64_t at, n; const uint8_t *data; int fd; } RomPart;  // (data NULL: the file fd)
+static RomPart *rom_parts;
+static int rom_nparts;
+static uint8_t rom_header[0x50], *rom_tables;
 
 // (objects and their host handles, below: closes the IFile / IDirectory handles a reboot would otherwise leak)
 static void hostobjs_close_all(void);
@@ -47,8 +49,10 @@ RT_ON_RESET(fs_reset) {
     for (int i = 0; i < rom_nfiles; i++) free(rom_files[i].path);
     free(rom_files);
     rom_files = NULL, rom_nfiles = 0, rom_data_off = 0;
-    for (int i = 0; i < rom_novr; i++) free(rom_ovr[i].data);
-    rom_novr = 0, rom_fmeta_off = rom_img_size = rom_end = 0;
+    for (int i = 0; i < rom_nparts; i++) if (!rom_parts[i].data) close(rom_parts[i].fd);
+    free(rom_parts), free(rom_tables);
+    rom_parts = NULL, rom_tables = NULL, rom_nparts = 0;
+    rom_img_size = rom_end = 0;
     if (romfs_fd >= 0) close(romfs_fd);
     romfs_fd = -1;
     g_save_dir = "save";
@@ -76,15 +80,12 @@ static void rom_dir_path(const uint8_t *dmeta, uint32_t dsize, uint32_t dir, cha
     for (int i = n - 1; i >= 0; i--) { strlcat(out, parts[i], cap); strlcat(out, "/", cap); }
 }
 
-static uint8_t *romfs_index_read(const char *path, size_t *n);
-static bool romfs_override(const char *path, uint8_t *data, size_t n);
 static void rom_index(int fd) {
     uint64_t h[10];
     if (pread(fd, h, sizeof h, 0) != (ssize_t)sizeof h) return;
     // header: size, dir hash (off,size), dir meta (off,size), file hash (off,size), file meta (off,size), data off
     uint64_t doff = h[3], dsz = h[4], foff = h[7], fsz = h[8];
     rom_data_off = h[9];
-    rom_fmeta_off = foff;
     struct stat sb;
     rom_img_size = rom_end = fstat(fd, &sb) ? 0 : (uint64_t)sb.st_size;
     uint8_t *dmeta = malloc(dsz), *fmeta = malloc(fsz);
@@ -107,7 +108,7 @@ static void rom_index(int fd) {
         char *path = malloc(strlen(dir) + nl + 1);
         strcpy(path, dir);
         strcat(path, name);
-        rom_files[rom_nfiles++] = (RomFile){rom_data_off + data, size, path, (uint32_t)o};
+        rom_files[rom_nfiles++] = (RomFile){rom_data_off + data, size, path};
         o += 0x20 + ((namelen + 3) & ~3u);
     }
     qsort(rom_files, rom_nfiles, sizeof *rom_files, rom_cmp);
@@ -116,57 +117,74 @@ static void rom_index(int fd) {
     LOG("[fs] romfs index: %d files\n", rom_nfiles);
 }
 
-// RomFS image read: the image's own bytes, with the overridden files' entries and contents (romfs_override)
+// The mods that are on (runtime/mods.h), before the game reads the image's tables. The game's own files stay where they
+// are, a mod's go past the image's end: in the place of the game's of that path, or as one more.
+static void rom_with_mods(void) {
+    if (!mods_any() || !rom_nfiles || !rom_img_size) return;
+    int n;
+    const char **own = malloc(sizeof *own * (size_t)rom_nfiles);
+    for (int i = 0; i < rom_nfiles; i++) own[i] = rom_files[i].path;
+    const ModFile *m = mods_files(own, rom_nfiles, &n);
+    free(own);
+    RomFile *all = malloc(sizeof *all * (size_t)(rom_nfiles + n));
+    RomPart *part = calloc((size_t)n + 2, sizeof *part);
+    int nall = rom_nfiles, np = 0;
+    uint64_t end = rom_img_size;
+    memcpy(all, rom_files, sizeof *all * (size_t)rom_nfiles);
+    for (int i = 0; i < n; i++) {
+        int fd = open(m[i].host, O_RDONLY);
+        struct stat sb;
+        if (fd < 0 || fstat(fd, &sb) || !sb.st_size) {
+            LOG("[mods] can't open %s: %s\n", m[i].host, strerror(errno));
+            if (fd >= 0) close(fd);
+            continue;
+        }
+        int k = 0;
+        while (k < nall && strcmp(all[k].path, m[i].path)) k++;
+        if (k == nall) all[nall++] = (RomFile){.path = strdup(m[i].path)};
+        end = (end + 15) & ~15ull;
+        all[k].off = end, all[k].size = (uint64_t)sb.st_size;
+        part[np++] = (RomPart){.at = end, .n = (uint64_t)sb.st_size, .fd = fd};
+        end += (uint64_t)sb.st_size;
+        LOG("[mods] %s: %s (%llu KB)\n", k < rom_nfiles ? "in the place of the game's" : "added", m[i].path, (unsigned long long)sb.st_size >> 10);
+    }
+    RomfsEntry *e = malloc(sizeof *e * (size_t)nall);
+    for (int i = 0; i < nall; i++) e[i] = (RomfsEntry){all[i].path, all[i].off, all[i].size};
+    end = (end + 3) & ~3ull;
+    size_t tn = 0;
+    rom_tables = np ? romfs_tables(e, nall, end, rom_header, &tn) : NULL;
+    free(e);
+    if (!rom_tables) {  // (the game without them)
+        for (int i = 0; i < np; i++) close(part[i].fd);
+        for (int i = rom_nfiles; i < nall; i++) free(all[i].path);
+        free(all), free(part);
+        return;
+    }
+    part[np++] = (RomPart){.at = 0, .n = sizeof rom_header, .data = rom_header};
+    part[np++] = (RomPart){.at = end, .n = tn, .data = rom_tables};
+    free(rom_files);
+    rom_files = all, rom_nfiles = nall, rom_parts = part, rom_nparts = np, rom_end = end + tn;
+    qsort(rom_files, (size_t)rom_nfiles, sizeof *rom_files, rom_cmp);
+}
+
+// RomFS image read: the image's own bytes, with the mods' parts (rom_with_mods)
 static ssize_t romfs_read(int fd, uint8_t *dst, uint64_t size, uint64_t off) {
-    if (!rom_novr) return pread(fd, dst, size, (off_t)off);
+    if (!rom_nparts) return pread(fd, dst, size, (off_t)off);
     if (off >= rom_end) return 0;
     if (size > rom_end - off) size = rom_end - off;
     uint64_t real = off < rom_img_size ? (rom_img_size - off < size ? rom_img_size - off : size) : 0;
     ssize_t n = real ? pread(fd, dst, real, (off_t)off) : 0;
     if (n < 0) return n;
     if ((uint64_t)n < size) memset(dst + n, 0, size - (uint64_t)n);
-    for (int i = 0; i < rom_novr; i++) {
-        const RomOverride *v = &rom_ovr[i];
-        uint8_t ent[16];
-        uint64_t data = v->img_off - rom_data_off, len = v->n;
-        memcpy(ent, &data, 8), memcpy(ent + 8, &len, 8);
-        const struct { uint64_t at, n; const uint8_t *src; } part[2] = {{v->meta_at, 16, ent}, {v->img_off, v->n, v->data}};
-        for (int k = 0; k < 2; k++) {
-            uint64_t lo = part[k].at > off ? part[k].at : off, hi = part[k].at + part[k].n < off + size ? part[k].at + part[k].n : off + size;
-            if (lo < hi) memcpy(dst + (lo - off), part[k].src + (lo - part[k].at), hi - lo);
-        }
+    for (int i = 0; i < rom_nparts; i++) {
+        const RomPart *p = &rom_parts[i];
+        uint64_t lo = p->at > off ? p->at : off, hi = p->at + p->n < off + size ? p->at + p->n : off + size;
+        if (lo >= hi) continue;
+        if (p->data) { memcpy(dst + (lo - off), p->data + (lo - p->at), hi - lo); continue; }
+        ssize_t got = pread(p->fd, dst + (lo - off), hi - lo, (off_t)(lo - p->at));
+        if (got < 0) return got;
     }
     return (ssize_t)size;
-}
-
-// The game's file path (as "LayoutData/SeasonSelect.szs") read whole from the image; NULL: not there
-static uint8_t *romfs_index_read(const char *path, size_t *n) {
-    for (int i = 0; i < rom_nfiles; i++) {
-        if (strcmp(rom_files[i].path, path)) continue;
-        uint8_t *d = malloc(rom_files[i].size ? rom_files[i].size : 1);
-        if (d && pread(romfs_fd, d, rom_files[i].size, (off_t)rom_files[i].off) == (ssize_t)rom_files[i].size) {
-            *n = rom_files[i].size;
-            return d;
-        }
-        free(d);
-        return NULL;
-    }
-    return NULL;
-}
-
-// The game's file path served with data instead (n bytes, taken over: freed at a reboot). Before the game reads the
-// image's tables: from rom_index.
-static bool romfs_override(const char *path, uint8_t *data, size_t n) {
-    for (int i = 0; i < rom_nfiles && rom_novr < 8; i++) {
-        if (strcmp(rom_files[i].path, path)) continue;
-        uint64_t at = (rom_end + 15) & ~15ull;
-        rom_ovr[rom_novr++] = (RomOverride){rom_fmeta_off + rom_files[i].meta + 8, at, data, n};
-        rom_end = at + n;
-        LOG("[fs] %s: our own version (%zu bytes)\n", path, n);
-        return true;
-    }
-    free(data);
-    return false;
 }
 
 // Path of the RomFS file containing image offset `off` (NULL if none).
@@ -327,11 +345,12 @@ static Service *open_romfs_storage(void) {
         romfs_fd = open(path, O_RDONLY);
         if (romfs_fd < 0) FATAL("cannot open %s (the game files: README.md)\n", path);
         rom_index(romfs_fd);
+        rom_with_mods();
     }
     Storage *st = calloc(1, sizeof *st);
     st->fd = romfs_fd;
     struct stat sb;
-    st->size = rom_end ? rom_end : fstat(romfs_fd, &sb) ? 0 : (uint64_t)sb.st_size;  // (with the overridden files' bytes)
+    st->size = rom_end ? rom_end : fstat(romfs_fd, &sb) ? 0 : (uint64_t)sb.st_size;  // (with the mods')
     Service *svc = service_new("IStorage(romfs)", storage, st);
     svc->on_close = storage_close;
     return svc;

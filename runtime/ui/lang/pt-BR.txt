@@ -766,3 +766,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| O jogo já está instalado aí
 It is used as it is: nothing is copied again. ||| Ele é usado como está: nada é copiado de novo.
 Use this folder ||| Usar esta pasta
+Mods ||| Mods
+Nothing the game can use ||| Nada que o jogo possa usar
+It needs a romfs folder or a .pak file. ||| Precisa de uma pasta romfs ou de um arquivo .pak.
+Only code: not supported ||| Só código: não compatível
+Mods that change the game's code (exefs) don't work here. ||| Mods que mudam o código do jogo (exefs) não funcionam aqui.
+Damaged file ||| Arquivo danificado
+Copy it again. ||| Copie-o de novo.
+Made for another version ||| Feito para outra versão
+Its .pak file can't be read by this game. ||| Este jogo não consegue ler o arquivo .pak dele.
+Too many files ||| Arquivos demais
+It has more files than can be loaded. ||| Tem mais arquivos do que é possível carregar.
+%s and %d more ||| %s e mais %d
+Changes the texts in: %s ||| Muda os textos em: %s
+It has models or levels: there may be stutter the first time they appear. ||| Tem modelos ou fases: pode haver engasgos na primeira vez que aparecem.
+It has code as well, which isn't loaded. ||| Também tem código, que não é carregado.
+The change couldn't be saved. ||| Não foi possível salvar a mudança.
+No mods ||| Nenhum mod
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copie para lá a pasta ou o arquivo .pak de cada mod. Eles são carregados na próxima vez que o jogo iniciar.
+Open the mods folder ||| Abrir a pasta de mods
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Fecha o jogo e o abre de novo com as mudanças. O progresso desde o último salvamento será perdido.
+Start without mods ||| Iniciar sem mods
+If a mod could be the cause, start without mods this time. ||| Se a causa puder ser um mod, inicie sem mods desta vez.
+texts: English ||| inglês
+texts: Spanish ||| espanhol
+texts: German ||| alemão
+texts: French ||| francês
+texts: Italian ||| italiano
+texts: Dutch ||| holandês
+texts: Portuguese ||| português
+texts: Russian ||| russo
+texts: Japanese ||| japonês
+texts: Korean ||| coreano
+texts: Chinese ||| chinês
