@@ -172,6 +172,11 @@ void plat_sleep_until_ns(uint64_t t) {
     mach_wait_until(t * tb.denom / tb.numer);
 }
 
+void plat_nap_ns(uint64_t ns) {
+    struct timespec ts = {.tv_sec = (time_t)(ns / 1000000000u), .tv_nsec = (long)(ns % 1000000000u)};
+    nanosleep(&ts, NULL);
+}
+
 // Real-time (time-constraint) thread: exempt from the timer coalescing macOS applies to
 // ordinary threads when the app isn't frontmost, which otherwise stretches 16ms waits to ~100ms.
 void plat_thread_realtime(uint64_t period_ns) {

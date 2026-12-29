@@ -1755,9 +1755,11 @@ static void yoshi_effects_rows(void) {
     opt_choice("Shadow quality", &g_settings.yoshi_shadows, ys, YSHADOW_COUNT, YSHADOW_GAME,
                "How the game draws its shadows. Off: none. Low: hard, uneven edges. Original: as on the Switch. Sharp: finer, "
                "well-defined edges. Soft: a wider, smoother fade. Changes at once.", false);
-    opt_toggle("Background blur", &g_settings.background_blur, true,
-               "The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: "
-               "everything is sharp. Changes at once.");
+    static const char *bb[] = {"Off", "Optimized", "Original"};
+    opt_choice("Background blur", &g_settings.background_blur, bb, BBLUR_COUNT, BBLUR_FAST,
+               "The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. "
+               "Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more "
+               "of the graphics card. Changes at once.", false);
     static const char *mb[] = {"Off", "Original", "High"};
     opt_choice("Motion blur", &g_settings.motion_blur, mb, MBLUR_COUNT, MBLUR_GAME,
                "What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once.", false);
@@ -2098,6 +2100,14 @@ static void shader_rows(void) {
                        "missing, but the game pauses while the shader builds (a short hitch)."))
             g_settings.shader_wait = !async;  // (opt_toggle flipped it)
     }
+    {   // (a file in the data root, not a setting: the cache's place is needed before the settings are read, runtime/paths.h)
+        bool portable = rt_portable();
+        if (!rt_portable_possible()) opt_disable_next();
+        opt_next_notice("Applies the next time the game starts.");
+        if (opt_toggle("Portable mode", &portable, false,
+                       "On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive.") && rt_portable_possible() && !rt_set_portable(portable, false))
+            LOG("[menu] portable mode: the file couldn't be changed\n");
+    }
 #endif
 }
 
@@ -2248,6 +2258,12 @@ static void widescreen_rows(void) {
                    "Where the level's counters go in a picture wider than 16:9: the coins, the time, the score. Edges: at the picture's edges, like the pause menu. Centered: where the Switch has them, in the middle. The steps between bring them closer on very wide screens. The hearts stay with Yoshi. Only with Aspect ratio 21:9 or 32:9. Changes at once.");
         g_settings.hud_edges = pos * 25;
     }
+    opt_section("Cutscenes");  // (hle/yoshi.c YM_BAR_*)
+    opt_toggle("Cutscene bars", &g_settings.scene_bars, true,
+               "The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once.");
+    opt_section("Quality of life");
+    opt_toggle("Always show red coins", &g_settings.show_red_coins, false,
+               "The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once.");
 }
 
 // Accessibility (was Controls, owner 2026-12-06): the controller, sticks, mouse and their defaults

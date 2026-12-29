@@ -9,7 +9,7 @@
 #define BUILDING_GAME "cache/compiling.bin"
 #define BUILDING_PREP "cache/compiling-prep.bin"
 #define BUILDING_SOLO "cache/compiling-solo.bin"  // (a shader tested alone: what is left there is the one that crashes)
-typedef struct { uint64_t vs, fs; uint32_t part, thread; } Building;  // (SPIR-V keys; part: 1 vertex, 2 fragment, 3 both, 4 compute)
+typedef struct { uint64_t vs, fs; uint32_t part, thread; } Building;  // (SPIR-V keys; part: 1 vertex, 2 fragment, 3 both, 4 compute, 5 both, whole in the background)
 
 void building_open(const char *path);  // (what a session before left there is read first: building_last)
 int building_last(const char *path, Building out[BUILDING_MAX]);  // what the process before this one left there

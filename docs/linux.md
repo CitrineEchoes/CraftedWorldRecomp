@@ -13,8 +13,8 @@ So far it has been tested on an NVIDIA card only.
 
 Put the AppImage in a folder of its own, where you can write: by default the game is installed next to it.
 
-    chmod +x CraftedWorldRecomp-0.1.1-linux-x86_64.AppImage
-    ./CraftedWorldRecomp-0.1.1-linux-x86_64.AppImage
+    chmod +x CraftedWorldRecomp-0.1.2-linux-x86_64.AppImage
+    ./CraftedWorldRecomp-0.1.2-linux-x86_64.AppImage
 
 The installer asks for your game's folder and shows what it will install and where. Then
 it copies the game data, builds the game code for your PC and prepares the shaders. It does this once and takes several
@@ -48,14 +48,16 @@ In the AppImage's own folder, or in the one you chose in the installer:
 
 - `extracted/`: your game data and the game code built from it (`recomp_game.so`)
 - `save/`: your saves
-- `cache/`: compiled shaders
+- `cache/`: compiled shaders, in portable mode (Esc > Game > Portable mode, or in the installer; `portable.txt` turns it on). Without
+  it they are in `~/.cache/craftedworldrecomp`, in a folder with the number kept in `cache-id.txt`
 - `settings.ini`: your settings
 - `reports/`: the reports made for a problem (Esc > Game > Report a problem, or after a crash)
 - `CraftedWorldRecomp.log`: the log of this start; `CraftedWorldRecomp.1.log` to `.4.log`: the four before
 - `cache/prepare.log`, `cache/prepare-pipelines.log`: the last shader preparation's logs (`.1.log` to `.3.log`: the
   ones before)
 
-`data-folder.txt`, next to the AppImage, holds the folder you chose. If the AppImage's folder can't be written to,
+The folder can be renamed or moved, with the AppImage in it or beside it. If the game isn't found after that, choose its folder in the
+installer: it is used as it is. `data-folder.txt`, next to the AppImage, holds the folder you chose. If the AppImage's folder can't be written to,
 `~/.local/share/craftedworldrecomp` (or `$XDG_DATA_HOME/craftedworldrecomp`) is used.
 
 `RECOMP_DATA_ROOT=<folder>` uses another folder for one start.

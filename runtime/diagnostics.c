@@ -687,7 +687,7 @@ static void report_building(FILE *out) {
     if (!n) fprintf(out, "none\n");
     for (int i = 0; i < n; i++)
         fprintf(out, "%016llx %016llx %s\n", (unsigned long long)b[i].vs, (unsigned long long)b[i].fs,
-                b[i].part == 1 ? "vertex" : b[i].part == 2 ? "fragment" : b[i].part == 4 ? "compute" : "both");
+                b[i].part == 1 ? "vertex" : b[i].part == 2 ? "fragment" : b[i].part == 4 ? "compute" : b[i].part == 5 ? "both, whole" : "both");
 }
 
 #ifdef _WIN32

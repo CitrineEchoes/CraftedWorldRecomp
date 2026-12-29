@@ -602,6 +602,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| Sombras
 Motion blur ||| Desfoque de movimento
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| O que se move deixa um rastro suave, como quando a câmera gira no mapa. Desligado: sempre nítido. Original: como no Switch. Alto: o mesmo rastro, mais suave; exige mais da placa de vídeo. Muda na hora.
+Cutscenes ||| Cenas
+Cutscene bars ||| Barras nas cenas
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| As barras que o jogo coloca acima e abaixo da imagem nas suas cenas. Desligado: a cena ocupa toda a imagem. Muda na hora.
+Quality of life ||| Melhorias de conforto
+Always show red coins ||| Sempre mostrar moedas vermelhas
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| As moedas vermelhas que parecem douradas até serem pegas ficam vermelhas desde o início. O resto da fase não muda. Muda na hora.
 Bloom ||| Brilho difuso
 Calibrate HDR ||| Calibrar HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Três passos que ajustam o HDR à sua tela: até onde vai o brilho dela, o brilho do jogo e o dos menus.
@@ -692,6 +698,8 @@ Automatic (the default): your screen's resolution. 75% on a slow graphics card. 
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| A nitidez da imagem 3D; cada opção mostra o tamanho em que ela é renderizada. Automática (padrão): exatamente os pixels da sua tela. 75% e 50%: para computadores mais lentos. 125% ou mais: acima da sua tela, uma imagem mais nítida que exige mais da placa de vídeo.
 Automatic ||| Automática
 Background blur ||| Desfoque de fundo
+Optimized ||| Otimizado
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| O jogo desfoca o que está longe de Yoshi ou muito perto da câmera, como a foto de uma maquete. Desligado: tudo fica nítido. Otimizado: quase igual ao do jogo e muito mais rápido. Original: exatamente como o jogo desenha; exige mais da placa de vídeo. Muda na hora.
 Image sharpening ||| Nitidez da imagem
 Original ||| Original
 Shadows and effects ||| Sombras e efeitos
@@ -750,3 +758,11 @@ Not available on PC ||| Não disponível no PC
 This page uses the Switch's web browser, which isn't here. ||| Esta página usa o navegador do Switch, que não existe aqui.
 Version %s available ||| Versão %s disponível
 Erase ||| Apagar
+Portable mode ||| Modo portátil
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| Guarda também o cache de shaders na pasta do jogo. Melhor em um disco rápido.
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| Ativado: o cache de shaders fica na pasta do jogo, junto com o jogo e seus saves, tudo em um só lugar. Desativado: no disco do sistema. O cache é movido na próxima vez que o jogo iniciar, o que pode demorar mais. No Windows, o driver de vídeo continua guardando o próprio cache no disco do sistema.
+Keeps the shader cache in the game's folder, so everything is in one place. ||| Guarda o cache de shaders na pasta do jogo, para ter tudo em um só lugar.
+Off (the default). On if the system drive is small and the game is on a fast one. ||| Desativado (padrão). Ativado se o disco do sistema for pequeno e o jogo estiver em um rápido.
+The game is already installed there ||| O jogo já está instalado aí
+It is used as it is: nothing is copied again. ||| Ele é usado como está: nada é copiado de novo.
+Use this folder ||| Usar esta pasta

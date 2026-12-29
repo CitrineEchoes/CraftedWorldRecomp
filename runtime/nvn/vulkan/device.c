@@ -20,6 +20,7 @@
 #include "../../ui/menu.h"
 #include "../../ui/events.h"
 #include "../../diagnostics.h"
+#include "../../driver_cache.h"
 #include "../../updater.h"
 #include "dlss_probe.h"
 #include "xess_sdk.h"
@@ -32,6 +33,7 @@
 #endif
 #include "shaders.h"
 #include "vk.h"
+#include "compare.h"
 #include "../../version.h"
 #include "../interp.h"
 #include "../output_scale.h"
@@ -214,11 +216,11 @@ static void *vk_dlss_probe_thread(void *arg) { (void)arg; vk_dlss_probe_run(); r
 #endif
 
 // Which graphics card: the menu's choice by its name (settings gpu), else discrete first, then integrated;
-// RECOMP_GPU=<index> overrides both. Vulkan 1.3 only. Also used for the shader preparation's identity (prep_identity).
+// RECOMP_GPU=<index, or a part of the name> overrides both. Vulkan 1.3 only. Also used for the shader preparation's identity (prep_identity).
 static int gpu_score(uint32_t i, const VkPhysicalDeviceProperties *p) {
     if (p->apiVersion < VK_API_VERSION_1_3) return -1;
     const char *env = getenv("RECOMP_GPU");
-    if (env && *env) { if (atoi(env) == (int)i) return 100; }
+    if (env && *env) { if (*env >= '0' && *env <= '9' ? atoi(env) == (int)i : strstr(p->deviceName, env) != NULL) return 100; }
     else if (g_settings.gpu[0] && !strcmp(g_settings.gpu, p->deviceName)) return 100;
     return p->deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
 }
@@ -261,7 +263,10 @@ const char *vk_gpu_in_use(void) { return g_vk.props.deviceName; }
 // preparation translates the archives before its device (exec.c vk_prepare_main) - a short-lived instance's, the GPU
 // chosen as pick_device does.
 static int gpu_score(uint32_t i, const VkPhysicalDeviceProperties *p);
-void vk_translation_mode(const char *driver_info) {
+// max_buffer: that GPU's largest buffer (maxBufferSize). Smaller than the game's heap - AMD's Windows driver, 2 GB - and the
+// shaders are written to reach the heap as two buffers (translate.c gmem_split, exec.c gwin_halves). Only on Windows: on
+// Linux the heap is the GPU's own placed memory; there, and on any card, RECOMP_VK_MAX_BUFFER_MB=2048 tests it.
+void vk_translation_mode(const char *driver_info, uint64_t max_buffer) {
     extern bool maxwell_switch_break;
     static bool done;
     if (done) return;
@@ -280,11 +285,12 @@ void vk_translation_mode(const char *driver_info) {
             vkEnumeratePhysicalDevices(inst, &n, pd);
             int best_score = -1;
             for (uint32_t i = 0; i < n; i++) {
-                VkPhysicalDeviceDriverProperties d = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+                VkPhysicalDeviceVulkan13Properties p13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+                VkPhysicalDeviceDriverProperties d = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES, .pNext = &p13};
                 VkPhysicalDeviceProperties2 p = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &d};
                 vkGetPhysicalDeviceProperties2(pd[i], &p);
                 int score = gpu_score(i, &p.properties);
-                if (score > best_score) best_score = score, snprintf(info, sizeof info, "%s", d.driverInfo);
+                if (score > best_score) best_score = score, max_buffer = p13.maxBufferSize, snprintf(info, sizeof info, "%s", d.driverInfo);
             }
             vkDestroyInstance(inst, NULL);
         }
@@ -293,6 +299,16 @@ void vk_translation_mode(const char *driver_info) {
     const char *e = getenv("RECOMP_SWITCH_BREAK");
     maxwell_switch_break = e && *e ? atoi(e) != 0 : !strncmp(info, "Mesa", 4);
     if (maxwell_switch_break) LOG("[vk] shader translation: jumps leave the switch with break (%s)\n", info);
+    const char *em = getenv("RECOMP_VK_MAX_BUFFER_MB");
+    bool test = em && atoi(em) > 0;
+    if (test) max_buffer = strtoull(em, NULL, 10) << 20;
+#ifndef _WIN32
+    if (!test) max_buffer = 0;
+#endif
+    maxwell_gmem_split = max_buffer && max_buffer < HEAP_MAX ? GMEM_SPLIT : 0;
+    const char *es = getenv("RECOMP_VK_GMEM_SPLIT_MB");  // (tests: the split somewhere the game's buffers surely are, 1240-1984)
+    if (maxwell_gmem_split && es && atoi(es) >= 1240 && atoi(es) <= 1984) maxwell_gmem_split = (uint64_t)atoi(es) << 20;
+    if (maxwell_gmem_split) LOG("[vk] shader translation: the game's memory in two buffers, split at %llu MB (largest one: %llu MB)\n", (unsigned long long)(maxwell_gmem_split >> 20), (unsigned long long)(max_buffer >> 20));
     {   // bounded BRX through the compiler constants' table (translate.c brx_table); RECOMP_BRX_TABLE=0: off
         extern bool maxwell_brx_table;
         const char *b = getenv("RECOMP_BRX_TABLE");
@@ -334,7 +350,8 @@ static void pick_device(void) {
     g_vk.phys = pd[best];
     free(pd);
     vkGetPhysicalDeviceProperties(g_vk.phys, &g_vk.props);
-    VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceVulkan13Properties limits13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+    VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES, .pNext = &limits13};
     VkPhysicalDeviceProperties2 description = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
     vkGetPhysicalDeviceProperties2(g_vk.phys, &description);
     char info[1024];
@@ -344,7 +361,7 @@ static void pick_device(void) {
              VK_API_VERSION_MINOR(g_vk.props.apiVersion), VK_API_VERSION_PATCH(g_vk.props.apiVersion));
     diagnostics_gpu(info);
     LOG("[vk] driver: %s\n", info);
-    vk_translation_mode(driver.driverInfo);
+    vk_translation_mode(driver.driverInfo, limits13.maxBufferSize);
 #ifndef _WIN32
     // RADV on Rembrandt (Radeon 660M / 680M, Mesa 26.0.5; #139): the GPU reset at the opening's first 3D frame ("the
     // context is innocent") with pipeline libraries on and textures' ASTC decoded on the GPU; with both off it plays
@@ -639,6 +656,8 @@ static void create_device(void) {
     b->shaderInt64 = h->shaderInt64;
     b->shaderInt16 = h->shaderInt16;
     b->depthBiasClamp = h->depthBiasClamp;
+    b->depthBounds = h->depthBounds;
+    g_vk.features_depth_bounds = h->depthBounds;
     b->depthClamp = h->depthClamp;
     g_vk.features_depth_clamp = h->depthClamp;
 #ifdef _WIN32
@@ -1713,6 +1732,18 @@ static bool present_fast(TexBackend *w) {
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VK_CHECK(vkBeginCommandBuffer(cb, &bi));
     vk_full_barrier(cb);  // (after the compose, submitted before)
+    static VkQueryPool cmp_qp;  // (compare.c: this copy is work the direct way hasn't)
+    static int cmp_block[FAST_N];
+    static bool cmp_ts[FAST_N];
+    if (g_cmp_mode >= 0) {
+        VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = FAST_N * 2};
+        if (!cmp_qp && vkCreateQueryPool(g_vk.dev, &qi, NULL, &cmp_qp) != VK_SUCCESS) cmp_qp = VK_NULL_HANDLE;
+        uint64_t ct[2];
+        if (cmp_ts[k] && vkGetQueryPoolResults(g_vk.dev, cmp_qp, (uint32_t)k * 2, 2, sizeof ct, ct, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && ct[1] > ct[0])
+            cmp_gpu(cmp_block[k], (uint64_t)((double)(ct[1] - ct[0]) * g_vk.props.limits.timestampPeriod));
+        cmp_ts[k] = cmp_qp != VK_NULL_HANDLE, cmp_block[k] = atomic_load(&g_cmp_block);
+        if (cmp_ts[k]) vkCmdResetQueryPool(cb, cmp_qp, (uint32_t)k * 2, 2), vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, cmp_qp, (uint32_t)k * 2);
+    }
     VkImage si_ = g_vk.sc_images[img];
     image_barrier(cb, si_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     if (w->width == e.width && w->height == e.height) {
@@ -1779,6 +1810,7 @@ static bool present_fast(TexBackend *w) {
         } else sbuf = VK_NULL_HANDLE;
     }
     image_barrier(cb, si_, lay, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    if (cmp_ts[k]) vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, cmp_qp, (uint32_t)k * 2 + 1);
     VK_CHECK(vkEndCommandBuffer(cb));
     if (!done_sem[img]) done_sem[img] = binary_semaphore();
     VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
@@ -2235,8 +2267,11 @@ static void slow_scene_note(double fps, double secs, uint64_t frame) {
     if (left < 0) { const char *e = getenv("RECOMP_GPUSLOW"); left = e && !atoi(e) ? 0 : 12; }
     uint64_t wait = vk_gpu_wait_ns(), waited = wait - last_wait;
     last_wait = wait;
-    if (!left) return;
     VulkanOverlayStats h = vk_overlay_stats();  // (asked each time: its sampler rests when nobody does)
+    extern void vk_power_note(double fps);
+    static int notes;
+    if (++notes % 5 == 0) vk_power_note(fps);
+    if (!left) return;
     if (fps >= 57 || (double)waited / 1e9 < secs * 0.4 || g_gpuprof_frame) { skip = 0; return; }
     if (skip++ % 8) return;
     left--;
@@ -2312,7 +2347,7 @@ static void backend_present_locked(NvnTexture *t, bool handed) {
         if (async_present) LOG("[vk] presents on their own thread (RECOMP_ASYNC_PRESENT=0: on the render thread)\n");
     }
     extern bool g_debug_frame;
-    if (async_present && !handed && !fd.game_w && !fd.skip && fd.placed && menu_overlay_lockfree() && !g_debug_frame) {
+    if ((g_cmp_mode < 0 ? async_present : g_cmp_mode == CMP_ASYNC) && !handed && !fd.game_w && !fd.skip && fd.placed && menu_overlay_lockfree() && !g_debug_frame) {
         static TexBackend aw[4];  // (four: the presenter may still be copying an earlier one)
         static int ai;
         TexBackend *w = &aw[ai = (ai + 1) % 4];
@@ -2402,8 +2437,8 @@ static void backend_present_locked(NvnTexture *t, bool handed) {
     } else if (!handed && !async_done) {  // (an async present submitted already)
         renderer_submit();
     }
-    extern void vk_prof_frame(uint64_t frame, uint64_t present_ns);
-    vk_prof_frame(total_frames, SDL_GetTicksNS() - t0);
+    extern void vk_prof_frame(uint64_t frame, uint64_t present_ns, bool async);
+    vk_prof_frame(total_frames, SDL_GetTicksNS() - t0, async_done);
     frames++;
     if (fd.skip) held_frames++;
     total_frames++;
@@ -2923,7 +2958,7 @@ static void prep_seed(void) {
     struct stat st;
     mkdir("cache", 0755);
     if (stat("cache/graphics-pipelines.bin", &st) == 0) return;
-    vk_translation_mode(NULL);  // (decided once: the device's, or the GPU it will pick)
+    vk_translation_mode(NULL, 0);  // (decided once: the device's, or the GPU it will pick)
     if (rt_resource(maxwell_switch_break ? "pipeline-seed-mesa.bin.zst" : "pipeline-seed.bin.zst", NULL, seed, sizeof seed))
         LOG("[prep] pipeline seed%s: %s\n", maxwell_switch_break ? " (Mesa's)" : "",
             vk_seed_unpack(seed, "cache/graphics-pipelines.bin") ? "unpacked" : "unpacking failed");
@@ -2945,6 +2980,8 @@ void vk_prepare_before_start(void) {
 }
 static void prepare_before_start(void) {
     char key[64];
+    bool again = getenv("RECOMP_PREP_RESTARTED") != NULL;  // (once: never round and round)
+    unsetenv("RECOMP_PREP_RESTARTED");
     if (!prepare_due(true, key)) return;
     prep_seed();
     remove("cache/prepare.progress");
@@ -2957,6 +2994,7 @@ static void prepare_before_start(void) {
     bool vonly = g_prep_variants_only;  // (the settings' shader variants only: one short pass, see VARIANTS_MARK)
     prep_variants_env(vonly);
     prep_rotate_logs();
+    rt_driver_cache_prep_begin();
     int crashes = 0;
     for (int round = 0; round < 1000 && prep_again(code = prep_run(r, t0, "all", "cache/prepare.log"), &crashes); round++)
         remove("cache/prepare.progress");
@@ -2970,6 +3008,7 @@ static void prepare_before_start(void) {
             if (!prep_again(code, &crashes)) break;
         }
     }
+    rt_driver_cache_prep_end();
     if ((code == 0 || code == -1) && key[0]) {  // (done, or skipped by closing its window: not asked again)
         prep_mark_write(key);
     }
@@ -2984,9 +3023,14 @@ static void prepare_before_start(void) {
     // prepared pipelines and its exit saved its small cache and list over them - 2026-11-27: 304 MB replaced by 5 MB,
     // the list by 1 pipeline, and the first play stuttered on ~1,150 driver compiles. As the start page does
     // (runtime/ui/setup.mm restart_after_prep): the game starts again in a new process, which reads them all.)
-    if ((code == 0 || code == -1) && g_vk.dev) {
-        LOG("[prep] shaders prepared after the device was made: the game starts again in a new process\n");
+    // (NVIDIA: this process has had the driver loaded since prep_identity, so what was prepared waits for the next
+    // one - runtime/driver_cache.h)
+    bool waiting = !again && rt_driver_cache_waiting();
+    if ((code == 0 || code == -1) && (g_vk.dev || waiting)) {
+        LOG("[prep] shaders prepared after the %s: the game starts again in a new process\n", g_vk.dev ? "device was made" : "driver was loaded");
+        if (waiting) setenv("RECOMP_PREP_RESTARTED", "1", 1);
         plat_exec(NULL);
+        unsetenv("RECOMP_PREP_RESTARTED");
         LOG("[prep] the new process didn't start: the prepared pipeline cache taken in here\n");
         vk_prepare_take_cache();
     }
@@ -3019,7 +3063,9 @@ int vk_prepare_install(void (*progress)(int phase, int done, int total), volatil
     // process - saved this process's old cache over the prepared file at the exit (quick_exit_handler) or at an
     // autosave.
     pcache_preparing = true;
+    rt_driver_cache_prep_begin();
     int code = vk_prepare_install_passes(exe, progress, cancel);
+    rt_driver_cache_prep_end();
     if (!getenv("RECOMP_PREP_NO_TAKE")) {
         pthread_mutex_lock(&pcache_save_lock);  // (an autosave on its thread waits for the merge)
         vk_prepare_take_cache();

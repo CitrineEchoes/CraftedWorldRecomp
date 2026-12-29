@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.1-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
   <img alt="Juego" src="https://img.shields.io/badge/Juego-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-experimental-6E7681?style=flat-square">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
   <img alt="Vulkan" src="https://img.shields.io/badge/Vulkan-1.3-AC162C?style=flat-square&logo=vulkan&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
@@ -26,7 +26,7 @@ El juego de Nintendo Switch *Yoshi's Crafted World*, recompilado estáticamente 
 emulador: el código ARM64 del juego se traduce antes a C, se compila para tu PC y se une a un programa con gráficos en Vulkan,
 controles de PC, un instalador y un menú de ajustes.
 
-La 0.1.1 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
+La 0.1.2 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
 haber fallos: guarda una copia de tu carpeta `save/`.
 
 ## Qué añade
@@ -35,7 +35,8 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 - **Formas de pantalla:** 16:9, 16:10, 21:9 y 32:9, con una cámara más amplia si quieres y los contadores en los bordes o
   centrados.
 - **Imagen:** resolución interna y dinámica, SMAA, escalado AMD FSR 1, nitidez, texturas más definidas, filtrado anisotrópico hasta
-  16x, y las sombras, el desenfoque de fondo, el resplandor y la viñeta del juego, que puedes cambiar o quitar.
+  16x, y las sombras, el desenfoque de fondo, el de movimiento, el resplandor y la viñeta del juego, que puedes cambiar o quitar.
+- **Accesibilidad:** se pueden quitar las barras de las cinemáticas y ver rojas desde el principio las monedas rojas disfrazadas.
 - **De uno a cuatro jugadores:** el juego tiene dos; el tercero y el cuarto los añade esta versión.
 - **Teclado y ratón, o mandos:** se puede cambiar cada botón, y el juego muestra los botones de lo que estés usando.
 - **Vibración para cada jugador,** con vibración HD en un DualSense por cable o Bluetooth.
@@ -53,6 +54,7 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 ### Qué necesitas
 
 - Linux (x86-64) con glibc 2.35 o más nueva: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
+- O Windows 11 (x86-64); con tarjetas AMD es experimental
 - Una tarjeta gráfica con Vulkan 1.3 y el controlador al día
 - Un procesador de 64 bits (mejor con AVX2) y 8 GB de RAM (mejor 16 GB)
 - Unos 12 GB libres
@@ -105,7 +107,9 @@ la vez sus dos botones centrales. **F11** cambia entre ventana y pantalla comple
 | Linux | NVIDIA GeForce RTX 5060 Laptop | Aquí se desarrolla y se juega |
 | Linux | Intel, integrada | Solo pruebas cortas |
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Instalado y jugado un rato, a 60 FPS |
-| Windows | Cualquiera | Poco probado: algunos informes de PC con Windows y NVIDIA, y con Proton |
+| Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Jugado a 60 FPS |
+| Windows 11 | Intel, integrada | Funciona; solo pruebas cortas, por debajo de 60 FPS a una resolución alta |
+| Windows | AMD | **Experimental:** la 0.1.2 trae un arreglo para los polígonos enormes y los pocos FPS, aún sin probar en una tarjeta real |
 
 ## Qué esperar
 
@@ -139,9 +143,9 @@ Tu propia copia (exefs + romfs)
 Documentación (en inglés):
 
 - [Linux](docs/linux.md): instalar, actualizar, Steam y compilar el código
-- [Windows](docs/BUILD-windows.md): compilar (experimental)
+- [Windows](docs/BUILD-windows.md): compilar
 - [Informes de errores](docs/CRASH-REPORTS.md): qué contienen y cómo se crean
-- [Notas de la versión](docs/release-notes/0.1.1.md)
+- [Notas de la versión](docs/release-notes/0.1.2.md)
 
 ## Créditos y licencia
 
@@ -155,6 +159,17 @@ repositorio en su README y en sus créditos o notas de versión (detalles en [LI
 
 *Yoshi's Crafted World* y *Nintendo Switch* son marcas de Nintendo. Este es un proyecto de fans, no oficial y sin ánimo de lucro, sin
 relación con Nintendo ni respaldo suyo. La licencia cubre solo el código de este proyecto. El icono es un dibujo propio.
+
+## Créditos e inspiración
+
+¡Me alegra si este proyecto te sirve de ayuda! Si usas este repositorio como referencia o te inspiras en cómo implementé alguna
+función para el tuyo (aunque reescribas el código desde cero o con IA), se agradecería un montón una mención o un enlace en tus
+créditos. Ayuda mucho a visibilizar el tiempo y las pruebas que hay detrás.
+
+## Donaciones
+
+¡Gracias por las ganas de apoyar! Este proyecto se hace por puro gusto y no acepto donaciones. Si quieres devolver algo, lo mejor que
+puedes hacer es dar una estrella al repositorio, reportar errores, compartirlo o dar crédito si te sirvió de referencia.
 
 ## Contribuir
 

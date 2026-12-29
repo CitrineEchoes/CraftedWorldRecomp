@@ -327,23 +327,42 @@ void yoshi_frame_rate(Cpu *c, GuestFn orig) {  // (this, at 30?)
 // motion. So the step follows the clock: exactly 1 / rate while the frames keep up, longer once the game has fallen
 // behind by more than a frame or two, 1/30 s at most (the game's own step on the map). Nothing is made up for a stop
 // (loading). RECOMP_YOSHI_STEP=0: always 1 / rate; RECOMP_LOG_STEP=1: the game's time against the clock's
+//
+// And nothing but the display paces the game (nvnQueuePresentTexture waits for its refresh). The game switches the engine between
+// two modes (GEngine + 0x768, bit 0; its frame function is at 0x70024b9e00):
+// - fixed step: it never waits; 1 / GetMaxTickRate is the game's step, and for a rate other than 60 or 30 that is the
+//   running average of the frames' time: the step is put there, or the longer one above would not reach the game;
+// - free: the step is the clock's, and it sleeps so as not to go over 1 / that average. After the stops of a load its own waits
+//   kept the average low (30 for ~15 s with processor and GPU idle), and a limit of just 60 races the display's refresh: with
+//   Windows' sleeps, up to 1 ms late, 57 for as long as it lasted. A limit no frame reaches: no wait.
+// The average is ours alone (its weight for each new frame: 0). RECOMP_YOSHI_LIMIT=1: as the engine has it
+#define YM_DELTA 0x7006036be8ull  // -> the engine's delta (FApp::DeltaTime, s): written once a frame, what the game's time moves by
+#define YM_AVERAGE 0xbe0        // (GEngine) s: UpdateRunningAverageDeltaTime writes it, GetMaxTickRate (0x70024c1f10) reads it
+#define YM_AVERAGE_WEIGHT 0x770
+#define YM_FIXED 0x768          // (bit 0)
+#define YM_SMOOTH_MOST 0x764    // the free mode's highest limit
 static void ym_step(void) {
-    static int on = -1, log;
+    static int on = -1, log, limit = -1;
+    if (limit < 0) limit = getenv("RECOMP_YOSHI_LIMIT") && atoi(getenv("RECOMP_YOSHI_LIMIT"));
     if (on < 0) on = !getenv("RECOMP_YOSHI_STEP") || atoi(getenv("RECOMP_YOSHI_STEP")), log = getenv("RECOMP_LOG_STEP") != NULL;
     uint64_t at = *(uint64_t *)(uintptr_t)YM_ENGINE, e = at ? *(uint64_t *)(uintptr_t)at : 0;
     static uint64_t last;
     static double behind, step, real_sum, game_sum;
-    static int n;
+    static int n, nfree;
     uint64_t now = plat_now_ns();
     double dt = (now - last) / 1e9;
     if (dt < 0.0005) return;  // (asked again in the same frame)
     last = now;
     if (!e || !g_ym_rate) return;
     double base = 1.0 / g_ym_rate;
+    bool fixed = *(uint8_t *)(uintptr_t)(e + YM_FIXED) & 1;
     if (step < base) step = base;
-    if (dt > 0.1) behind = 0, step = base;
-    else {
-        real_sum += dt, game_sum += step, n++;
+    if (dt > 0.1 || !fixed) behind = 0, step = base;
+    if (dt <= 0.1) {
+        // (what the game's time really moved by: the engine's own delta)
+        real_sum += dt, game_sum += **(double **)(uintptr_t)YM_DELTA, n++, nfree += !fixed;
+    }
+    if (dt <= 0.1 && fixed) {
         behind += dt - step;
         if (behind < 0) behind = 0;
         double over = behind - 1.5 * base;
@@ -352,9 +371,15 @@ static void ym_step(void) {
         if (step > 1.0 / 30) step = 1.0 / 30, behind = fmin(behind, 0.25);
     }
     *(float *)(uintptr_t)(e + 0x76c) = step == base ? (float)g_ym_rate : (float)(1.0 / step);
+    if (!limit) {
+        *(float *)(uintptr_t)(e + YM_AVERAGE_WEIGHT) = 0;
+        *(float *)(uintptr_t)(e + YM_AVERAGE) = fixed ? (float)step : 0.001f;
+        if (!fixed) *(float *)(uintptr_t)(e + YM_SMOOTH_MOST) = 1000;
+    }
     if (log && real_sum >= 2) {
-        LOG("[yoshi] step: %.1f fps of %d, the game at %.1f%% of its speed\n", n / real_sum, g_ym_rate, 100 * game_sum / real_sum);
-        real_sum = game_sum = 0, n = 0;
+        LOG("[yoshi] step: %.1f fps of %d, the game at %.1f%% of its speed, %d of %d frames in the free mode\n", n / real_sum, g_ym_rate,
+            100 * game_sum / real_sum, nfree, n);
+        real_sum = game_sum = 0, n = nfree = 0;
     }
 }
 
@@ -408,7 +433,9 @@ static const char *ym_name(uint64_t obj) {
 // height; PAPER: from the tabs to the right edge.
 // LOADING: "Loading...", placed from the picture's middle: on the strip of cardboard at the bottom, as BOTTOM puts it, and in the corner.
 enum { YM_COVER = 1, YM_COVER_BOTTOM, YM_TAPE, YM_LEFT, YM_CORNER, YM_SIDE, YM_PAPER, YM_LOADING, YM_STRIP, YM_FLAKE,
-       YM_HUD_LEFT, YM_HUD_RIGHT, YM_HUD_EDGE_LEFT, YM_HUD_EDGE_RIGHT, YM_RESULT };
+       YM_HUD_LEFT, YM_HUD_RIGHT, YM_HUD_EDGE_LEFT, YM_HUD_EDGE_RIGHT, YM_RESULT, YM_BAR_TOP, YM_BAR_BOTTOM, YM_BAR_SKIP };
+// BAR_*: the scenes' bars: the picture's width, or out of it (the menu's "Cutscene bars"); SKIP: the text to skip the scene, over
+// the bottom one: without bars, nearer the edge.
 // RESULT: the results' green board, to the sides and the bottom (it has room above), its light band staying behind the flowers.
 // The menu's "HUD position", in pictures wider than 16:9. The game keeps a level's counters in a 16:9 box in the middle
 // (HUD_LEFT / _RIGHT: the side of it they are on) and its notices at the picture's own edges (HUD_EDGE_*): all of them go
@@ -422,7 +449,7 @@ static int ym_cover_kind(uint64_t w, float *slide) {
         {"TopParts", "Loading_Long_C", YM_STRIP}, {"WhiteParts", "Loading_Long_C", YM_STRIP}, {"BottomParts", "Loading_Long_C", YM_STRIP},
         {"BossTopParts", "Loading_Long_C", YM_STRIP}, {"BossBottomParts", "Loading_Long_C", YM_STRIP},
         {"FlakeParts", "Loading_Long_C", YM_FLAKE},
-        {"TapeTop", "DemoLetterBox_C", YM_TAPE}, {"TapeBottom", "DemoLetterBox_C", YM_TAPE},
+        {"TapeTop", "DemoLetterBox_C", YM_BAR_TOP}, {"TapeBottom", "DemoLetterBox_C", YM_BAR_BOTTOM}, {"SkipTextGp", "DemoLetterBox_C", YM_BAR_SKIP},
         {"InvalidationBox_1", "Collection_C", YM_TAPE}, {"InvalidationBox_0", "Collection_C", YM_SIDE},
         {"TabGp", "Collection_C", YM_LEFT}, {"ReturnButton", "Collection_C", YM_CORNER},
         {"ChangeMaskGp", "Collection_List_C", YM_PAPER},
@@ -501,6 +528,9 @@ void yoshi_widget_transform(Cpu *c, GuestFn orig) {
         break;
     case YM_FLAKE: t[0] += 95 * (g_ui_w / 1280 - 1);  // (1470 wide from the left edge: its middle is 95 right of the picture's)  fall through
     case YM_STRIP: t[2] *= g_ui_w / 1280; break;
+    case YM_BAR_SKIP: if (!g_settings.scene_bars) t[1] += 40; break;  // (its bottom is 64 over the picture's, the bar 56 high)
+    case YM_BAR_TOP: case YM_BAR_BOTTOM:
+        if (!g_settings.scene_bars) t[1] += kind == YM_BAR_TOP ? -g_ui_h : g_ui_h;  // fall through
     case YM_TAPE: t[0] += dx, t[2] *= g_ui_w / 1280; break;
     case YM_CORNER: t[1] += dy;  // fall through
     case YM_LEFT: t[0] -= dx; break;
@@ -543,8 +573,9 @@ void yoshi_menu_set_up(Cpu *c, GuestFn orig) {
 static void ym_covers(Cpu *c) {
     static float w = 1280, h = 720;
     static int hud = 100;
-    if (w == g_ui_w && h == g_ui_h && hud == g_settings.hud_edges) return;
-    w = g_ui_w, h = g_ui_h, hud = g_settings.hud_edges;
+    static bool bars = true;
+    if (w == g_ui_w && h == g_ui_h && hud == g_settings.hud_edges && bars == g_settings.scene_bars) return;
+    w = g_ui_w, h = g_ui_h, hud = g_settings.hud_edges, bars = g_settings.scene_bars;
     Cpu keep = *c;
     for (int i = 0; i < 32; i++) {
         if (!g_covers[i]) continue;
@@ -554,6 +585,60 @@ static void ym_covers(Cpu *c) {
         guest_call(c, YM_UPDATE_TRANSFORM);
     }
     *c = keep;
+}
+
+// ---- The red coins that look golden (RedCoin_Secret_C), red from the start (the menu's "Always show red coins"). The game shows
+// them so itself in Mellow Mode: each asks for the mode as it begins, and is told when it changes. With the option, those coins
+// alone are told it is on.
+#define YM_MELLOW_ASKED 0x70008fd484ull   // OmCourseUtility.IsEnjoyMode as the blueprints call it: (, their frame, the answer)
+#define YM_MELLOW 0x7000058c14ull         // (an object of the level) -> Mellow Mode is on
+#define YM_COIN_MODE 0x70008a8fdcull      // (a coin, the mode): its BpEvent_OnChangeEnjoyMode
+#define YM_COIN_TOLD_0 0x70004a49ecull    // the same, as the game calls it as the mode changes: by vtables only
+#define YM_COIN_TOLD_1 0x70004a4b64ull    // (0x368 into the coin)
+static bool ym_secret_coin(uint64_t o) {
+    uint64_t cls = ym_guest(o) ? *(uint64_t *)(uintptr_t)(o + 0x10) : 0;
+    return ym_guest(cls) && !strncmp(ym_name(cls), "RedCoin_Secret", 14);
+}
+static void ym_mellow_asked(Cpu *c) {
+    uint64_t frame = c->x[1], answer = c->x[2];
+    dispatch_lookup(YM_MELLOW_ASKED)(c);
+    if (!g_settings.show_red_coins || !ym_secret_coin(*(uint64_t *)(uintptr_t)(frame + 0x18))) return;
+    // (it asks twice: as it begins - "if not, jump to 434", what makes it golden - and when an egg is aimed at one had before, not ours)
+    const uint8_t *code = *(const uint8_t **)(uintptr_t)(frame + 0x20);
+    uint32_t to;
+    if (!code || code[0] != 7) return;
+    memcpy(&to, code + 1, 4);
+    if (to == 434) *(uint8_t *)(uintptr_t)answer = 1;
+}
+static void ym_coin_told_0(Cpu *c) {
+    if (g_settings.show_red_coins && ym_secret_coin(c->x[0])) c->x[1] = 1;
+    dispatch_lookup(YM_COIN_TOLD_0)(c);
+}
+static void ym_coin_told_1(Cpu *c) {
+    if (g_settings.show_red_coins && ym_secret_coin(c->x[0] - 0x368)) c->x[1] = 1;
+    dispatch_lookup(YM_COIN_TOLD_1)(c);
+}
+static void ym_red_coins(Cpu *c) {  // (the option changed: those of the level are told)
+    static bool shown;
+    static int first = 1;
+    if (first) first = 0, shown = g_settings.show_red_coins;
+    if (shown == g_settings.show_red_coins) return;
+    shown = g_settings.show_red_coins;
+    Cpu keep = *c;
+    int told = 0;
+    for (uint32_t i = 0; i < *(uint32_t *)(uintptr_t)(YM_OBJECTS + 0xc); i++) {
+        uint64_t o = *(uint64_t *)(uintptr_t)(*(uint64_t *)(uintptr_t)YM_OBJECTS + 24ull * i);
+        if (!ym_secret_coin(o)) continue;
+        uint64_t in = *(uint64_t *)(uintptr_t)(o + 0x20), cls = ym_guest(in) ? *(uint64_t *)(uintptr_t)(in + 0x10) : 0;
+        if (!ym_guest(cls) || strcmp(ym_name(cls), "Level")) continue;  // (not the class's own model)
+        bool on = shown;
+        if (!on) c->x[0] = o, guest_call(c, YM_MELLOW), on = c->x[0] & 1;
+        c->x[0] = o, c->x[1] = on;
+        guest_call(c, YM_COIN_MODE);
+        told++;
+    }
+    *c = keep;
+    LOG("[yoshi] red coins %s: %d told\n", shown ? "shown" : "as the game's", told);
 }
 
 // The menus' glove, put on its button: (this, the button's transform on the screen {2x2, x, y}, where). To undo the scale k
@@ -706,7 +791,7 @@ static void ym_settings(Cpu *c) {
     static const float filters[] = {0, 1, 0, 2, 5};  // (YSHADOW_*)
     int sh = g_settings.yoshi_shadows;
     bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
-    ym_var(c, &dof, !g_settings.background_blur, 0);
+    ym_var(c, &dof, g_settings.background_blur == BBLUR_OFF, 0);
     ym_var(c, &bloom, !g_settings.glow, 0);
     ym_var(c, &blur, g_settings.motion_blur != MBLUR_GAME, g_settings.motion_blur == MBLUR_HIGH ? 4 : 0);
     ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
@@ -753,6 +838,7 @@ static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the 
         *c = keep;
     }
     ym_covers(c);
+    ym_red_coins(c);
     yoshi_players_frame(c);
     static int log_at = -1, log_n;  // RECOMP_LOG_WIDGETS_AT=<frame> (tests): RECOMP_LOG_WIDGETS's classes (a comma between) then
     if (log_at < 0) log_at = getenv("RECOMP_LOG_WIDGETS_AT") ? atoi(getenv("RECOMP_LOG_WIDGETS_AT")) : 0;
@@ -791,6 +877,8 @@ void yoshi_boot(void) {
     else LOG("[yoshi] resolution: not found in this version, the game's own stays\n");
     if (g_ym_res_ok) {
         hle_override(YM_POINT_TICK, ym_point_tick, "a camera's points on the picture"), hle_override(YM_POINT_SENT, ym_point_sent, "a camera's points on the picture");
+        hle_override(YM_MELLOW_ASKED, ym_mellow_asked, "a coin asks for Mellow Mode");
+        hle_override(YM_COIN_TOLD_0, ym_coin_told_0, "a coin told of Mellow Mode"), hle_override(YM_COIN_TOLD_1, ym_coin_told_1, "a coin told of Mellow Mode");
         hle_override(YM_GLOVE_PLACE, ym_glove_0, "the menus' glove"), hle_override(0x70005f9c30ull, ym_glove_1, "the menus' glove");
         hle_override(0x70005f9c34ull, ym_glove_2, "the menus' glove"), hle_override(0x70006982e4ull, ym_glove_3, "the menus' glove");
     }

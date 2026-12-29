@@ -41,12 +41,20 @@ bool rt_program_dir(char *out, size_t n);  // the folder the program sits in (an
 const char *rt_data_root(void);   // absolute
 // The shader cache's folder (absolute): on the PC's own disk wherever the game is (owner 2026-12-23: the game may be on an SD
 // card, whose small reads are slow) - $XDG_CACHE_HOME or ~/.cache/<APP_ID>/<the data root's number>,
-// %LOCALAPPDATA%\\<APP_NAME>\\cache\\<number>. In the data root as before: a source checkout, macOS, or when
-// that can't be written. RECOMP_CACHE_DIR: that folder.
+// %LOCALAPPDATA%\\<APP_NAME>\\cache\\<number> (kept in the data root's cache-id.txt, so a renamed folder finds it).
+// In the data root: portable mode, a source checkout, macOS, or when that can't be written. RECOMP_CACHE_DIR: that folder.
 const char *rt_cache_dir(void);
 const char *rt_cache_path(const char *path);  // "cache/..." -> in rt_cache_dir (a thread's last 4 stay valid); others as they are
+// Portable mode (owner 2026-12-28, a player's idea): the shader cache in the data root too. On while PORTABLE_FILE is there.
+// Changed in the menu, the cache is moved at the next start; now: at once (the installer). On Windows the graphics driver's
+// own cache stays on the system drive: it takes no folder.
+#define PORTABLE_FILE "portable.txt"
+bool rt_portable(void);
+bool rt_portable_possible(void);              // false: the cache's place is fixed (a source checkout, RECOMP_CACHE_DIR)
+bool rt_set_portable(bool on, bool now);
+void rt_paths_may_move(void);                 // before rt_paths_init: this process may move the cache (the game, not its helpers)
 // The installer's "Install the game to": the data root becomes dir (made if needed; the working directory too) and is
-// remembered in data-folder.txt - Windows next to the exe (removed again for the exe's own folder), Linux in
+// remembered in data-folder.txt (whole, and from the program's folder: both can be moved together) - Windows next to the exe (removed again for the exe's own folder), Linux in
 // ~/.config/<APP_ID> (an SD card, another drive). false: not usable.
 #define DATA_FOLDER_FILE "data-folder.txt"
 bool rt_set_data_root(const char *dir);

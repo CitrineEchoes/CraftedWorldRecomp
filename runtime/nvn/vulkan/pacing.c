@@ -19,6 +19,7 @@
 #include "../../platform.h"
 #include "vk.h"
 #include "fsr3_sdk.h"
+#include "compare.h"
 
 bool g_pw_enabled;  // (device.c: the features were enabled)
 static PFN_vkWaitForPresentKHR wait_fn;
@@ -147,6 +148,7 @@ static void note(uint64_t id, uint64_t t, bool ok) {
         if (call && t > call && t - call < 500000000ull) {
             double l = (t - call) / 1e6;
             st.lat_sum += l, st.nlat++;
+            cmp_screen(t - call);
             if (l > st.lat_max) st.lat_max = l;
             st.ph_sum += (double)vi_vsync_phase_ns(t);
             uint64_t g = pw_gpu[id % 256];

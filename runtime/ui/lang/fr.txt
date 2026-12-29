@@ -481,6 +481,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| Ombres
 Motion blur ||| Flou de mouvement
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| Ce qui bouge laisse une traînée douce, comme quand la caméra tourne sur la carte. Désactivé : toujours net. Original : comme sur la Switch. Élevé : la même traînée, plus douce ; sollicite davantage la carte graphique. Prend effet aussitôt.
+Cutscenes ||| Cinématiques
+Cutscene bars ||| Bandes des cinématiques
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| Les bandes que le jeu place en haut et en bas de l'image dans ses scènes. Désactivé : la scène remplit toute l'image. Effet immédiat.
+Quality of life ||| Confort de jeu
+Always show red coins ||| Toujours montrer les pièces rouges
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| Les pièces rouges qui ressemblent à des pièces d'or jusqu'à ce qu'on les prenne sont rouges dès le début. Le reste du niveau ne change pas. Effet immédiat.
 Bloom ||| Flou lumineux
 Calibrate HDR ||| Étalonner le HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Trois étapes pour régler le HDR sur votre écran : sa luminosité maximale, celle du jeu et celle des menus.
@@ -573,6 +579,8 @@ Automatic (the default): your screen's resolution. 75% on a slow graphics card. 
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| La netteté de l'image 3D ; chaque choix indique la taille du rendu. Automatique (par défaut) : exactement les pixels de votre écran. 75% et 50% : pour les machines plus lentes. 125% et plus : au-delà de votre écran, une image plus nette qui sollicite davantage la carte graphique.
 Automatic ||| Automatique
 Background blur ||| Flou d'arrière-plan
+Optimized ||| Optimisé
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| Le jeu floute ce qui est loin de Yoshi ou très près de la caméra, comme la photo d'une maquette. Désactivé : tout est net. Optimisé : presque identique à celui du jeu et bien plus rapide. Original : exactement comme le jeu le dessine ; demande plus à la carte graphique. Effet immédiat.
 Dynamic resolution ||| Résolution dynamique
 Image sharpening ||| Netteté de l'image
 Low ||| Faible
@@ -633,3 +641,11 @@ Not available on PC ||| Non disponible sur PC
 This page uses the Switch's web browser, which isn't here. ||| Cette page utilise le navigateur de la Switch, absent ici.
 Version %s available ||| Version %s disponible
 Erase ||| Effacer
+Portable mode ||| Mode portable
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| Garde aussi le cache des shaders dans le dossier du jeu. Idéal sur un disque rapide.
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| Activé : le cache des shaders est gardé dans le dossier du jeu, avec le jeu et vos sauvegardes, pour tout avoir au même endroit. Désactivé : sur le disque système. Le cache est déplacé au prochain démarrage du jeu, qui peut alors être plus long. Sous Windows, le pilote graphique garde toujours son propre cache sur le disque système.
+Keeps the shader cache in the game's folder, so everything is in one place. ||| Garde le cache des shaders dans le dossier du jeu, pour tout avoir au même endroit.
+Off (the default). On if the system drive is small and the game is on a fast one. ||| Désactivé (par défaut). Activé si le disque système est petit et que le jeu est sur un disque rapide.
+The game is already installed there ||| Le jeu est déjà installé à cet endroit
+It is used as it is: nothing is copied again. ||| Il est utilisé tel quel : rien n'est copié à nouveau.
+Use this folder ||| Utiliser ce dossier

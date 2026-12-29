@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.1-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
   <img alt="Game" src="https://img.shields.io/badge/Game-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-experimental-6E7681?style=flat-square">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
   <img alt="Vulkan" src="https://img.shields.io/badge/Vulkan-1.3-AC162C?style=flat-square&logo=vulkan&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
@@ -26,7 +26,7 @@ The Nintendo Switch game *Yoshi's Crafted World*, statically recompiled into a n
 the game's ARM64 code is translated to C ahead of time, compiled for your PC, and linked to a runtime with a Vulkan renderer,
 PC controls, an installer and a settings menu.
 
-Version 0.1.1 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
+Version 0.1.2 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
 some bugs and keep a copy of your `save/` folder.
 
 ## What it adds
@@ -34,7 +34,8 @@ some bugs and keep a copy of your `save/` folder.
 - **Frame rate:** 60, 120, 144 or 240 FPS, with the game always at its own speed.
 - **Screen shapes:** 16:9, 16:10, 21:9 and 32:9, with a wider camera if you want it, and the counters at the edges or centred.
 - **Picture:** internal and dynamic resolution, SMAA, AMD FSR 1 upscaling, sharpening, sharper textures, anisotropic filtering
-  up to 16x, and the game's own shadows, background blur, bloom and vignette to change or turn off.
+  up to 16x, and the game's own shadows, background blur, motion blur, bloom and vignette to change or turn off.
+- **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start.
 - **One to four players:** the game has two; three and four are this port's addition.
 - **Keyboard and mouse, or controllers:** every button can be changed, and the game shows the buttons of what you are playing with.
 - **Vibration for each player,** with HD rumble on a DualSense by cable or Bluetooth.
@@ -52,6 +53,7 @@ some bugs and keep a copy of your `save/` folder.
 ### What you need
 
 - Linux (x86-64) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
+- Or Windows 11 (x86-64); with AMD cards it is experimental
 - A graphics card with Vulkan 1.3 and an up-to-date driver
 - A 64-bit processor (AVX2 recommended) and 8 GB of RAM (16 GB recommended)
 - About 12 GB of free space
@@ -105,7 +107,9 @@ controller, press its two centre buttons together. **F11** changes between windo
 | Linux | NVIDIA GeForce RTX 5060 Laptop | Developed and played here |
 | Linux | Intel, integrated | Short tests only |
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Installed and played for a while, at 60 FPS |
-| Windows | Any | Little tested: a few reports from Windows PCs with NVIDIA, and through Proton |
+| Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Played at 60 FPS |
+| Windows 11 | Intel, integrated | Works; short tests only, under 60 FPS at a high resolution |
+| Windows | AMD | **Experimental:** 0.1.2 has a fix for huge polygons and low FPS, not yet tried on a real card |
 
 ## What to expect
 
@@ -138,9 +142,9 @@ Your own copy (exefs + romfs)
 ```
 
 - [Linux](docs/linux.md): installing, updating, Steam and building from source
-- [Windows](docs/BUILD-windows.md): building (experimental)
+- [Windows](docs/BUILD-windows.md): building
 - [Crash reports](docs/CRASH-REPORTS.md): what they hold and how they are made
-- [Release notes](docs/release-notes/0.1.1.md)
+- [Release notes](docs/release-notes/0.1.2.md)
 
 The project's name and game are set in one place, `project.mk`; what is only this game's is in `runtime/hle/yoshi*.c` and
 `runtime/nvn/yoshi_*.c`.
@@ -188,6 +192,17 @@ with an AI tool, must credit CaptainRecomp with a link to its repository in thei
 
 *Yoshi's Crafted World* and *Nintendo Switch* are trademarks of Nintendo. This is an unofficial, non-commercial fan project, not
 affiliated with or endorsed by Nintendo. The licence covers this project's code only. The icon is this project's own drawing.
+
+## Credits and inspiration
+
+I'm glad if this project helps you! If you use this repository as a reference, or take inspiration from how I implemented a
+feature for your own (even if you rewrite the code from scratch or with AI), a mention or a link in your credits would be greatly
+appreciated. It helps a lot to make visible the time and testing behind it.
+
+## Donations
+
+Thank you for wanting to support it! This project is made purely for fun and I don't accept donations. If you want to give something
+back, the best you can do is star the repository, report bugs, share it, or give credit if it helped you as a reference.
 
 ## Contributing
 

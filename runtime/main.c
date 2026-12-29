@@ -6,6 +6,7 @@
 
 #include "gamelib.h"
 #include "diagnostics.h"
+#include "driver_cache.h"
 #include "paths.h"
 #include "settings.h"
 #include "hle.h"
@@ -325,7 +326,10 @@ int main(int argc, char **argv) {
         else if (argv[i][0] != '-' && !realpath(argv[i], arg_root)) root = argv[i];  // (relative to where we started)
         else if (argv[i][0] != '-') root = arg_root;
     }
+    if (!prepare && !launcher_prepare && !build_romfs && !unpack_seed && !plat_configure_mode()) rt_paths_may_move();
     rt_paths_init();  // the data root becomes the working directory (runtime/paths.h)
+    if (prepare) rt_driver_cache_prep_child();  // (both before anything loads the graphics driver)
+    else rt_driver_cache_adopt();
     if (launcher_prepare) {  // (no window, nothing else of the game: the game files and the game code, then exit)
         extern int setup_prepare_cli(const char *game);
         return setup_prepare_cli(launcher_game);

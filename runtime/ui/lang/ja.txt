@@ -481,6 +481,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| シャドウ
 Motion blur ||| モーションブラー
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| マップでカメラが回るときなど、動くものがやわらかくぶれます。オフ：常にくっきり。オリジナル：Switchと同じ。高：同じぶれをよりなめらかに（グラフィックカードの負荷が増えます）。すぐに反映されます。
+Cutscenes ||| ムービー
+Cutscene bars ||| ムービーの帯
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| ムービー中に画面の上下に表示される帯です。オフ：映像が画面全体に表示されます。すぐに反映されます。
+Quality of life ||| 遊びやすさ
+Always show red coins ||| 赤コインを常に表示
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| 取るまで普通のコインに見える赤コインが、最初から赤く表示されます。ステージのほかの部分は変わりません。すぐに反映されます。
 Bloom ||| ブルーム
 Calibrate HDR ||| HDRを調整
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| 3つのステップでHDRをディスプレイに合わせます。ディスプレイの最大輝度、ゲームの明るさ、メニューの明るさです。
@@ -573,6 +579,8 @@ Automatic (the default): your screen's resolution. 75% on a slow graphics card. 
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| 3D映像の鮮明さです。各項目に描画サイズが表示されます。自動（初期設定）：画面のピクセルと同じ。75%と50%：遅いPC向け。125%以上：画面より大きく描画し、より鮮明になりますが、グラフィックボードの負荷が増えます。
 Automatic ||| 自動
 Background blur ||| 背景のぼかし
+Optimized ||| 最適化
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| ヨッシーから遠いものやカメラにとても近いものを、ミニチュア写真のようにぼかします。オフ：すべてくっきり。最適化：ゲームとほぼ同じ見た目で、はるかに高速。オリジナル：ゲームの描画そのまま（グラフィックカードの負荷が増えます）。すぐに反映されます。
 Dynamic resolution ||| 動的解像度
 Image sharpening ||| 画像のシャープ化
 Low ||| 低
@@ -633,3 +641,11 @@ Not available on PC ||| PCでは利用できません
 This page uses the Switch's web browser, which isn't here. ||| このページは Switch のブラウザーを使いますが、ここにはありません。
 Version %s available ||| バージョン %s があります
 Erase ||| 消去
+Portable mode ||| ポータブルモード
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| シェーダーキャッシュもゲームのフォルダーに保存します。高速なドライブ向けです。
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| オン：シェーダーキャッシュをゲーム本体やセーブデータと同じフォルダーに保存し、すべてを1か所にまとめます。オフ：システムドライブに保存します。キャッシュは次回ゲーム起動時に移動するため、その起動は時間がかかることがあります。Windowsでは、グラフィックドライバー自身のキャッシュは引き続きシステムドライブに保存されます。
+Keeps the shader cache in the game's folder, so everything is in one place. ||| シェーダーキャッシュをゲームのフォルダーに保存し、すべてを1か所にまとめます。
+Off (the default). On if the system drive is small and the game is on a fast one. ||| オフ（初期設定）。システムドライブの容量が少なく、ゲームが高速なドライブにある場合はオン。
+The game is already installed there ||| ゲームはすでにそこにインストールされています
+It is used as it is: nothing is copied again. ||| そのまま使用します。再度コピーはしません。
+Use this folder ||| このフォルダーを使う

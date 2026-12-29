@@ -1,9 +1,9 @@
 # Building CraftedWorldRecomp on Windows (x86-64)
 
 > [!NOTE]
-> The Windows version is **experimental**: the release zip builds (also from Linux, below) and the game installs
-> and starts under Proton, but it hasn't been tested on a Windows PC yet. Not checked there: controllers, the DualSense's
-> HD rumble and speaker (RenHDrum, over USB and Bluetooth), audio and the shader preparation.
+> The game installs and runs on Windows 11 with NVIDIA cards, and in short tests with Intel's. With AMD cards it is
+> **experimental**: the fix for them in 0.1.2 hasn't been tried on a real one. Not checked on Windows: the DualSense's HD
+> rumble and speaker (RenHDrum, over USB and Bluetooth).
 
 ## One-time setup
 Run in PowerShell from the repo root:

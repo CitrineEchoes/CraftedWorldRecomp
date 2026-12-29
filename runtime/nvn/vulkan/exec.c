@@ -16,6 +16,7 @@
 #include "../../paths.h"
 #include "shaders.h"
 #include "vk.h"
+#include "compare.h"
 #include "dlss_probe.h"
 #include "gtao.h"
 #include "../output_scale.h"
@@ -79,6 +80,7 @@ static void dq_sync(void);
 #define vkCmdResolveImage(...) DQ_SYNCED(vkCmdResolveImage(__VA_ARGS__))
 #define vkCmdSetBlendConstants(...) DQ_SYNCED(vkCmdSetBlendConstants(__VA_ARGS__))
 #define vkCmdSetCullMode(...) DQ_SYNCED(vkCmdSetCullMode(__VA_ARGS__))
+#define vkCmdSetDepthBounds(...) DQ_SYNCED(vkCmdSetDepthBounds(__VA_ARGS__))
 #define vkCmdSetDepthBias(...) DQ_SYNCED(vkCmdSetDepthBias(__VA_ARGS__))
 #define vkCmdSetDepthBiasEnable(...) DQ_SYNCED(vkCmdSetDepthBiasEnable(__VA_ARGS__))
 #define vkCmdSetDepthCompareOp(...) DQ_SYNCED(vkCmdSetDepthCompareOp(__VA_ARGS__))
@@ -166,6 +168,7 @@ void vk_collect_dead(void);
 typedef struct {
     VkCommandBuffer main, upload;
     bool main_begun, upload_begun, ts;  // ts: GPU timestamps written (profiling)
+    int cmp_block;  // (compare.c) the block it was begun in
     uint64_t seq;
     VkDescriptorPool pools[64];
     int npools, cur_pool;
@@ -502,6 +505,9 @@ static Sub *sub(void) {
             uint64_t t[2];
             if (vkGetQueryPoolResults(g_vk.dev, prof_qp, (uint32_t)cur_sub * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && t[1] > t[0]) {
                 prof_gpu += (uint64_t)((double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod);
+                static uint64_t last_end;  // (one submission may begin before the one before it ends: counted once)
+                uint64_t from = t[0] > last_end ? t[0] : last_end;
+                if (t[1] > from) cmp_gpu(s->cmp_block, (uint64_t)((double)(t[1] - from) * g_vk.props.limits.timestampPeriod)), last_end = t[1];
             }
             s->ts = false;
         }
@@ -572,9 +578,11 @@ static VkCommandBuffer vk_cmd_raw(void) {  // (draw_: no wait for the recording 
             }
         }
         gp_mark(s->main, "(submission start; includes GPU idle before it)");
-        if (prof && prof_qp) {
+        if ((prof || g_cmp_mode >= 0) && prof_qp) {
             vkCmdResetQueryPool(s->main, prof_qp, (uint32_t)cur_sub * 2, 2);
-            vkCmdWriteTimestamp2(s->main, VK_PIPELINE_STAGE_2_NONE, prof_qp, (uint32_t)cur_sub * 2);
+            // (comparing: not before the wait for the window's image, which isn't the card's work)
+            vkCmdWriteTimestamp2(s->main, g_cmp_mode >= 0 ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_2_NONE, prof_qp, (uint32_t)cur_sub * 2);
+            s->cmp_block = atomic_load(&g_cmp_block);
             s->ts = true;
         }
     }
@@ -1244,7 +1252,7 @@ VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout) {
 #define MAX_BIND 96  // (descriptor bindings a program set can have: also below)
 // ---- recording thread (see "Recording thread" at the top)
 enum { DQ_PIPE = 1, DQ_PUSHC, DQ_DYN, DQ_STENCIL, DQ_BC, DQ_DB, DQ_VP, DQ_SC, DQ_SETW, DQ_BINDSETS, DQ_IB, DQ_VB, DQ_DRAW,
-       DQ_DRAWI, DQ_SKIP };
+       DQ_DRAWI, DQ_SKIP, DQ_BOUNDS };
 enum { DQD_DT, DQD_DW, DQD_DOP, DQD_STEN, DQD_CULL, DQD_FF, DQD_TOPO, DQD_PRE, DQD_DBE };
 typedef struct { uint32_t op, size; VkCommandBuffer cb; } DqHdr;  // (size: the whole packet, 8-aligned)
 #define DQ_RING (16u << 20)
@@ -1305,6 +1313,7 @@ static void dq_run(DqHdr *h) {
         break;
     }
     case DQ_BC: (vkCmdSetBlendConstants)(cb, (float *)p); break;
+    case DQ_BOUNDS: { float *f = (float *)p; (vkCmdSetDepthBounds)(cb, f[0], f[1]); break; }
     case DQ_DB: { float *f = (float *)p; (vkCmdSetDepthBias)(cb, f[0], f[1], f[2]); break; }
     case DQ_VP: (vkCmdSetViewport)(cb, 0, 1, (VkViewport *)p); break;
     case DQ_SC: (vkCmdSetScissor)(cb, 0, 1, (VkRect2D *)p); break;
@@ -1545,6 +1554,10 @@ static void D_stencil(VkCommandBuffer cb, VkStencilFaceFlags face, const uint32_
 static void D_blend_constants(VkCommandBuffer cb, const float c[4]) {
     if (!dq_mode) { vkCmdSetBlendConstants(cb, c); return; }
     memcpy(dq_begin(DQ_BC, cb, 16), c, 16); dq_push();
+}
+static void D_depth_bounds(VkCommandBuffer cb, float lo, float hi) {
+    if (!dq_mode) { vkCmdSetDepthBounds(cb, lo, hi); return; }
+    float *p = dq_begin(DQ_BOUNDS, cb, 8); p[0] = lo, p[1] = hi; dq_push();
 }
 static void D_depth_bias(VkCommandBuffer cb, float constant, float clamp, float slope) {
     if (!dq_mode) { vkCmdSetDepthBias(cb, constant, clamp, slope); return; }
@@ -2133,6 +2146,8 @@ static struct {
     float alpha_ref;  // (nvnCommandBufferSetAlphaRef: the alpha test's reference, ShaderKey.alpha_func)
     uint32_t stencil_ref[2], stencil_mask[2], stencil_vmask[2];
     bool prim_restart;
+    bool depth_bounds;  // nvnCommandBufferSetDepthBounds: only where the depth already drawn is within `bounds` (nearest, farthest value)
+    float bounds[2];
     bool depth_clamp;  // nvnCommandBufferSetDepthClamp: depths outside the view's range clamped instead of clipped
     uint32_t restart_index;
     uint64_t copy_row_stride, copy_image_stride;
@@ -2146,7 +2161,7 @@ bool renderer_origin_lower_left(void) { return nvn_window_origin() == 0; }
 // Legion Go 2 stopped for 40-60 ms in a level, 2026-12-26, and its log couldn't say why). RECOMP_HITCH_MS=0: off.
 // present_ns: time in backend_present's acquire/blit/present.
 extern uint64_t g_pw_wait_ns, g_pw_acquire_ns, g_pw_present_ns;  // (device.c: the last present's parts)
-void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
+void vk_prof_frame(uint64_t frame, uint64_t present_ns, bool async) {
     extern _Atomic uint64_t g_fs_read_ns, g_fs_read_bytes;  // (services/fs.c)
     static uint64_t last_t, l_exec, l_wait, l_draws, l_subs, l_cpu, l_rns, l_rb;
     static int left = 300;
@@ -2165,6 +2180,7 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
             atomic_load(&stat_compiles), g_pw_wait_ns / 1e6, g_pw_acquire_ns / 1e6, g_pw_present_ns / 1e6,
             (double)(rns - l_rns) / 1e6, (double)(rb - l_rb) / 1048576.0, cpu > l_cpu ? (double)(cpu - l_cpu) / (double)dt : 0.0);
     }
+    if (last_t) cmp_frame(now - last_t, present_ns, cpu > l_cpu ? cpu - l_cpu : 0, async);
     l_cpu = cpu; l_rns = rns; l_rb = rb;
     last_t = now; l_exec = cum_exec; l_wait = cum_wait; l_draws = cum_draws; l_subs = cum_submits;
 }
@@ -2394,16 +2410,18 @@ static void st_defaults(void) {
 }
 
 int vk_test_suspects(const char *journal, const Building *b, int n);
+static int whole_left_out(Building *was, int n);
 void vk_exec_init(void) {
     if (!g_vk.headless) {  // (before anything is compiled: the crash would only come again)
         Building was[BUILDING_MAX];
-        int n = building_last(BUILDING_GAME, was);
+        int n = whole_left_out(was, building_last(BUILDING_GAME, was));
         if (n) vk_test_suspects(BUILDING_GAME, was, n);
         building_open(BUILDING_GAME);
     }
     prof = getenv("RECOMP_VK_PROF") != NULL;
-    if (prof) {
-        prof_up_ns = 0;
+    cmp_init();
+    if (prof || g_cmp_mode >= 0) {
+        if (prof) prof_up_ns = 0;
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = SUBS * 2};
         if (vkCreateQueryPool(g_vk.dev, &qi, NULL, &prof_qp) != VK_SUCCESS) prof_qp = VK_NULL_HANDLE;
     }
@@ -5024,7 +5042,16 @@ typedef struct {
 
 // state: 0 building, 1 ready, 2 failed. async_link: built on a worker and its draws skipped until ready, never waited
 // for (the huge shader; a fill mode's first library - see FillRec)
-typedef struct { PipeKey k; VkPipeline pipe; _Atomic int state; bool recorded, async_link; } Pipe;
+// whole: the same pipeline built in one piece, in place of its parts linked (see "Whole pipelines"); whole_state: WHOLE_*
+// bounded: the same pipeline with the depth bounds test (see "Depth bounds"); bounded_state: 0 not asked for, else as state + 1
+typedef struct {
+    PipeKey k;
+    VkPipeline pipe, whole, bounded;
+    _Atomic int state, whole_state, bounded_state;
+    bool recorded, async_link, linked;
+    uint32_t uses;
+    uint64_t whole_seen;
+} Pipe;
 #define PIPE_TAB 65536  // (as PROG_TAB)
 static struct { uint64_t key; Pipe *pipe; } pipe_tab[PIPE_TAB];
 
@@ -5062,15 +5089,11 @@ static VkPrimitiveTopology topo_class_base(uint8_t c) {
     return c == 0 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST : c == 1 ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 }
 
-static void build_pipeline(void *arg) {
-    Pipe *pp = arg;
-    PipeKey *k = &pp->k;
+#define PART_WHOLE 5  // (building_mark's part for the whole pipelines made in the background)
+static VkResult create_pipeline(const PipeKey *k, VkPipelineCache cache, uint32_t part, bool bounded, VkPipeline *out) {
     // (made here when its set-up didn't. None: this pipeline fails - not created with a null module, which the handheld
     // PC's driver crashes on, #180)
-    if (!prog_modules(k->prog)) {
-        atomic_store(&pp->state, 2);
-        return;
-    }
+    if (!prog_modules(k->prog)) return VK_ERROR_UNKNOWN;
     VkPipelineShaderStageCreateInfo stages[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = k->prog->vs, .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = k->prog->fs, .pName = "main"}};
@@ -5102,7 +5125,11 @@ static void build_pipeline(void *arg) {
                                                  .depthClampEnable = (k->poly_fill & 2) && g_vk.features_depth_clamp, .lineWidth = 1};
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
                                                .rasterizationSamples = (VkSampleCountFlagBits)k->samples, .alphaToCoverageEnable = k->a2c};
-    VkPipelineDepthStencilStateCreateInfo ds = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    VkPipelineDepthStencilStateCreateInfo ds = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+                                                .depthBoundsTestEnable = bounded, .maxDepthBounds = 1};
+    VkDynamicState dyn[NDYN + 1];
+    memcpy(dyn, DYN, sizeof DYN);
+    dyn[NDYN] = VK_DYNAMIC_STATE_DEPTH_BOUNDS;
     VkPipelineColorBlendAttachmentState cba[8] = {0};
     for (uint32_t i = 0; i < k->ncolor; i++) {
         cba[i].colorWriteMask = k->write_mask[i];
@@ -5120,7 +5147,7 @@ static void build_pipeline(void *arg) {
     VkPipelineColorBlendStateCreateInfo cb = {.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
                                               .attachmentCount = k->ncolor, .pAttachments = cba};
     VkPipelineDynamicStateCreateInfo dy = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-                                           .dynamicStateCount = NDYN, .pDynamicStates = DYN};
+                                           .dynamicStateCount = NDYN + bounded, .pDynamicStates = dyn};
     VkPipelineRenderingCreateInfo ri = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, .colorAttachmentCount = k->ncolor,
                                         .pColorAttachmentFormats = k->color, .depthAttachmentFormat = k->depth,
                                         .stencilAttachmentFormat = k->stencil};
@@ -5133,17 +5160,151 @@ static void build_pipeline(void *arg) {
     fb_ci.pNext = pi.pNext;
     pi.pNext = &fb_ci;
     uint64_t t0 = plat_now_ns();
-    building_mark(k->prog->spv_key[0], k->prog->spv_key[1], 3);
-    VkResult r = vkCreateGraphicsPipelines(g_vk.dev, k->prog->huge ? VK_NULL_HANDLE : g_vk.pcache, 1, &pi, NULL, &pp->pipe);  // (huge_cache)
+    building_mark(k->prog->spv_key[0], k->prog->spv_key[1], part);
+    VkResult r = vkCreateGraphicsPipelines(g_vk.dev, cache, 1, &pi, NULL, out);
     building_done();
-    shader_time_log("pipeline", k->prog->code[1], t0);
+    shader_time_log(part == PART_WHOLE ? "whole pipeline" : "pipeline", k->prog->code[1], t0);
     if (r != VK_SUCCESS) {
         static int n;
         if (n++ < 10) LOG("[vk] pipeline creation failed: %d\n", r);
     }
-    pcache_note(&fb);
+    if (part != PART_WHOLE) pcache_note(&fb);
+    return r;
+}
+static void build_pipeline(void *arg) {
+    Pipe *pp = arg;
+    VkResult r = create_pipeline(&pp->k, pp->k.prog->huge ? VK_NULL_HANDLE : g_vk.pcache, 3, false, &pp->pipe);  // (huge_cache)
     atomic_fetch_add(&stat_compiles, 1);
     atomic_store(&pp->state, r == VK_SUCCESS ? 1 : 2);
+}
+
+// ---- Whole pipelines (Linux, Intel and AMD). A pipeline linked from its parts costs the graphics card a little more than one
+// built in one piece: the opening on an Intel at 1920x1200, 42.9 -> 44.3 FPS by day and 36.7 -> 38.5 at night with every one
+// whole, and nearly all of that with the 58 most drawn (2026-12-27). So those drawn most are built again whole by a thread of
+// their own, one at a time and at low priority, while the linked ones go on drawing, and take their place from one frame to the
+// next. They are kept by the driver's own disk cache (cache/driver), not by the game's pipeline cache: the prepared one stays as
+// it is. If the program ended while the driver was on one, that one is left out from then on. RECOMP_WHOLE=0: off, 1: on any card.
+enum { WHOLE_NONE, WHOLE_QUEUED, WHOLE_BUILT, WHOLE_SEEN, WHOLE_USED, WHOLE_FAILED };
+#define WHOLE_DRAWS 1000  // (draws before it is worth it: a few frames for the most drawn)
+#define WHOLE_MAX 256
+#define WHOLE_LEFT_OUT "cache/whole-left-out.bin"
+static Pipe *whole_q[WHOLE_MAX];
+static int whole_n;  // (queued so far: written by the render thread)
+static SDL_Semaphore *whole_sem;
+static uint64_t whole_out[256][2];
+static int whole_nout;
+// What a session before was on as it ended: its whole pipelines are taken out of `was`, and kept to be left out
+static int whole_left_out(Building *was, int n) {
+    FILE *f = fopen(WHOLE_LEFT_OUT, "rb");
+    if (f) whole_nout = (int)fread(whole_out, sizeof *whole_out, 256, f), fclose(f);
+    int kept = 0, before = whole_nout;
+    for (int i = 0; i < n; i++) {
+        if (was[i].part != PART_WHOLE) { was[kept++] = was[i]; continue; }
+        if (whole_nout < 256) whole_out[whole_nout][0] = was[i].vs, whole_out[whole_nout++][1] = was[i].fs;
+    }
+    if (whole_nout != before && (f = fopen(WHOLE_LEFT_OUT, "wb"))) fwrite(whole_out, sizeof *whole_out, (size_t)whole_nout, f), fclose(f);
+    if (whole_nout) LOG("[vk] whole pipelines: %d left out (the program ended while they were built)\n", whole_nout);
+    return kept;
+}
+static int whole_thread(void *arg) {
+    (void)arg;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    int done = 0, failed = 0, logs = 0;
+    uint64_t spent = 0;
+    for (int at = 0; at < WHOLE_MAX; at++) {
+        SDL_WaitSemaphore(whole_sem);
+        Pipe *pp = whole_q[at];
+        while (atomic_load(&g_shader_jobs) > 0) SDL_Delay(50);  // (what a draw waits for goes first)
+        uint64_t t0 = plat_now_ns();
+        VkPipeline p = VK_NULL_HANDLE;
+        bool ok = create_pipeline(&pp->k, VK_NULL_HANDLE, PART_WHOLE, false, &p) == VK_SUCCESS;
+        uint64_t took = plat_now_ns() - t0;
+        spent += took;
+        if (ok) done++; else failed++;
+        pp->whole = p;
+        atomic_store(&pp->whole_state, ok ? WHOLE_BUILT : WHOLE_FAILED);
+        if (!SDL_GetSemaphoreValue(whole_sem) && logs++ < 20)
+            LOG("[vk] whole pipelines: %d built so far, %d failed, %.0f ms of building\n", done, failed, spent / 1e6);
+        SDL_DelayNS(took * 3 < 1000000 ? 1000000 : took * 3);  // (a quarter of a core at most: a handheld's processor and graphics share their power)
+    }
+    return 0;
+}
+static bool whole_wanted(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_WHOLE");
+#ifdef __linux__
+        on = e && *e ? atoi(e) != 0 : g_vk.props.vendorID == 0x8086 || g_vk.props.vendorID == 0x1002;
+#else
+        on = e && *e ? atoi(e) != 0 : 0;
+#endif
+        on = (on || g_cmp_mode >= 0) && g_vk.gpl && !g_vk.headless;
+        SDL_Thread *t = NULL;
+        if (on && (whole_sem = SDL_CreateSemaphore(0))) t = SDL_CreateThread(whole_thread, "whole pipelines", NULL);
+        if (t) SDL_DetachThread(t);
+        on = t != NULL;
+        LOG("[vk] whole pipelines for the most drawn: %s\n", on ? "on" : "off");
+    }
+    return on;
+}
+// ---- Depth bounds (nvnCommandBufferSetDepthBounds): a draw's pixels are left out where the depth already drawn is outside the
+// two values. Yoshi sets them for a few full-screen draws a frame. The test is part of a pipeline, so those few get a second
+// one, built by a worker (kept by the driver's own disk cache, as the whole ones); until it is there they are drawn without
+// the test, as in every version before. The others, and what is prepared and saved, stay as they are.
+// RECOMP_DEPTH_BOUNDS=0: off, 2: every other frame only (tests: the same scene with and without).
+static void build_bounded(void *arg) {
+    Pipe *pp = arg;
+    bool ok = create_pipeline(&pp->k, VK_NULL_HANDLE, PART_WHOLE, true, &pp->bounded) == VK_SUCCESS;
+    atomic_store(&pp->bounded_state, ok ? 2 : 3);
+}
+static bool bounds_wanted(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_DEPTH_BOUNDS");
+        on = !g_vk.features_depth_bounds ? 0 : e && *e ? atoi(e) : 1;
+        LOG("[vk] depth bounds: %s\n", on ? "on" : g_vk.features_depth_bounds ? "off" : "not on this graphics card");
+    }
+    if (!st.depth_bounds || !on || !pass_depth || (st.bounds[0] <= 0 && st.bounds[1] >= 1)) return false;
+    return on != 2 || renderer_present_count() % 2;
+}
+static VkPipeline pipe_bounded(Pipe *pp) {
+    int s = atomic_load_explicit(&pp->bounded_state, memory_order_acquire);
+    if (s == 2) return pp->bounded;
+    if (!s) {
+        const Prog *p = pp->k.prog;
+        bool out = p->huge;
+        for (int i = 0; i < whole_nout && !out; i++) out = whole_out[i][0] == p->spv_key[0] && whole_out[i][1] == p->spv_key[1];
+        atomic_store(&pp->bounded_state, out ? 3 : 1);
+        if (!out) queue_job(build_bounded, pp, 1);
+    }
+    return VK_NULL_HANDLE;
+}
+// The pipeline a draw binds (render thread)
+static VkPipeline pipe_to_draw(Pipe *pp) {
+    int s = atomic_load_explicit(&pp->whole_state, memory_order_acquire);
+    if (s == WHOLE_USED) {
+        if (g_cmp_mode < 0) return pp->whole;
+        if (g_cmp_mode != CMP_WHOLE) return pp->pipe;  // (compare.c: by turns)
+        atomic_fetch_add_explicit(&g_cmp_whole_draws, 1, memory_order_relaxed);
+        return pp->whole;
+    }
+    if (s == WHOLE_NONE) {
+        if (!pp->linked || pp->uses >= WHOLE_DRAWS || ++pp->uses < WHOLE_DRAWS || !whole_wanted()) return pp->pipe;
+        const Prog *p = pp->k.prog;
+        bool out = p->huge || whole_n == WHOLE_MAX;
+        for (int i = 0; i < whole_nout && !out; i++) out = whole_out[i][0] == p->spv_key[0] && whole_out[i][1] == p->spv_key[1];
+        if (out) return pp->pipe;
+        atomic_store(&pp->whole_state, WHOLE_QUEUED);
+        whole_q[whole_n++] = pp;
+        SDL_SignalSemaphore(whole_sem);
+    } else if (s == WHOLE_BUILT) {  // (from the next frame on: one frame's passes all draw with the same)
+        pp->whole_seen = renderer_present_count();
+        atomic_store(&pp->whole_state, WHOLE_SEEN);
+    } else if (s == WHOLE_SEEN && renderer_present_count() != pp->whole_seen) {
+        atomic_store(&pp->whole_state, WHOLE_USED);
+        return pp->whole;
+    }
+    return pp->pipe;
 }
 
 // ---- pipeline libraries (g_vk.gpl, VK_EXT_graphics_pipeline_library)
@@ -6820,10 +6981,10 @@ static bool save_prepared_compute(void) {
 static int prepare_recorded_pipelines(void);
 
 int vk_prepare_main(const char *list) {
-    extern void vk_translation_mode(const char *driver_info);
+    extern void vk_translation_mode(const char *driver_info, uint64_t max_buffer);
     // (the game's files aren't loaded in this process: which game they are, for what Yoshi's shaders are made with)
     if (loader_peek_game("extracted/exefs/main") == GAME_YOSHI) g_game = GAME_YOSHI;
-    vk_translation_mode(NULL);  // (before precompile_collect translates)
+    vk_translation_mode(NULL, 0);  // (before precompile_collect translates)
     if (!strcmp(list, "recorded")) return prepare_recorded_pipelines();
     extern void vk_headless_init(void);
     int nt = SDL_GetNumLogicalCPUCores() - 1;  // (the player waits for it: before the game starts)
@@ -7109,6 +7270,7 @@ static bool link_pipeline(Pipe *pp) {
         return false;
     }
     atomic_fetch_add(&stat_links, 1);
+    pp->linked = true;
     (void)fb;  // (a fast link adds nothing worth the cache's 267 MB rewrite: redone in microseconds, and the recipes keep it)
     atomic_store(&pp->state, 1);
     return true;
@@ -8397,6 +8559,7 @@ void vk_gmem_trace_report(void) {
 uint64_t vk_cq_completed(void);
 uint64_t vk_cq_last(void);
 static int gwin_state;  // (the windowed heap import: below, gmem_info)
+static bool gwin_halves;
 static VkBuffer gwin_buf[6];
 static uint64_t gwin_base[6], gwin_size[6];
 
@@ -8429,7 +8592,7 @@ static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32
             float maxpt = g_vk.props.limits.pointSizeRange[1] > 0 ? g_vk.props.limits.pointSizeRange[1] : 2048.0f;
             memcpy(&drv[0x610 / 4], &maxpt, 4);
         }
-        if (gwin_state == 1 && si->uses_gmem && gwin_buf[stage]) {  // (windowed import: addresses within the stage's window)
+        if (gwin_state == 1 && !gwin_halves && si->uses_gmem && gwin_buf[stage]) {  // (windowed import: addresses within the stage's window)
             uint32_t base = stage == 5 ? 0x310 : 0x110 + 0x100 * (stage == 1 ? 4 : 0);
             for (int i = 0; i < 16; i++) {
                 uint64_t a = st.sbuf[stage][i].addr;
@@ -8579,16 +8742,21 @@ static int gmem_host_type(void) {
 }
 
 // Heap bytes [off, off + size) imported as a GPU buffer (its offset 0 = that heap offset)
+static VkResult gmem_import_error;  // (the last failed import's, for the log)
 static bool gmem_import_range(uint64_t off, uint64_t size, VkBuffer *pbuf, VkDeviceMemory *pmem, uint32_t *ptype) {
     int type = gmem_host_type();
+    gmem_import_error = VK_ERROR_INVALID_EXTERNAL_HANDLE;
     if (type < 0) return false;
+    static long most = -1;  // RECOMP_VK_IMPORT_MAX_MB=<MB> (tests): larger imports fail, as a driver might refuse them; 0: all do
+    if (most < 0) { const char *e = getenv("RECOMP_VK_IMPORT_MAX_MB"); most = e && *e ? atol(e) : 1l << 30; }
+    if (size > (uint64_t)most << 20) return false;
     VkImportMemoryHostPointerInfoEXT imp = {.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
                                             .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
                                             .pHostPointer = (void *)(uintptr_t)(HEAP_BASE + off)};
     VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &imp, .allocationSize = size,
                                .memoryTypeIndex = (uint32_t)type};
     VkDeviceMemory mem;
-    if (vkAllocateMemory(g_vk.dev, &ai, NULL, &mem) != VK_SUCCESS) return false;
+    if ((gmem_import_error = vkAllocateMemory(g_vk.dev, &ai, NULL, &mem)) != VK_SUCCESS) return false;
     VkExternalMemoryBufferCreateInfo eb = {.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO,
                                            .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT};
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .pNext = &eb, .size = size,
@@ -8596,8 +8764,12 @@ static bool gmem_import_range(uint64_t off, uint64_t size, VkBuffer *pbuf, VkDev
                                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
     VkBuffer buf;
     vk_buffer_share(&bi);
-    if (vkCreateBuffer(g_vk.dev, &bi, NULL, &buf) != VK_SUCCESS) { vkFreeMemory(g_vk.dev, mem, NULL); return false; }
-    vkBindBufferMemory(g_vk.dev, buf, mem, 0);
+    if ((gmem_import_error = vkCreateBuffer(g_vk.dev, &bi, NULL, &buf)) != VK_SUCCESS) { vkFreeMemory(g_vk.dev, mem, NULL); return false; }
+    if ((gmem_import_error = vkBindBufferMemory(g_vk.dev, buf, mem, 0)) != VK_SUCCESS) {
+        vkDestroyBuffer(g_vk.dev, buf, NULL);
+        vkFreeMemory(g_vk.dev, mem, NULL);
+        return false;
+    }
     *pbuf = buf; *pmem = mem; *ptype = (uint32_t)type;
     return true;
 }
@@ -8652,10 +8824,81 @@ typedef struct { VkBuffer buf; VkDeviceMemory mem; uint64_t seq, cseq; } GwinDea
 static GwinDead gwin_dead[GWIN_MAX * 2];
 static int gwin_ndead;
 static int gwin_state = -1;            // -1 not decided, 0 the whole heap, 1 windows
-static uint64_t gwin_heap, gwin_bytes, gwin_cap;
+static uint64_t gwin_heap, gwin_bytes, gwin_cap, gwin_one;  // (gwin_one: the largest single window)
 static VkBuffer gwin_buf[6];           // the window each stage's current draw / dispatch binds (NULL: none, reads 0)
 static uint64_t gwin_base[6], gwin_size[6];
 static uint64_t prof_gwin_fail;
+
+// The whole heap in two buffers that never change, for GPUs whose largest one is smaller than it (AMD's Windows driver:
+// 2 GB): gwin[0] = [0, maxwell_gmem_split), gwin[1] = the rest, and GWIN_OVER before it, so a vertex buffer or a copy across the
+// split still has one buffer that holds it. The shaders know the split (translate.c gmem_split, maxwell_gmem_split), so
+// a stage's buffers can be anywhere: windows couldn't hold two over 2 GB apart, and at 4K they overlapped until their
+// cap was full and the light grid was left out for good (2026-12-29). Everything below that asks for a window gets one
+// of the two. Low GPU memory mode, too little memory or a driver that refuses them: windows as before - the shaders
+// work with those too. RECOMP_VK_GMEM_HALVES=0: windows.
+#define GWIN_OVER (64ull << 20)
+static bool gwin_halves;
+static uint64_t gwin_halves_end;  // (the heap they cover: made again if it grows)
+
+// Whether the windows can work with this driver, on memory of our own (the game is already using its heap): two imports
+// that overlap, as the windows may; the GPU writes through one, copies through the other, and the CPU reads both. Only
+// said in the log: no AMD card with Windows was at hand when the windows became that driver's way (2026-12-28).
+static void gwin_check(void) {
+    enum { PART = 1 << 20 };
+    uint8_t *mem = SDL_aligned_alloc(PART, 3 * PART);
+    if (!mem) return;
+    memset(mem, 0, 3 * PART);
+    VkBuffer b[2] = {0};
+    VkDeviceMemory m[2] = {0};
+    uint32_t type;
+    uint64_t off = (uint64_t)(uintptr_t)mem - HEAP_BASE;
+    VkCommandPool pool = VK_NULL_HANDLE;
+    VkFence fence = VK_NULL_HANDLE;
+    const char *step = "import";
+    VkResult res = VK_SUCCESS;
+    for (int i = 0; i < 2; i++)  // ([0, 2) and [1, 3) parts)
+        if (!gmem_import_range(off + i * PART, 2 * PART, &b[i], &m[i], &type)) { res = gmem_import_error; if (i) step = "second, overlapping import"; goto out; }
+    step = "commands";
+    VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = g_vk.qfam};
+    if ((res = vkCreateCommandPool(g_vk.dev, &pi, NULL, &pool)) != VK_SUCCESS) goto out;
+    VkCommandBuffer cb;
+    VkCommandBufferAllocateInfo ca = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = pool,
+                                      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
+    if ((res = vkAllocateCommandBuffers(g_vk.dev, &ca, &cb)) != VK_SUCCESS) goto out;
+    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    if ((res = vkBeginCommandBuffer(cb, &bi)) != VK_SUCCESS) goto out;
+    vkCmdFillBuffer(cb, b[0], PART, 4096, 0x2468ace0u);  // (the shared part, through the first)
+    vk_full_barrier(cb);
+    VkBufferCopy cp = {0, PART, 4096};
+    vkCmdCopyBuffer(cb, b[1], b[1], 1, &cp);             // (read through the second, written to its own part)
+    vk_full_barrier(cb);
+    if ((res = vkEndCommandBuffer(cb)) != VK_SUCCESS) goto out;
+    VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    if ((res = vkCreateFence(g_vk.dev, &fi, NULL, &fence)) != VK_SUCCESS) goto out;
+    VkCommandBufferSubmitInfo ci = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &ci};
+    vk_queue_lock();
+    res = vkQueueSubmit2(g_vk.queue, 1, &si, fence);
+    vk_queue_unlock();
+    if (res == VK_SUCCESS) res = vkWaitForFences(g_vk.dev, 1, &fence, VK_TRUE, 5000000000ull);
+    if (res != VK_SUCCESS) {  // (the GPU may still hold them: left as they are)
+        LOG("[vk] guest heap windows check: FAILED at the submission (%d)\n", res);
+        return;
+    }
+    const uint32_t *one = (const uint32_t *)(mem + PART), *two = (const uint32_t *)(mem + 2 * PART);
+    step = NULL;
+    for (int i = 0; i < 1024 && !step; i++) step = one[i] != 0x2468ace0u ? "the CPU doesn't see the GPU's write" : two[i] != 0x2468ace0u ? "one window doesn't see the other's write" : NULL;
+out:
+    if (step) LOG("[vk] guest heap windows check: FAILED: %s (%d)\n", step, res);
+    else LOG("[vk] guest heap windows check: passed (overlapping windows, GPU and CPU see each other's writes)\n");
+    if (fence) vkDestroyFence(g_vk.dev, fence, NULL);
+    if (pool) vkDestroyCommandPool(g_vk.dev, pool, NULL);
+    for (int i = 0; i < 2; i++) {
+        if (b[i]) vkDestroyBuffer(g_vk.dev, b[i], NULL);
+        if (m[i]) vkFreeMemory(g_vk.dev, m[i], NULL);
+    }
+    SDL_aligned_free(mem);
+}
 
 static void gwin_decide(uint64_t want) {
     const char *e = getenv("RECOMP_VK_GMEM_WINDOW"), *eb = getenv("RECOMP_VK_GMEM_BUDGET_MB");
@@ -8669,9 +8912,12 @@ static void gwin_decide(uint64_t want) {
     gwin_state = e ? atoi(e) != 0 : g_settings.low_gpu_memory;  // (opt-in: the menu's Low GPU memory mode)
     // A GPU whose buffers can't be that big (maxBufferSize: 2 GB on AMD, under the ~3.2 GB heap; the validation layer's
     // error) gets the windows too: one buffer over that limit is outside the rules, whatever the driver did with it
-    VkPhysicalDeviceVulkan13Properties p13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+    VkPhysicalDeviceVulkan11Properties p11 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES};
+    VkPhysicalDeviceVulkan13Properties p13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES, .pNext = &p11};
     VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &p13};
     vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
+    const char *em = getenv("RECOMP_VK_MAX_BUFFER_MB");  // (tests: 2048 is AMD's Windows driver on any card, with RECOMP_VK_PLACED_HEAP=0 on Linux)
+    if (em && atoi(em) > 0) p13.maxBufferSize = strtoull(em, NULL, 10) << 20;
     bool too_big = p13.maxBufferSize && want > p13.maxBufferSize;
     if (!e && too_big) gwin_state = 1;
     if (too_big) LOG("[vk] the guest heap (%llu MB) is over this GPU's largest buffer (%llu MB)%s\n", (unsigned long long)(want >> 20),
@@ -8679,11 +8925,49 @@ static void gwin_decide(uint64_t want) {
     gwin_cap = budget / 8;
     if (gwin_cap < (256ull << 20)) gwin_cap = 256ull << 20;
     if (gwin_cap > (1024ull << 20)) gwin_cap = 1024ull << 20;
+    gwin_one = p13.maxBufferSize ? p13.maxBufferSize & ~(GWIN_ALIGN - 1) : want;
+    // (a window is one allocation too: that limit can be the lower one)
+    if (p11.maxMemoryAllocationSize >= GWIN_ALIGN && p11.maxMemoryAllocationSize < gwin_one) gwin_one = p11.maxMemoryAllocationSize & ~(GWIN_ALIGN - 1);
+    // (there for the buffers' size only, with memory to spare: up to the whole heap, and what windows too large to merge share)
+    if (too_big && !g_settings.low_gpu_memory && gwin_cap < budget / 2) gwin_cap = budget / 2 < want + (1024ull << 20) ? budget / 2 : want + (1024ull << 20);
     LOG("[vk] guest heap %llu MB; import heap %u: size %llu MB, budget %llu MB%s, used %llu MB -> %s%s\n",
         (unsigned long long)(want >> 20), heap, (unsigned long long)(pm.memoryHeaps[heap].size >> 20),
         (unsigned long long)(budget >> 20), eb ? " (RECOMP_VK_GMEM_BUDGET_MB)" : "", (unsigned long long)(bud[heap].usage >> 20),
         gwin_state ? "imports of the windows shaders use (Low GPU memory mode)" : "one import of the whole heap",
         !gwin_state && want > budget / 2 ? " - over half of that heap: Settings > Performance > Low GPU memory mode may help" : "");
+    const char *eh = getenv("RECOMP_VK_GMEM_HALVES");
+    gwin_halves = gwin_state == 1 && !e && maxwell_gmem_split && too_big && !g_settings.low_gpu_memory && want > maxwell_gmem_split && gwin_one >= maxwell_gmem_split &&
+                  want + (1024ull << 20) <= budget && !(eh && *eh && !atoi(eh));
+    if (gwin_state == 1) {
+        LOG("[vk] windows: up to %llu MB each, %llu MB in all (largest buffer %llu MB, largest allocation %llu MB)\n", (unsigned long long)(gwin_one >> 20),
+            (unsigned long long)(gwin_cap >> 20), (unsigned long long)(p13.maxBufferSize >> 20), (unsigned long long)(p11.maxMemoryAllocationSize >> 20));
+        gwin_check();
+    }
+}
+
+static void gwin_free_dead(bool all);
+static void gwin_halves_make(uint64_t want) {
+    uint32_t type;
+    GwinSpan s[2] = {{0, maxwell_gmem_split}, {maxwell_gmem_split - GWIN_OVER, want}};
+    gwin_free_dead(false);
+    for (int i = 0; i < gwin_n; i++) gwin_dead[gwin_ndead++] = (GwinDead){gwin[i].buf, gwin[i].mem, vk_pending_seq(), vk_cq_last()};
+    gwin_n = 0, gwin_bytes = 0, gwin_halves_end = want;
+    bool ok = gmem_import_range(s[0].lo, s[0].hi - s[0].lo, &s[0].buf, &s[0].mem, &type);
+    if (ok && !(ok = gmem_import_range(s[1].lo, s[1].hi - s[1].lo, &s[1].buf, &s[1].mem, &type))) {  // (overlapping imports refused?)
+        LOG("[vk] guest heap's second half: import failed (%d), tried without its overlap\n", gmem_import_error);
+        s[1].lo = maxwell_gmem_split;
+        if (!(ok = gmem_import_range(s[1].lo, s[1].hi - s[1].lo, &s[1].buf, &s[1].mem, &type))) {
+            vkDestroyBuffer(g_vk.dev, s[0].buf, NULL);
+            vkFreeMemory(g_vk.dev, s[0].mem, NULL);
+        }
+    }
+    if (!ok) {
+        LOG("[vk] guest heap in two halves: import failed (%d), windows instead\n", gmem_import_error);
+        gwin_halves = false;
+        return;
+    }
+    for (int i = 0; i < 2; i++) gwin[gwin_n++] = s[i], gwin_bytes += s[i].hi - s[i].lo;
+    LOG("[vk] guest heap imported in two halves: %llu + %llu MB\n", (unsigned long long)((s[0].hi - s[0].lo) >> 20), (unsigned long long)((s[1].hi - s[1].lo) >> 20));
 }
 
 static void gwin_free_dead(bool all) {
@@ -8698,17 +8982,28 @@ static void gwin_free_dead(bool all) {
 }
 
 // The window holding heap offsets [lo, hi), imported if needed (-1: over the cap, or the import failed)
+// (an import the driver refused isn't asked for again by every draw: only after 2 s of frames)
+static struct { uint64_t lo, hi, until; } gwin_refused[16];
+static int gwin_nrefused;
 static int gwin_span(uint64_t lo, uint64_t hi) {
     for (int i = 0; i < gwin_n; i++)
         if (gwin[i].lo <= lo && hi <= gwin[i].hi) return i;
+    if (gwin_halves) {  // (both are there from the start: only a range over GWIN_OVER across the split isn't in one of them)
+        if (prof_gwin_fail++ < 8) LOG("[vk] guest heap %llx-%llx: in neither half\n", (unsigned long long)(HEAP_BASE + lo), (unsigned long long)(HEAP_BASE + hi));
+        return -1;
+    }
+    for (int i = 0; i < 16; i++)
+        if (gwin_refused[i].until > renderer_present_count() && gwin_refused[i].lo <= lo && hi <= gwin_refused[i].hi) return -1;
     uint64_t nlo = lo & ~(GWIN_ALIGN - 1), nhi = (hi + GWIN_ALIGN - 1) & ~(GWIN_ALIGN - 1);
     if (nhi > gwin_heap) nhi = gwin_heap;
     if (nhi <= nlo || hi > nhi) return -1;
+    const uint64_t alo = nlo, ahi = nhi;
     bool absorb[GWIN_MAX] = {0}, more = true;
     while (more) {  // (windows overlapping or touching it: merged into it)
         more = false;
         for (int i = 0; i < gwin_n; i++)
-            if (!absorb[i] && gwin[i].lo <= nhi && nlo <= gwin[i].hi) {
+            if (!absorb[i] && gwin[i].lo <= nhi && nlo <= gwin[i].hi &&
+                (gwin[i].hi > nhi ? gwin[i].hi : nhi) - (gwin[i].lo < nlo ? gwin[i].lo : nlo) <= gwin_one) {  // (else the two overlap)
                 absorb[i] = more = true;
                 if (gwin[i].lo < nlo) nlo = gwin[i].lo;
                 if (gwin[i].hi > nhi) nhi = gwin[i].hi;
@@ -8718,18 +9013,29 @@ static int gwin_span(uint64_t lo, uint64_t hi) {
     int nabs = 0;
     for (int i = 0; i < gwin_n; i++) if (absorb[i]) freed += gwin[i].hi - gwin[i].lo, nabs++;
     gwin_free_dead(false);
-    if (gwin_bytes - freed + (nhi - nlo) > gwin_cap || gwin_ndead + nabs > GWIN_MAX * 2 || gwin_n - nabs >= GWIN_MAX) {
+    if (nhi - nlo > gwin_one || gwin_bytes - freed + (nhi - nlo) > gwin_cap || gwin_ndead + nabs > GWIN_MAX * 2 || gwin_n - nabs >= GWIN_MAX) {
         if (prof_gwin_fail++ < 8)
-            LOG("[vk] guest heap window %llx-%llx not imported: %llu of %llu MB in windows\n", (unsigned long long)(HEAP_BASE + lo),
-                (unsigned long long)(HEAP_BASE + hi), (unsigned long long)(gwin_bytes >> 20), (unsigned long long)(gwin_cap >> 20));
+            LOG("[vk] guest heap window %llx-%llx not imported: %llu MB apart (%llu MB at most), %llu of %llu MB in windows\n", (unsigned long long)(HEAP_BASE + lo),
+                (unsigned long long)(HEAP_BASE + hi), (unsigned long long)((hi - lo) >> 20), (unsigned long long)(gwin_one >> 20),
+                (unsigned long long)(gwin_bytes >> 20), (unsigned long long)(gwin_cap >> 20));
         return -1;
     }
     GwinSpan s = {nlo, nhi, VK_NULL_HANDLE, VK_NULL_HANDLE};
     uint32_t type;
-    if (!gmem_import_range(nlo, nhi - nlo, &s.buf, &s.mem, &type)) {
+    bool ok = gmem_import_range(nlo, nhi - nlo, &s.buf, &s.mem, &type);
+    if (!ok) {
         if (prof_gwin_fail++ < 8)
-            LOG("[vk] guest heap window %llx+%llu MB: import failed\n", (unsigned long long)(HEAP_BASE + nlo),
-                (unsigned long long)((nhi - nlo) >> 20));
+            LOG("[vk] guest heap window %llx+%llu MB: import failed (%d), %d window%s to merge\n", (unsigned long long)(HEAP_BASE + nlo),
+                (unsigned long long)((nhi - nlo) >> 20), gmem_import_error, nabs, nabs == 1 ? "" : "s");
+        if (nabs && gwin_n < GWIN_MAX && gwin_bytes + (ahi - alo) <= gwin_cap) {  // (the merged one too large for the driver: only what is asked for)
+            s.lo = nlo = alo, s.hi = nhi = ahi, freed = 0;
+            memset(absorb, 0, sizeof absorb);
+            ok = gmem_import_range(nlo, nhi - nlo, &s.buf, &s.mem, &type);
+        }
+    }
+    if (!ok) {
+        int i = gwin_nrefused++ & 15;
+        gwin_refused[i].lo = alo, gwin_refused[i].hi = ahi, gwin_refused[i].until = renderer_present_count() + 120;
         return -1;
     }
     int k = 0;
@@ -8746,9 +9052,17 @@ static int gwin_span(uint64_t lo, uint64_t hi) {
     return gwin_n++;
 }
 
-// This stage's draw / dispatch: the window holding all its storage buffers (gwin_buf / gwin_base / gwin_size)
-static void gwin_select(int stage) {
+// The heap bytes there are to read in place: the import's, or with windows the whole heap (0: none yet)
+static uint64_t gmem_limit(void) { return gwin_state == 1 ? gwin_heap : gmem_size; }
+
+static void tbuf_range(int stage, ShaderInfo *si, uint64_t *lo, uint64_t *hi);  // (further down)
+// This stage's draw / dispatch: the window holding all its storage buffers, and the buffer textures and surfaces its shader
+// reads and writes in place (gwin_buf / gwin_base / gwin_size). Those were left out until 2026-12-28: on AMD's Windows
+// driver (always windows there) Unreal's light grid and skinned vertices were never written - polygons across the picture, a few FPS
+static void gwin_select(int stage, ShaderInfo *si) {
+    if (gwin_halves) { gwin_buf[stage] = gwin[0].buf, gwin_base[stage] = 0, gwin_size[stage] = maxwell_gmem_split; return; }  // (the rest: gmem_info_second)
     uint64_t lo = ~0ull, hi = 0;
+    tbuf_range(stage, si, &lo, &hi);
     for (int i = 0; i < 16; i++) {
         uint64_t a = st.sbuf[stage][i].addr, sz = st.sbuf[stage][i].size;
         if (!a || !sz || a < HEAP_BASE || a - HEAP_BASE >= gwin_heap) continue;
@@ -8774,7 +9088,10 @@ static void gmem_ready(void) {
     uint64_t want = (kernel_heap_size() + 0xFFFF) & ~0xFFFFull;
     if (want > HEAP_MAX) want = HEAP_MAX;
     if (!off && !gmem_placed && gwin_state < 0) gwin_decide(want);
-    if (!off && gwin_state == 1) gwin_heap = want;
+    if (!off && gwin_state == 1) {
+        gwin_heap = want;
+        if (gwin_halves && (!gwin_n || gwin_halves_end < want)) gwin_halves_make(want);
+    }
     else if (!off && want > gmem_size && !gmem_import(want)) {
         LOG("[vk] guest heap import failed (%llu MB): shader global memory reads return zero\n", (unsigned long long)(want >> 20));
         off = 1;
@@ -8795,6 +9112,16 @@ static VkDescriptorBufferInfo gmem_info_stage(int stage) {
     VkDescriptorBufferInfo r = gmem_info();
     if (gwin_state == 1 && gwin_buf[stage]) return (VkDescriptorBufferInfo){gwin_buf[stage], 0, gwin_size[stage]};
     return r;  // (the whole heap; with windows and none for this stage, the zeros)
+}
+// (maxwell_gmem_split) What the stage's shader reaches from maxwell_gmem_split on: the second half, or what is past it in a
+// larger buffer than the split (the whole heap on a card that takes it); in a window nothing is
+static VkDescriptorBufferInfo gmem_info_second(int stage) {
+    if (gwin_state == 1 && gwin_halves && gwin_n == 2) return (VkDescriptorBufferInfo){gwin[1].buf, maxwell_gmem_split - gwin[1].lo, gwin[1].hi - maxwell_gmem_split};
+    VkDescriptorBufferInfo r = gmem_info_stage(stage);
+    if (r.range > maxwell_gmem_split) return (VkDescriptorBufferInfo){r.buffer, r.offset + maxwell_gmem_split, r.range - maxwell_gmem_split};
+    static uint32_t zero[64];
+    VkSpan s = vk_transient_copy(zero, sizeof zero, 256);
+    return (VkDescriptorBufferInfo){s.buf, s.off, sizeof zero};
 }
 
 // Linear render targets written back to guest memory: a texture with a pitch (agl's createAglTextureDataLinear) that
@@ -9026,7 +9353,7 @@ static bool gm_init(void) {
 
 static VkBuffer gfast_src;  // (gfast_prepare) the buffer the dispatch's storage is read from: the heap or its window
 static uint64_t gfast_src_size, gfast_base;  // (its size; its heap offset)
-static void gfast_prepare(VkCommandBuffer cb) {
+static void gfast_prepare(VkCommandBuffer cb, ShaderInfo *si) {
     static int on = -1;
     if (on < 0) { const char *e = getenv("RECOMP_VK_GMEM_FAST"); on = !e || atoi(e) != 0; }
     memset(gmap_tab, 0, sizeof gmap_tab);
@@ -9036,7 +9363,17 @@ static void gfast_prepare(VkCommandBuffer cb) {
     // (offsets below are in the buffer the shader reads: the whole heap, or with a windowed import the dispatch's window)
     VkBuffer src = gmem_buf;
     uint64_t base = 0, lim = gmem_size;
-    if (gwin_state == 1) { gwin_select(5); src = gwin_buf[5]; base = gwin_base[5]; lim = gwin_size[5]; }
+    if (gwin_state == 1 && gwin_halves) {  // (the half that holds them all; else the shader takes them where they are)
+        uint64_t lo = ~0ull, hi = 0;
+        for (int i = 0; i < 16; i++) {
+            uint64_t a = st.sbuf[5][i].addr, sz = st.sbuf[5][i].size;
+            if (!a || !sz || a < HEAP_BASE || a - HEAP_BASE + sz > gwin_heap) continue;
+            if (a - HEAP_BASE < lo) lo = a - HEAP_BASE;
+            if (a - HEAP_BASE + sz > hi) hi = a - HEAP_BASE + sz;
+        }
+        int k = !hi ? 0 : hi <= gwin[0].hi ? 0 : lo >= gwin[1].lo ? 1 : -1;
+        src = k < 0 ? VK_NULL_HANDLE : gwin[k].buf, base = k < 0 ? 0 : gwin[k].lo, lim = k < 0 ? 0 : gwin[k].hi - gwin[k].lo;
+    } else if (gwin_state == 1) { gwin_select(5, si); src = gwin_buf[5]; base = gwin_base[5]; lim = gwin_size[5]; }
     gfast_src = src; gfast_src_size = lim; gfast_base = base;
     if (!on || !src) return;
     struct { uint64_t lo, hi; } r[16], ex[16];
@@ -9068,7 +9405,7 @@ static void gfast_prepare(VkCommandBuffer cb) {
         uint64_t len = r[i].hi - r[i].lo;
         if (m > GMAP_MAX || off + len > GFAST_SIZE) return;  // (too much: the heap as before)
         cp[i] = (VkBufferCopy){r[i].lo, off, len};
-        gmap_tab[i * 4 + 0] = (uint32_t)r[i].lo;
+        gmap_tab[i * 4 + 0] = (uint32_t)(r[i].lo + (gwin_halves ? base : 0));  // (the shader's address: the whole heap's, or its window's)
         gmap_tab[i * 4 + 1] = (uint32_t)len;
         gmap_tab[i * 4 + 2] = (uint32_t)(off >> 2);
         off += (len + 255) & ~255ull;
@@ -9708,11 +10045,11 @@ static uint32_t buffer_fetch_kind(uint32_t f) {
 }
 // Whether tbuf_build surely gives this buffer texture to the shader's tfetch: its 1D image is then never read
 static bool buffer_direct(const NvnTexture *t, uint32_t fmt) {
-    if (!maxwell_buffer_fetch || t->target != 10 || t->addr < HEAP_BASE || !gmem_size || gwin_state == 1) return false;  // (-1: no window, as here)
+    if (!maxwell_buffer_fetch || t->target != 10 || t->addr < HEAP_BASE || !gmem_limit()) return false;
     NvnTexture probe = {.format = fmt ? fmt : t->format};
     if (!buffer_fetch_ok(&probe) || !t->layout.fmt || !t->width) return false;
     uint64_t ga = t->addr - HEAP_BASE;
-    return !(ga & 3) && ga + (uint64_t)t->width * t->layout.fmt->bpb + 4 <= gmem_size;
+    return !(ga & 3) && ga + (uint64_t)t->width * t->layout.fmt->bpb + 4 <= gmem_limit();
 }
 // (compute) the buffer texture bound as an image, and the format it is accessed as
 static NvnTexture *image_buffer(int slot, uint32_t *fmt) {
@@ -9735,15 +10072,19 @@ static bool gpu_buffer(uint64_t a, uint64_t n) {
 // Unreal's light grid counts and links with some 200,000 atomic operations a frame, and in the game's memory - the PC's -
 // each one is a trip over PCIe (12.7 ms of an 18 ms frame on an RTX 5060; slow on an Intel iGPU too: its load in the first
 // level 91 % -> 76 %). Copied in before the dispatch and back after it;
-// larger ones (the lists: up to 15 MB) stay in the game's memory, where plain stores are quick. RECOMP_VK_SMEM=0: off.
+// larger ones stay in the game's memory, but for the light grid's list while it is in use (light_list_begin).
+// RECOMP_VK_SMEM=0: off.
 #define SMEM_SIZE (16u << 20)
 #define SMEM_ONE_MAX (4u << 20)  // (the grid grows with the resolution: over 1 MB at 3200 x 2000, 39 ms a frame - 2026-12-23)
 static VkBuffer smem_buf;
 static VmaAllocation smem_mem;
 static VkBufferCopy smem_in[16];  // game memory -> smem_buf
 static bool smem_out[16];         // (written: copied back)
+static struct { VkBuffer buf; uint64_t base; } smem_at[16];  // (the heap's buffer each is copied from, and its start: a window of its own)
 static int smem_n;
 static uint32_t smem_used;
+static struct { VkBuffer buf; VmaAllocation mem; uint64_t size; } llist;  // (the light list's own, larger buffer)
+static NvnTexture *smem_list;  // this dispatch's light list: everything it writes goes through llist
 static VkDescriptorBufferInfo smem_info(void) {
     if (!smem_buf) {
         VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = SMEM_SIZE,
@@ -9752,13 +10093,72 @@ static VkDescriptorBufferInfo smem_info(void) {
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         VK_CHECK(vmaCreateBuffer(g_vk.vma, &bi, &ai, &smem_buf, &smem_mem, NULL));
     }
-    return (VkDescriptorBufferInfo){smem_buf, 0, SMEM_SIZE};
+    return smem_list ? (VkDescriptorBufferInfo){llist.buf, 0, llist.size} : (VkDescriptorBufferInfo){smem_buf, 0, SMEM_SIZE};
 }
-static void smem_row(uint64_t ga, uint64_t bytes, bool written, uint32_t row[4]) {
+// The light grid's list of links (64 times the size of the grid's first links: 16 MB at 2560x1600, 33 MB at 4K). With
+// lights on the screen its stores to the PC's memory took 12 ms of a 19 ms frame on an RTX 5060 (the opening, as Kamek
+// scatters the gems: 47-50 FPS on Windows and Linux, 2026-12-28); written in the GPU's memory and copied back, 0.7 ms.
+// Its other half, which packs the links (8 times the size of the cells' counts: 4 MB at 2560x1600, 8 at 4K), the same:
+// 11 ms at 4K. The copy costs that in every frame, and without lights the dispatch takes 0.04 ms: only while the list's counter (the
+// 4-byte buffer beside it, as the GPU left it a frame or two ago) says it is used, and half a second after. Not copied
+// in: what the dispatch doesn't write is past the counter or never linked to. Cards with memory of their own only.
+// RECOMP_LIGHT_LIST=0: off.
+static void light_list_begin(const ShaderInfo *si) {
+    static int on = -1;
+    static uint64_t until;
+    static struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];
+    smem_list = NULL;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_LIGHT_LIST"), *sm = getenv("RECOMP_VK_SMEM");
+        on = (!e || atoi(e)) && (!sm || atoi(sm)) && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+    }
+    if (!on || g_on_cq || si->nimages != 3) return;
+    NvnTexture *list = NULL, *counter = NULL, *first = NULL;
+    uint64_t nl = 0, nf = 0;
+    for (int i = 0; i < 3; i++) {
+        const ShaderImage *im = &si->images[i];
+        if (im->type != TEXTYPE_BUFFER_IMAGE || im->slot >= 16 || im->access == SHADER_IMAGE_READ) return;
+        NvnTexture *t = image_buffer(im->slot, NULL);
+        if (!t || !t->layout.fmt) return;
+        uint64_t n = (uint64_t)t->width * t->layout.fmt->bpb;
+        if (n == 4) counter = t;
+        else if (n > nl) first = list, nf = nl, list = t, nl = n;
+        else first = t, nf = n;
+    }
+    if (!counter || !first || (nl != nf * 64 && nl != nf * 8) || nl <= SMEM_ONE_MAX || nf > SMEM_ONE_MAX) return;
+    uint64_t ga = list->addr - HEAP_BASE, now = renderer_present_count();
+    if ((ga & 3) || ga + nl > gmem_limit()) return;
+    if (*(const volatile uint32_t *)(uintptr_t)counter->addr) until = now + 30;
+    if (now >= until) return;
+    for (int i = 0; i < 4; i++)
+        if (old[i].buf && old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, old[i].buf, old[i].mem), old[i].buf = VK_NULL_HANDLE;
+    uint64_t need = nl + nf + 4096;
+    if (need > g_vk.props.limits.maxStorageBufferRange) return;
+    if (llist.size < need) {  // (the first time, or a higher resolution)
+        int k = 0;
+        while (k < 4 && old[k].buf) k++;
+        if (k == 4) return;
+        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = need,
+                                 .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+        VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        VkBuffer b;
+        VmaAllocation m;
+        if (vmaCreateBuffer(g_vk.vma, &bi, &ai, &b, &m, NULL) != VK_SUCCESS) { on = 0; LOG("[vk] light list: no graphics memory for it\n"); return; }
+        if (llist.buf) old[k].buf = llist.buf, old[k].mem = llist.mem, old[k].seq = vk_pending_seq();
+        llist.buf = b, llist.mem = m, llist.size = need;
+        LOG("[vk] light list: %.1f MB, in graphics memory while there are lights (frame %llu)\n", nl / 1048576.0, (unsigned long long)now);
+    }
+    smem_list = list;
+}
+static bool smem_takes(uint64_t ga, uint64_t bytes) {
     static int on = -1;
     if (on < 0) on = !getenv("RECOMP_VK_SMEM") || atoi(getenv("RECOMP_VK_SMEM"));
+    return on && !g_on_cq && (bytes <= SMEM_ONE_MAX || (smem_list && smem_list->addr - HEAP_BASE == ga));
+}
+static void smem_row(uint64_t ga, uint64_t bytes, bool written, uint32_t row[4]) {
     bytes = (bytes + 3) & ~3ull;
-    if (!on || g_on_cq || bytes > SMEM_ONE_MAX) return;
+    if (!smem_takes(ga, bytes)) return;
     for (int i = 0; i < smem_n; i++)  // (bound twice: the same copy; overlapping another way: left where it is)
         if (ga < smem_in[i].srcOffset + smem_in[i].size && smem_in[i].srcOffset < ga + bytes) {
             if (ga < smem_in[i].srcOffset || ga + bytes > smem_in[i].srcOffset + smem_in[i].size) return;
@@ -9766,31 +10166,69 @@ static void smem_row(uint64_t ga, uint64_t bytes, bool written, uint32_t row[4])
             row[0] = (uint32_t)((smem_in[i].dstOffset + ga - smem_in[i].srcOffset) >> 2), row[1] |= 0x20000000u;
             return;
         }
-    if (smem_n >= 16 || smem_used + bytes > SMEM_SIZE) return;
+    if (smem_n >= 16 || smem_used + bytes > smem_info().range) return;
+    int k = gwin_state == 1 ? gwin_span(ga, ga + bytes) : 0;
+    if (k < 0) return;
+    smem_at[smem_n].buf = gwin_state == 1 ? gwin[k].buf : gmem_buf, smem_at[smem_n].base = gwin_state == 1 ? gwin[k].lo : 0;
     smem_in[smem_n] = (VkBufferCopy){ga, smem_used, bytes}, smem_out[smem_n++] = written;
     row[0] = smem_used >> 2, row[1] |= 0x20000000u;
     smem_used = (uint32_t)((smem_used + bytes + 255) & ~255ull);
 }
 static void smem_copy_in(VkCommandBuffer cb) {
     if (!smem_n) return;
-    vkCmdCopyBuffer(cb, gmem_buf, smem_info().buffer, (uint32_t)smem_n, smem_in);
+    for (int i = 0; i < smem_n; i++) {
+        if (smem_list && smem_in[i].srcOffset == smem_list->addr - HEAP_BASE) continue;
+        VkBufferCopy c = {smem_in[i].srcOffset - smem_at[i].base, smem_in[i].dstOffset, smem_in[i].size};
+        vkCmdCopyBuffer(cb, smem_at[i].buf, smem_info().buffer, 1, &c);
+    }
     vk_full_barrier(cb);
 }
 static void smem_copy_out(VkCommandBuffer cb) {
-    VkBufferCopy cp[16];
-    uint32_t n = 0;
-    for (int i = 0; i < smem_n; i++) if (smem_out[i]) cp[n++] = (VkBufferCopy){smem_in[i].dstOffset, smem_in[i].srcOffset, smem_in[i].size};
+    bool any = false;
+    for (int i = 0; i < smem_n; i++) {
+        if (!smem_out[i]) continue;
+        if (!any) vk_full_barrier(cb);
+        any = true;
+        VkBufferCopy c = {smem_in[i].dstOffset, smem_in[i].srcOffset - smem_at[i].base, smem_in[i].size};
+        vkCmdCopyBuffer(cb, smem_info().buffer, smem_at[i].buf, 1, &c);
+    }
     smem_n = 0;
-    if (!n) return;
-    vk_full_barrier(cb);
-    vkCmdCopyBuffer(cb, smem_buf, gmem_buf, n, cp);
-    vk_full_barrier(cb);
+    if (any) vk_full_barrier(cb);
 }
 // A stage's buffer textures (translate.c tfetch): the TBuf rows, and TData - the small ones' texels copied now
 #define TDATA_ONE_MAX (64u << 10)
+#define TDATA_ALL_MAX (256u << 10)
+// (windowed import) the heap offsets of what tbuf_build gives this stage in place: all but the small ones it copies
+static void tbuf_range(int stage, ShaderInfo *si, uint64_t *lo, uint64_t *hi) {
+    if (!maxwell_buffer_fetch) return;
+    uint64_t copied = 0, small = 0;
+    int nsmall = 0;
+    for (int i = 0; i < si->ntex + (stage == 5 ? si->nimages : 0); i++) {
+        bool image = i >= si->ntex;
+        if (!image && i >= 64) continue;
+        if (image && (si->images[i - si->ntex].type != TEXTYPE_BUFFER_IMAGE || si->images[i - si->ntex].slot >= 16)) continue;
+        NvnTexture *t = image ? image_buffer(si->images[i - si->ntex].slot, NULL) : slot_texture(stage, si, i);
+        if (!t || t->target != 10 || t->addr < HEAP_BASE || !t->layout.fmt || !t->width) continue;
+        uint64_t l = t->addr - HEAP_BASE, n = ((uint64_t)t->width * t->layout.fmt->bpb + 3) & ~3ull;
+        if (l + n > gwin_heap) continue;
+        if (!image && n <= TDATA_ONE_MAX && copied + n <= TDATA_ALL_MAX && !(ngpu_buf && gpu_buffer(t->addr, n))) { copied += n; continue; }
+        // (those smem_row copies come from windows of their own: a dispatch's can be over 1 GB apart)
+        if (image && nsmall < 16 && smem_takes(l, n) && (n > SMEM_ONE_MAX || small + n + 256 <= SMEM_SIZE / 2)) { nsmall++, small += n > SMEM_ONE_MAX ? 0 : n + 256; continue; }
+        if (l < *lo) *lo = l;
+        if (l + n > *hi) *hi = l + n;
+    }
+}
+// Heap bytes [ga, ga + bytes) as the stage's shader reaches them: *at, their offset in the buffer it has bound. false: not in it
+static bool gmem_place(int stage, uint64_t ga, uint64_t bytes, uint64_t *at) {
+    if (gwin_state != 1 || gwin_halves) { *at = ga; return ga + bytes <= gmem_limit(); }
+    if (!gwin_buf[stage] || ga < gwin_base[stage] || ga + bytes > gwin_base[stage] + gwin_size[stage]) return false;
+    *at = ga - gwin_base[stage];
+    return true;
+}
 static VkDescriptorBufferInfo tbuf_build(int stage, ShaderInfo *si, uint32_t tb[64][4]) {
-    static _Thread_local uint32_t data[(256u << 10) / 4];
+    static _Thread_local uint32_t data[TDATA_ALL_MAX / 4];
     uint32_t nd = 0;
+    uint64_t at;
     memset(tb, 0, 64 * 4 * sizeof(uint32_t));
     for (int t = 0; t < si->ntex && t < 64; t++) {
         NvnTexture *tx = tex_src[stage == 1][t];  // (as texture_info resolved it for this draw)
@@ -9829,8 +10267,12 @@ static VkDescriptorBufferInfo tbuf_build(int stage, ShaderInfo *si, uint32_t tb[
             nd += (uint32_t)(bytes >> 2);
             continue;
         }
-        if (gwin_state == 1 || ga + bytes > gmem_size || (ga >> 2) >> 32) continue;
-        tb[t][0] = (uint32_t)(ga >> 2), tb[t][1] = 0x80000000u | kind, tb[t][2] = bpb, tb[t][3] = texels;  // (gmem word index)
+        if (!gmem_place(stage, ga, bytes, &at) || (at >> 2) >> 32) {
+            static int n;
+            if (gwin_state == 1 && n++ < 10) LOG("[vk] buffer texture outside its window: stage %d, %llx, %llu bytes\n", stage, (unsigned long long)tx->addr, (unsigned long long)bytes);
+            continue;
+        }
+        tb[t][0] = (uint32_t)(at >> 2), tb[t][1] = 0x80000000u | kind, tb[t][2] = bpb, tb[t][3] = texels;  // (gmem word index)
     }
     if (stage == 5) smem_n = 0, smem_used = 0;
     for (int i = 0; stage == 5 && i < si->nimages; i++) {  // (buffer surfaces: translate.c emit_buffer_surface)
@@ -9842,13 +10284,18 @@ static VkDescriptorBufferInfo tbuf_build(int stage, ShaderInfo *si, uint32_t tb[
         uint64_t ga = tx->addr - HEAP_BASE;
         uint32_t bpb = vf ? vf->bpb : 4, tbpb = tx->layout.fmt ? tx->layout.fmt->bpb : bpb;
         uint64_t bytes = (uint64_t)tx->width * tbpb;
-        if ((ga & 3) || !bpb || gwin_state == 1 || ga + bytes > gmem_size) {
+        bool placed = !(ga & 3) && bpb && gmem_place(5, ga, (bytes + 3) & ~3ull, &at);
+        if (!placed) at = 0;
+        if (!(ga & 3) && bpb && ga + bytes <= gmem_limit()) {
+            row[0] = (uint32_t)(at >> 2), row[1] = 0x80000000u | (bpb < 4 ? buffer_fetch_kind(fmt) : 0), row[2] = bpb, row[3] = (uint32_t)(bytes / bpb);
+            smem_row(ga, bytes, si->images[i].access != SHADER_IMAGE_READ, row);
+        }
+        if (!placed && !(row[1] & 0x20000000u)) {
+            memset(row, 0, 4 * sizeof *row);
             static int n;
             if (n++ < 10) LOG("[compute] buffer surface left out: addr %llx fmt %#x width %u\n", (unsigned long long)tx->addr, fmt, tx->width);
             continue;
         }
-        row[0] = (uint32_t)(ga >> 2), row[1] = 0x80000000u | (bpb < 4 ? buffer_fetch_kind(fmt) : 0), row[2] = bpb, row[3] = (uint32_t)(bytes / bpb);
-        smem_row(ga, bytes, si->images[i].access != SHADER_IMAGE_READ, row);
         // (Unreal skins its characters so: the OS doesn't see these writes, and the vertex cache drew last frame's or another
         // mesh's vertices - polygons across the whole picture on Windows, the only one with the cache; 2026-12-27)
         if (si->images[i].access != SHADER_IMAGE_READ) vc_mark_gpu(ga, ga + bytes);
@@ -9870,7 +10317,7 @@ static VkDescriptorSet stage_set(Prog *p, VkDescriptorSetLayout layout, uint32_t
     int n = 0;
     int sg = stage == 1 ? 1 : 0;
     float rs[66][4] = {{1, 1, 0, 0}};  // ([65]: mirror mode, renderer.m)
-    if (si->uses_gmem) { gmem_ready(); if (gwin_state == 1) gwin_select(stage); }  // (before cbuf 0: its addresses)
+    if (si->uses_gmem) { gmem_ready(); if (gwin_state == 1) gwin_select(stage, si); }  // (before cbuf 0: its addresses)
     if (rscale_row0) memcpy(rs[0], rscale_row0, 16);
     rs[65][0] = g_mirror_w;
     uint32_t tb[64][4];
@@ -9901,7 +10348,8 @@ static VkDescriptorSet stage_set(Prog *p, VkDescriptorSetLayout layout, uint32_t
             w[n].pBufferInfo = &bi[n];
         } else if (b->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
             if (b->binding == TDATA_BUFFER_INDEX) tdata_at = n;
-            bi[n] = b->binding == GFAST_BUFFER_INDEX ? gfast_info() : b->binding == SMEM_BUFFER_INDEX ? smem_info() : gmem_info_stage(stage);
+            bi[n] = b->binding == GFAST_BUFFER_INDEX ? gfast_info() : b->binding == SMEM_BUFFER_INDEX ? smem_info()
+                  : b->binding == GMEMB_BUFFER_INDEX || b->binding == GMEMB16_BUFFER_INDEX ? gmem_info_second(stage) : gmem_info_stage(stage);
             w[n].pBufferInfo = &bi[n];
         } else {
             continue;  // rscale / tint: written below, once the textures (and their scales) are known
@@ -10196,7 +10644,9 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
         }
         LOG("\n");
     }
-    if (cp->si->uses_gmem_map) gfast_prepare(cb);
+    smem_n = 0;  // (tbuf_build fills it)
+    light_list_begin(cp->si);  // (before the windows are chosen: gfast_prepare, stage_set)
+    if (cp->si->uses_gmem_map) gfast_prepare(cb, cp->si);
     if (g_debug_frame || ENV_ON("RECOMP_LOG_CS_IMG"))
         for (int i = 0; i < cp->si->nimages; i++) {
             NvnTexture *t = image_buffer(cp->si->images[i].slot, NULL);
@@ -10204,7 +10654,6 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
                 LOG("[cs-img] cs %llx slot %d access %d: %llx width %u fmt %#x\n", (unsigned long long)st.program->stages[5].code_addr,
                     cp->si->images[i].slot, cp->si->images[i].access, t ? (unsigned long long)t->addr : 0ull, t ? t->width : 0, t ? t->format : 0);
         }
-    smem_n = 0;  // (tbuf_build fills it)
     VkDescriptorSet ds = stage_set(&cp->p, cp->p.set_layout[0], 0, 5, cp->si, NULL, NULL, gx, gy, gz, NULL, storage_views);
     smem_copy_in(cb);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->pipe);
@@ -10569,6 +11018,306 @@ static bool hold_hole(void) {
     if (left < 20) return false;
     left -= 20, held = f;
     atomic_store(&g_frame_incomplete, true);
+    return true;
+}
+
+// ---- Yoshi's background blur, decided beforehand. Its vertex program (maxwell/translate.c blur_main) decides for each square
+// whether it is drawn and for how many pixels - 2.3 million times at 1920x1200, up to 16 for the same four pixels, for the
+// 85,000 of 570,000 squares that remain. Here a compute pass decides once for each 2x2 pixels, the larger groups' nearest and
+// farthest found together, and writes the squares that remain; then only those are drawn. On an Intel at 1920x1200, the
+// opening (2026-12-27): 4.9 -> 4.0 ms by day, 1.1 -> 0.35 where nothing is blurred. The picture is the same but for the last
+// bit: the squares are added up in another order, not always the same one. The rules are blur_main's and blur_shape's: a
+// change there goes here too. Anything unexpected about the draw: the game's own way, as before. RECOMP_BLUR_PRE=0: always
+// that, 2: every other frame (tests). Menu, Background blur: Original leaves out the larger groups, which the game doesn't have.
+#define BLUR_FS 0x2781a4320c185a73ull
+#define BLUR_HEAD 32  // (the indirect draw's 5 words, the squares' number, 2 spare)
+#define BLUR_QUAD 24
+#define BLUR_COMMON \
+    "#version 460\n" \
+    "#define F4(x) uintBitsToFloat(x)\n" \
+    "layout(std140, binding = 0) uniform CB1 { uvec4 cb1[1]; };\n" \
+    "layout(std140, binding = 1) uniform CB3 { uvec4 cb3[140]; };\n" \
+    "layout(std140, binding = 2) uniform CB4 { uvec4 cb4[1]; };\n" \
+    "layout(std140, binding = 3) uniform CB5 { uvec4 cb5[6]; };\n" \
+    "struct Quad { uint at; float depth; float sum[4]; };  // (at: x, y in half pixels, 14 bits each, and the group's size, 0..4)\n" \
+    "float focus, region;\n" \
+    "float blur_of(float d) {\n" \
+    "  if (d > focus) d = max(0.0f, d - focus - region) + focus;\n" \
+    "  float f = F4(cb3[138][3]);\n" \
+    "  d *= 1e-5f;\n" \
+    "  return clamp(abs((focus * F4(cb1[0][0]) - d) * (F4(cb3[138][2]) * f) / (d * (focus * 1e-5f - f))), 0.0f, 1.0f);\n" \
+    "}\n"
+static const char blur_cs[] = BLUR_COMMON
+    "layout(local_size_x = 8, local_size_y = 8) in;\n"
+    "layout(binding = 4) uniform sampler2D t0;\n"
+    "layout(std430, binding = 5) buffer List { uint indices, instances, first; int vertex; uint base, count, spare[2]; Quad quad[]; };\n"
+    "layout(push_constant) uniform P { uint total, grouped; } pc;  // (grouped: the larger groups, which the game doesn't have)\n"
+    "shared vec2 near_far[3][64];  // of each tile, of 2x2 and of 4x4 tiles\n"
+    "shared uint many[64];\n"
+    "shared uint start;\n"
+    "float weight_of(float d) {\n"
+    "  if (d < focus) return clamp((focus - d) / F4(cb3[139][1]), 0.0f, 1.0f);\n"
+    "  return clamp((d - focus - region) / max(F4(cb3[139][2]), F4(cb1[0][1])), 0.0f, 1.0f);\n"
+    "}\n"
+    "bool alike(ivec2 first, int n, ivec2 tiles, float least, vec2 nf) {\n"
+    "  if (any(greaterThan(first + n, tiles))) return false;\n"
+    "  if ((nf.x < focus) != (nf.y < focus + region)) return false;\n"
+    "  float a = blur_of(nf.x) * F4(cb5[3][0]) + 2.0f, b = blur_of(nf.y) * F4(cb5[3][0]) + 2.0f;\n"
+    "  return min(a, b) >= least && abs(a - b) <= max(0.1f * min(a, b), 0.75f);\n"
+    "}\n"
+    "vec2 join(vec2 a, vec2 b) { return vec2(min(a.x, b.x), max(a.y, b.y)); }\n"
+    "void main() {\n"
+    "  focus = F4(cb3[138][1]), region = F4(cb3[139][0]);\n"
+    "  ivec2 tiles = ivec2(cb4[0].xy >> 1u), tile = ivec2(gl_GlobalInvocationID.xy), at = ivec2(gl_LocalInvocationID.xy);\n"
+    "  uint me = gl_LocalInvocationIndex;\n"
+    "  // The nearest and farthest depth of this tile's 2x2 pixels, then of the groups it is the first of\n"
+    "  vec4 d = textureGather(t0, vec2(tile * 2 + 2) * uintBitsToFloat(cb5[4].zw), 3);\n"
+    "  near_far[0][me] = vec2(min(min(d.x, d.y), min(d.z, d.w)), max(max(d.x, d.y), max(d.z, d.w)));\n"
+    "  barrier();\n"
+    "  if ((at.x & 1) == 0 && (at.y & 1) == 0)\n"
+    "    near_far[1][me] = join(join(near_far[0][me], near_far[0][me + 1]), join(near_far[0][me + 8], near_far[0][me + 9]));\n"
+    "  barrier();\n"
+    "  if ((at.x & 3) == 0 && (at.y & 3) == 0)\n"
+    "    near_far[2][me] = join(join(near_far[1][me], near_far[1][me + 2]), join(near_far[1][me + 16], near_far[1][me + 18]));\n"
+    "  barrier();\n"
+    "  vec2 whole = join(join(near_far[2][0], near_far[2][4]), join(near_far[2][32], near_far[2][36]));\n"
+    "  bool inside = tile.x < tiles.x && uint(tile.y * tiles.x + tile.x) < pc.total;\n"
+    "  // What this tile draws: nothing, one square for n x n pixels, one for its 2x2, or its four\n"
+    "  ivec2 px = tile * 2 + ivec2(uintBitsToFloat(cb5[3].zw)) - 1;\n"
+    "  vec4 t[4];\n"
+    "  for (int i = 0; i < 4; i++) t[i] = texelFetch(t0, px + ivec2(i & 1, i >> 1), 0);\n"
+    "  vec4 lo = min(min(t[0], t[1]), min(t[2], t[3])), hi = max(max(t[0], t[1]), max(t[2], t[3])), dif = hi - lo;\n"
+    "  float size1 = blur_of((lo.a + hi.a) * 0.5f);\n"
+    "  bool two_sides = (lo.a < focus) != (hi.a < focus + region);\n"
+    "  bool split = dif.r + dif.g + dif.b > F4(cb5[2][0]) || two_sides || size1 < F4(cb5[2][1]);\n"
+    "  int n = 0;\n"
+    "  if (pc.grouped != 0u && !two_sides && size1 * F4(cb5[3][0]) + 2.0f >= 5.0f && alike(tile, 1, tiles, 5.0f, near_far[0][me])) n = 2;\n"
+    "  bool gone = !inside;\n"
+    "  for (int l = 1; l < 4 && n == 1 << l; l++) {\n"
+    "    ivec2 first = at & ~(n - 1);\n"
+    "    vec2 nf = l < 3 ? near_far[l][first.y * 8 + first.x] : whole;\n"
+    "    if (!alike(tile & ~(n - 1), n, tiles, l == 1 ? 10.0f : l == 2 ? 22.0f : 45.0f, nf)) break;\n"
+    "    if (any(notEqual(tile & (n - 1), ivec2(0)))) { gone = true; break; }\n"
+    "    n *= 2;\n"
+    "  }\n"
+    "  Quad q[4];\n"
+    "  uint mine = 0u;\n"
+    "  if (!gone && n != 0) {\n"
+    "    vec4 sum = vec4(0.0f);\n"
+    "    float depth = 0.0f;\n"
+    "    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {\n"
+    "      vec4 c = texelFetch(t0, px + ivec2(x, y), 0);\n"
+    "      float w = weight_of(c.a);\n"
+    "      sum += vec4(c.rgb * w, w) * 0.25f;\n"
+    "      depth += c.a;\n"
+    "    }\n"
+    "    if (sum.a > 0.0f) {\n"
+    "      uvec2 p = uvec2(tile * 4 + n - 2);  // (from the first square's middle)\n"
+    "      q[0] = Quad(p.x | p.y << 14 | uint(findMSB(n)) << 28, depth / float(n * n), float[4](sum.r, sum.g, sum.b, sum.a));\n"
+    "      mine = 1u;\n"
+    "    }\n"
+    "  } else if (!gone) {\n"
+    "    for (int part = 0; part < (split ? 4 : 1); part++) {\n"
+    "      vec4 c = split ? t[part] : (t[0] + t[1] + t[2] + t[3]) * 0.25f;\n"
+    "      float w = weight_of(c.a);\n"
+    "      vec4 sum = vec4(c.rgb * w, w) * (split ? 0.25f : 1.0f);\n"
+    "      if (sum.a <= 0.0f) continue;\n"
+    "      uvec2 p = uvec2(tile * 4) + (split ? uvec2(part & 1, part >> 1) * 2u : uvec2(1u));  // (half a pixel before the middle)\n"
+    "      q[mine++] = Quad(p.x | p.y << 14, c.a, float[4](sum.r, sum.g, sum.b, sum.a));\n"
+    "    }\n"
+    "  }\n"
+    "  // This group's squares one after another in the list\n"
+    "  many[me] = mine;\n"
+    "  barrier();\n"
+    "  uint before = 0u;\n"
+    "  for (uint i = 0u; i < me; i++) before += many[i];\n"
+    "  if (me == 63u) {\n"
+    "    uint n_ = before + mine;\n"
+    "    start = n_ == 0u ? 0u : atomicAdd(count, n_);\n"
+    "    if (n_ != 0u) atomicMax(instances, (start + n_ + 255u) >> 8);\n"
+    "  }\n"
+    "  barrier();\n"
+    "  for (uint i = 0u; i < mine; i++) quad[start + before + i] = q[i];\n"
+    "}\n";
+static const char blur_vs[] = BLUR_COMMON
+    "layout(std430, binding = 5) readonly buffer List { uint indices, instances, first; int vertex; uint base, count, spare[2]; Quad quad[]; };\n"
+    "layout(location = 0) noperspective out vec4 v0;\n"
+    "layout(location = 1) flat out vec4 v1;\n"
+    "void main() {\n"
+    "  gl_Position = vec4(2.0f, 2.0f, 0.0f, 1.0f);\n"
+    "  v0 = v1 = vec4(0.0f);\n"
+    "  focus = F4(cb3[138][1]), region = F4(cb3[139][0]);\n"
+    "  uint i = (uint(gl_InstanceIndex) << 8) + (uint(gl_VertexIndex) >> 2);\n"
+    "  if (i >= count) return;\n"
+    "  Quad q = quad[i];\n"
+    "  vec2 corner = vec2(gl_VertexIndex & 1, (gl_VertexIndex >> 1) & 1);\n"
+    "  int n = q.at >> 28 == 0u ? 0 : 1 << (q.at >> 28);\n"
+    "  vec2 middle = vec2(q.at & 0x3fffu, q.at >> 14 & 0x3fffu) * 0.5f + uintBitsToFloat(cb5[3].zw) - (n == 0 ? 0.5f : 0.0f);\n"
+    "  vec2 size = blur_of(q.depth) * uintBitsToFloat(cb5[3].xy) + 2.0f;\n"
+    "  float shapes = float(clamp(n / 2, 1, 4)), apart = float(max(n, 1)) / shapes;\n"
+    "  vec2 whole = size + (shapes - 1.0f) * apart, p = middle + (corner - 0.5f) * whole;\n"
+    "  if (q.depth < focus) p.y += F4(cb5[1][3]);\n"
+    "  v0 = vec4(0.5f + (corner - 0.5f) * whole / size, 0.0f, 0.0f), v1 = vec4(q.sum[0], q.sum[1], q.sum[2], q.sum[3]);\n"
+    "  if (n > 2) v0.z = 100.0f + shapes, v0.w = apart / size.x;\n"
+    "  gl_Position = vec4((p - uintBitsToFloat(cb5[5].zw)) / uintBitsToFloat(cb5[5].xy), 0.0f, 1.0f);\n"
+    "}\n";
+static const char blur_fs[] =
+    "#version 460\n"
+    "layout(binding = 6) uniform sampler2D t0;\n"
+    "layout(location = 0) noperspective in vec4 v0;\n"
+    "layout(location = 1) flat in vec4 v1;\n"
+    "layout(location = 0) out vec4 c0;\n"
+    "void main() {\n"
+    "  if (v0.z < 100.5f) { c0 = texture(t0, v0.xy) * v1; return; }\n"
+    "  int n = int(v0.z - 99.5f);\n"
+    "  vec4 sum = vec4(0.0f);\n"
+    "  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {\n"
+    "    vec2 at = v0.xy - (vec2(x, y) - float(n - 1) * 0.5f) * v0.w;\n"
+    "    if (all(equal(clamp(at, 0.0f, 1.0f), at))) sum += textureLod(t0, at, 0.0f);\n"
+    "  }\n"
+    "  c0 = sum / float(n * n) * v1;\n"
+    "}\n";
+static struct {
+    _Atomic int state;  // 0 not asked for, 1 being built, 2 ready, 3 failed
+    VkFormat format;
+    VkDescriptorSetLayout set;
+    VkPipelineLayout layout;
+    VkPipeline decide, draw;
+    VkBuffer buf; VmaAllocation mem; uint64_t size;
+    struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];  // (smaller ones, until the GPU is done with them)
+} blur;
+static void blur_build(void *arg) {
+    (void)arg;
+    const VkShaderStageFlags all = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+    VkDescriptorSetLayoutBinding b[7];
+    for (uint32_t i = 0; i < 7; i++)
+        b[i] = (VkDescriptorSetLayoutBinding){i, i < 4 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : i == 5 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                                                 : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                                              i == 4 ? VK_SHADER_STAGE_COMPUTE_BIT : i == 6 ? VK_SHADER_STAGE_FRAGMENT_BIT : all, NULL};
+    VkDescriptorSetLayoutCreateInfo si = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 7, .pBindings = b};
+    VkPushConstantRange push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 8};
+    VkShaderModule cs = vk_compile_glsl(blur_cs, STAGE_COMPUTE, "blur_decide"), vs = vk_compile_glsl(blur_vs, STAGE_VERTEX, "blur_vs"),
+                   fs = vk_compile_glsl(blur_fs, STAGE_FRAGMENT, "blur_fs");
+    bool ok = cs && vs && fs && vkCreateDescriptorSetLayout(g_vk.dev, &si, NULL, &blur.set) == VK_SUCCESS;
+    VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &blur.set,
+                                     .pushConstantRangeCount = 1, .pPushConstantRanges = &push};
+    ok = ok && vkCreatePipelineLayout(g_vk.dev, &li, NULL, &blur.layout) == VK_SUCCESS;
+    VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = cs, .pName = "main"},
+        .layout = blur.layout};
+    ok = ok && vkCreateComputePipelines(g_vk.dev, g_vk.pcache, 1, &ci, NULL, &blur.decide) == VK_SUCCESS;
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main"},
+        {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fs, .pName = "main"}};
+    VkPipelineVertexInputStateCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo ia = {.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+    VkPipelineViewportStateCreateInfo vp = {.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1};
+    VkPipelineRasterizationStateCreateInfo rs = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .lineWidth = 1};
+    VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
+    VkPipelineColorBlendAttachmentState ba = {VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD,
+                                              VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, 0xF};
+    VkPipelineColorBlendStateCreateInfo cb = {.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &ba};
+    VkDynamicState dyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dy = {.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn};
+    VkPipelineRenderingCreateInfo ri = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, .colorAttachmentCount = 1, .pColorAttachmentFormats = &blur.format};
+    VkGraphicsPipelineCreateInfo gi = {.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .pNext = &ri, .stageCount = 2, .pStages = stages,
+        .pVertexInputState = &vi, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
+        .pColorBlendState = &cb, .pDynamicState = &dy, .layout = blur.layout};
+    ok = ok && vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &gi, NULL, &blur.draw) == VK_SUCCESS;
+    VkShaderModule m[3] = {cs, vs, fs};
+    for (int i = 0; i < 3; i++) if (m[i]) vkDestroyShaderModule(g_vk.dev, m[i], NULL);
+    LOG("[vk] background blur decided beforehand: %s\n", ok ? "on" : "off (its programs weren't built)");
+    atomic_store(&blur.state, ok ? 2 : 3);
+}
+static bool blur_room(uint64_t size) {
+    for (int i = 0; i < 4; i++)
+        if (blur.old[i].buf && blur.old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, blur.old[i].buf, blur.old[i].mem), blur.old[i].buf = VK_NULL_HANDLE;
+    if (blur.size >= size) return true;
+    int at = 0;
+    while (at < 4 && blur.old[at].buf) at++;
+    if (at == 4) return false;
+    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
+                             .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    VkBuffer b;
+    VmaAllocation m;
+    if (size > g_vk.props.limits.maxStorageBufferRange || vmaCreateBuffer(g_vk.vma, &bi, &ai, &b, &m, NULL) != VK_SUCCESS) {
+        atomic_store(&blur.state, 3);
+        LOG("[vk] background blur decided beforehand: off (no room for %llu MB)\n", (unsigned long long)(size >> 20));
+        return false;
+    }
+    if (blur.buf) blur.old[at].buf = blur.buf, blur.old[at].mem = blur.mem, blur.old[at].seq = vk_pending_seq();
+    blur.buf = b, blur.mem = m, blur.size = size;
+    return true;
+}
+// The draw, that way (true), or not: nothing done
+static bool blur_draw(const Prog *pr, const PipeKey *k, const float *tint, const VkSpan *ib, VkIndexType it, uint32_t icount, uint32_t inst,
+                      int32_t base_vertex, uint32_t base_inst) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_BLUR_PRE"), *m = getenv("RECOMP_BLUR_MERGE"); on = m && *m ? 0 : e && *e ? atoi(e) : 1; }
+    if (!on || (on == 2 && renderer_present_count() % 2)) return false;
+    ShaderInfo *vi = pr->vi, *fi = pr->fi;
+    const uint32_t *size = (const uint32_t *)(uintptr_t)st.ubuf[0][1].addr;
+    const uint8_t *bl = st.blend[0];
+    if (icount != 1536 || base_vertex || base_inst || pass_hud || pass_ncolor != 1 || pass_samples > 1 || pass_nlayers != 1 || st.rt.ncolor != 1 ||
+        rt_kind(st.rt.color[0]->format) || k->blend_on != 1 || k->write_mask[0] != 0xF || bl[1] != 2 || bl[2] != 2 || bl[3] != 2 || bl[4] != 2 ||
+        bl[5] != 1 || bl[6] != 1 || tint[3] > 0 || vi->ntex != 1 || fi->ntex != 1 || vi->cbuf_size[1] < 16 || vi->cbuf_size[3] < 140 * 16 ||
+        vi->cbuf_size[4] < 16 || vi->cbuf_size[5] < 6 * 16 || !size || st.ubuf[0][1].size < 16 || size[0] < 2 || size[0] > 8191 || size[1] > 8191 ||
+        size[2] != 1 || size[3] != 1) return false;
+    int s = atomic_load(&blur.state);
+    if (!s) {
+        blur.format = pass_color[0];
+        atomic_store(&blur.state, 1);
+        queue_job(blur_build, NULL, 0);
+        return false;
+    }
+    uint32_t total = inst * 64, across = size[0] / 2, down = (total + across - 1) / across;
+    if (s != 2 || blur.format != pass_color[0] || !blur_room(BLUR_HEAD + (uint64_t)total * 4 * BLUR_QUAD)) return false;
+    VkViewport vp = ss.vp;
+    VkRect2D sc = ss.sc;
+    VkDescriptorImageInfo ii[2];
+    float scale[2];
+    uint32_t wh[2];
+    texture_info(0, vi, 0, &ii[0], scale, wh);
+    texture_info(1, fi, 0, &ii[1], scale, wh);
+    // (no submission in between: the index buffer may be this one's)
+    bool split = g_split_pending;
+    g_split_pending = false;
+    vk_end_pass();
+    g_split_pending = split;
+    VkCommandBuffer cb = vk_cmd();
+    VkDescriptorBufferInfo bi[5];
+    static const int from[4] = {1, 3, 4, 5};
+    for (int i = 0; i < 4; i++) bi[i] = cbuf_info(0, vi, from[i], 0, 0, 0);
+    bi[4] = (VkDescriptorBufferInfo){blur.buf, 0, blur.size};
+    VkDescriptorSet set = vk_alloc_set(blur.set);
+    VkWriteDescriptorSet w[7];
+    for (uint32_t i = 0; i < 7; i++) {
+        w[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = i, .descriptorCount = 1,
+                                      .descriptorType = i < 4 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : i == 5 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                                                                                             : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
+        if (i == 4 || i == 6) w[i].pImageInfo = &ii[i / 6]; else w[i].pBufferInfo = &bi[i == 5 ? 4 : i];
+    }
+    vkUpdateDescriptorSets(g_vk.dev, 7, w, 0, NULL);
+    const uint32_t head[BLUR_HEAD / 4] = {1536};
+    vk_full_barrier(cb);  // (the last frame's draw read the list)
+    gp_mark(cb, "background blur, deciding");
+    vkCmdUpdateBuffer(cb, blur.buf, 0, sizeof head, head);
+    vk_full_barrier(cb);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, blur.decide);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, blur.layout, 0, 1, &set, 0, NULL);
+    vkCmdPushConstants(cb, blur.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 8, (uint32_t[2]){total, g_settings.background_blur != BBLUR_GAME});
+    vkCmdDispatch(cb, (across + 7) / 8, (down + 7) / 8, 1);
+    st.rt_dirty = true;
+    begin_pass();  // (its barrier: the list written before it is read)
+    cb = vk_cmd();
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, blur.draw);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, blur.layout, 0, 1, &set, 0, NULL);
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    vkCmdBindIndexBuffer(cb, ib->buf, ib->off, it);
+    vkCmdDrawIndexedIndirect(cb, blur.buf, 0, 1, 20);
+    ss_forget();
     return true;
 }
 
@@ -11018,7 +11767,12 @@ have_pipe:
         pp->recorded = true;
     }
     ss_enabled();
-    if (ss_need(SS_PIPE, ss.pipe == pp->pipe)) { ss.pipe = pp->pipe; D_bind_pipeline(cb, pp->pipe); }
+    VkPipeline within = bounds_wanted() ? pipe_bounded(pp) : VK_NULL_HANDLE, bind = within ? within : pipe_to_draw(pp);
+    if (ss_need(SS_PIPE, ss.pipe == bind)) { ss.pipe = bind; D_bind_pipeline(cb, bind); }
+    if (within) {  // (each time: a bind of any other pipeline forgets them)
+        float lo = fminf(fmaxf(st.bounds[0], 0), 1), hi = fminf(fmaxf(st.bounds[1], 0), 1);
+        D_depth_bounds(cb, fminf(lo, hi), hi);
+    }
     if (k.attr_mask && ss_need(SS_AK, !memcmp(ss.ak, akind, sizeof akind))) {
         memcpy(ss.ak, akind, sizeof akind);
         D_push_constants(cb, pr->layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof akind, akind);
@@ -11542,7 +12296,14 @@ have_pipe:
                       (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr,
                       use_index ? icount : count, inst, st.rt.ncolor, st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->width : 0,
                       st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->height : 0, st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->format : 0);
-    for (int i = 0; i < (title_pic.on ? 3 : 1); i++) {
+    bool done = g_cur_fs_hash == BLUR_FS && use_index && blur_draw(pr, &k, tint, &ib, itype_vk, icount, inst, base_vertex, base_inst);
+    // (menu, Background blur: Original - the game's own way without the larger squares: translate.c blur_main, `plain`)
+    if (!done && g_cur_fs_hash == BLUR_FS && g_settings.background_blur == BBLUR_GAME && base_inst < 1000000) {
+        static int own = -1;  // (RECOMP_BLUR_MERGE=0: already the game's own program, which doesn't know that mark)
+        if (own < 0) { const char *e = getenv("RECOMP_BLUR_MERGE"); own = e && *e && !atoi(e); }
+        if (!own) base_inst += 1000000;
+    }
+    for (int i = 0; i < (title_pic.on ? 3 : 1) && !done; i++) {
         if (title_pic.on) title_picture_slice(i);
         if (!use_index) D_draw(cb, count, inst, first, base_inst);
         else D_draw_indexed(cb, icount, inst, 0, base_vertex, base_inst);
@@ -13676,6 +14437,7 @@ static void exec_list(uint64_t handle, int depth) {
         }
         case CMD_SET_POLYGON_OFFSET: memcpy(st.poly_offset, r->f, sizeof st.poly_offset); break;
         case CMD_SET_PRIMITIVE_RESTART: st.prim_restart = r->x[0] != 0; st.restart_index = (uint32_t)r->x[1]; break;
+        case CMD_SET_DEPTH_BOUNDS: st.depth_bounds = r->x[0] != 0; memcpy(st.bounds, r->f, sizeof st.bounds); break;
         case CMD_SET_DEPTH_CLAMP: {
             static int n;
             if (r->x[0] && n++ < 3) LOG("[vk] depth clamp on (the game's nvnCommandBufferSetDepthClamp)\n");

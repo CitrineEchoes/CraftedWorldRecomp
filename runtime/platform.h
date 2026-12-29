@@ -53,6 +53,7 @@ bool plat_unalias(uint64_t dst, uint64_t size);
 // ---- time
 uint64_t plat_now_ns(void);                // monotonic
 void plat_sleep_until_ns(uint64_t t);      // precise wait for plat_now_ns() >= t
+void plat_nap_ns(uint64_t ns);             // at least that long, late by as little as costs no processor (nanosleep: whole ms on Windows)
 void plat_thread_realtime(uint64_t period_ns);  // periodic timing thread (vsync): don't coalesce its timers
 // The calling thread at the realtime threads' priority for a short section (a lock they wait on), then back: returns
 // the priority to give plat_thread_boost_end. (Windows; elsewhere nothing - raising a priority needs privileges.)

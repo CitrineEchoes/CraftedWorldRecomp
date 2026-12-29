@@ -104,6 +104,10 @@ static void game_sample(uint64_t cpu_ns, uint64_t now_ns) {  // this process's C
     atomic_store(&game_ram_mib, (unsigned)(plat_resident_bytes() >> 20));
 }
 
+// What the PC runs on, for the log: a handheld on its battery gives the GPU fewer watts, and runs can't be compared without it
+enum { POWER_UNKNOWN, POWER_MAINS, POWER_BATTERY };
+static _Atomic int power_from, battery_pct = -1, power_cap = -1;  // (power_cap: the GPU's own limit in W, where the driver says it)
+
 #ifdef _WIN32
 static LUID adapter;
 static bool adapter_valid;
@@ -164,6 +168,11 @@ static int sample_hardware(void *unused) {
                 atomic_store(&ram_total_mib, (unsigned)(mem.ullTotalPhys >> 20));
                 atomic_store(&ram_used_mib, (unsigned)((mem.ullTotalPhys - mem.ullAvailPhys) >> 20));
             }
+            SYSTEM_POWER_STATUS ps;
+            if (GetSystemPowerStatus(&ps)) {
+                atomic_store(&power_from, ps.ACLineStatus == 0 ? POWER_BATTERY : ps.ACLineStatus == 1 ? POWER_MAINS : POWER_UNKNOWN);
+                atomic_store(&battery_pct, ps.BatteryLifePercent <= 100 ? ps.BatteryLifePercent : -1);
+            }
             if (counter && PdhCollectQueryData(query) == ERROR_SUCCESS) atomic_store(&gpu_usage, gpu_load(counter));
             nvml_sample();
         } else {
@@ -207,6 +216,36 @@ static void first_hwmon(const char *dir, char *out, size_t n) {
     closedir(d);
 }
 
+static bool file_word(const char *path, char *out, size_t n) {
+    FILE *f = fopen(path, "r");
+    out[0] = 0;
+    if (!f) return false;
+    if (fgets(out, (int)n, f)) out[strcspn(out, "\n")] = 0;
+    fclose(f);
+    return out[0] != 0;
+}
+static void sample_power(void) {
+    DIR *d = opendir("/sys/class/power_supply");
+    if (!d) return;
+    int from = POWER_UNKNOWN, pct = -1;
+    for (struct dirent *e; (e = readdir(d));) {
+        char path[340], v[32];
+        if (e->d_name[0] == '.') continue;
+        snprintf(path, sizeof path, "/sys/class/power_supply/%s/type", e->d_name);
+        if (!file_word(path, v, sizeof v) || strcmp(v, "Battery")) continue;
+        snprintf(path, sizeof path, "/sys/class/power_supply/%s/scope", e->d_name);
+        if (file_word(path, v, sizeof v) && !strcmp(v, "Device")) continue;  // (a controller's or a mouse's)
+        snprintf(path, sizeof path, "/sys/class/power_supply/%s/status", e->d_name);
+        if (!file_word(path, v, sizeof v)) continue;
+        from = !strcmp(v, "Discharging") ? POWER_BATTERY : strcmp(v, "Unknown") ? POWER_MAINS : POWER_UNKNOWN;
+        snprintf(path, sizeof path, "/sys/class/power_supply/%s/capacity", e->d_name);
+        pct = (int)file_number(path);
+        break;
+    }
+    closedir(d);
+    atomic_store(&power_from, from), atomic_store(&battery_pct, pct);
+}
+
 static void find_sensors(void) {
     for (int card = 0; card < 8 && !gpu_dir[0]; card++) {  // the drm card Vulkan renders on, by PCI vendor and device
         char path[340], dir[300];
@@ -241,8 +280,9 @@ static int sample_hardware(void *unused) {
     find_sensors();
     nvml_open();
     unsigned long long old_idle = 0, old_total = 0;
-    for (;;) {
+    for (unsigned tick = 0;; tick++) {
         if (SDL_GetTicks() - atomic_load(&last_visible) < 3000) {
+            if (tick % 5 == 0) sample_power();
             FILE *f = fopen("/proc/stat", "r");
             unsigned long long v[8] = {0};
             if (f) {
@@ -282,6 +322,8 @@ static int sample_hardware(void *unused) {
                 snprintf(path, sizeof path, "%s/power1_average", gpu_hwmon);
                 if ((n = file_number(path)) < 0) { snprintf(path, sizeof path, "%s/power1_input", gpu_hwmon); n = file_number(path); }
                 if (n >= 0) atomic_store(&gpu_power, (int)((n + 500000) / 1000000));
+                snprintf(path, sizeof path, "%s/power1_cap", gpu_hwmon);
+                if ((n = file_number(path)) > 0) atomic_store(&power_cap, (int)((n + 500000) / 1000000));
                 snprintf(path, sizeof path, "%s/freq1_input", gpu_hwmon);
                 if ((n = file_number(path)) >= 0) atomic_store(&gpu_clock, (int)(n / 1000000));
             }
@@ -313,6 +355,20 @@ static void start_hardware_sampler(void) {
     if (thread) SDL_DetachThread(thread);
 }
 #endif
+
+// The log's "[power]" line, whatever the frame rate (device.c, every 10 s); what isn't known is left out
+void vk_power_note(double fps) {
+    int from = atomic_load(&power_from), v;
+    char s[240];
+    int n = snprintf(s, sizeof s, "%.1f FPS; %s", fps, from == POWER_BATTERY ? "on battery" : from == POWER_MAINS ? "plugged in" : "power source unknown");
+    if ((v = atomic_load(&battery_pct)) >= 0) n += snprintf(s + n, sizeof s - (size_t)n, " (battery %d%%)", v);
+    if ((v = atomic_load(&gpu_power)) >= 0) n += snprintf(s + n, sizeof s - (size_t)n, "; GPU %d W", v);
+    if ((v = atomic_load(&power_cap)) > 0) n += snprintf(s + n, sizeof s - (size_t)n, " of %d", v);
+    if ((v = atomic_load(&gpu_clock)) >= 0) n += snprintf(s + n, sizeof s - (size_t)n, ", %d MHz", v);
+    if ((v = atomic_load(&gpu_usage)) >= 0) n += snprintf(s + n, sizeof s - (size_t)n, ", %d%% busy", v);
+    if ((v = atomic_load(&cpu_usage)) >= 0) n += snprintf(s + n, sizeof s - (size_t)n, "; CPU %d%%", v);
+    LOG("[power] %s\n", s);
+}
 
 VulkanOverlayStats vk_overlay_stats(void) {
     atomic_store(&last_visible, SDL_GetTicks());

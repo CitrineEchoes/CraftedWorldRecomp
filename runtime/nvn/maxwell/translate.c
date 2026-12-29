@@ -2566,6 +2566,77 @@ static void unlit_exit(Str *body, int which) {
     *body = o;
 }
 
+// (maxwell_gmem_split) The game's memory as two buffers, for GPUs whose largest one is smaller than the heap (AMD's
+// Windows driver: 2 GB): the first maxwell_gmem_split bytes (GMEM_SPLIT) in gmem_, the rest in gmemb_. The finished shader's accesses
+// - gmem_.w[k] read, written with = or by an atomic, gmem16_.h[k] written: all the forms this file makes - go through
+// functions that pick the buffer by the word's index. Word by word: nothing has to fit in one of the two, and the
+// indices are the whole heap's. Without the mode the text isn't touched.
+static void gmem_split(Ctx *c, Str *s) {
+    static const char *const fn[] = {"Add", "Min", "Max", "And", "Or", "Xor", "Exchange", "CompSwap"};
+    if (!s->buf || !strstr(s->buf, "} gmem_;\n")) return;
+    Str o = {0}, h = {0};
+    uint32_t used = 0;
+    bool store = false, store16 = false;
+    const char *p = s->buf;
+    for (;;) {
+        const char *a = strstr(p, "gmem_.w["), *b = strstr(p, "gmem16_.h[");
+        bool h16 = b && (!a || b < a);
+        const char *m = h16 ? b : a;
+        if (!m) break;
+        const char *k = m + (h16 ? 10 : 8), *e = k;  // [k, e): the index
+        for (int d = 1; *e; e++) if (*e == '[') d++; else if (*e == ']' && !--d) break;
+        if (!*e) { fail(c, "gmem split: an index without its end"); break; }
+        int at = -1;  // (an atomic's first argument: "atomic<fn>(" right before it)
+        size_t back = 0;
+        for (int i = 0; i < 8 && !h16; i++) {
+            char t[24];
+            size_t n = (size_t)snprintf(t, sizeof t, "atomic%s(", fn[i]);
+            if ((size_t)(m - p) >= n && !memcmp(m - n, t, n)) at = i, back = n;
+        }
+        sp(&o, "%.*s", (int)(m - p - back), p);
+        p = e + 1;
+        if (at >= 0) {
+            used |= 1u << at;
+            sp(&o, "gmAtomic%s(%.*s", fn[at], (int)(e - k), k);
+        } else if (!strncmp(p, " = ", 3)) {
+            const char *v = p + 3, *end = strchr(v, ';');
+            const char *in = strstr(v, "gmem");
+            if (!end || (in && in < end)) { fail(c, "gmem split: a store of another access"); break; }
+            sp(&o, "%s(%.*s, %.*s)", h16 ? "gmStore16" : "gmStore", (int)(e - k), k, (int)(end - v), v);
+            if (h16) store16 = true; else store = true;
+            p = end;
+        } else {
+            if (h16) { fail(c, "gmem split: a 16-bit read"); break; }
+            sp(&o, "gmLoad(%.*s)", (int)(e - k), k);
+        }
+    }
+    sp(&o, "%s", p);
+    const uint32_t w = (uint32_t)(maxwell_gmem_split >> 2);
+    int set = c->stage == STAGE_FRAGMENT ? 1 : 0;
+    const char *ro = c->uses_gmem_store ? "" : "readonly ";
+    sp(&h, "layout(std430, set = %d, binding = %d) %sbuffer GMemB { uint w[]; } gmemb_;\n", set, GMEMB_BUFFER_INDEX, ro);
+    sp(&h, "uint gmLoad(uint k) { if (k < %uu) return gmem_.w[k]; return gmemb_.w[k - %uu]; }\n", w, w);
+    if (store) sp(&h, "void gmStore(uint k, uint v) { if (k < %uu) gmem_.w[k] = v; else gmemb_.w[k - %uu] = v; }\n", w, w);
+    for (int i = 0; i < 8; i++)
+        if (used >> i & 1)
+            sp(&h, "uint gmAtomic%s(uint k, uint v%s) { if (k < %uu) return atomic%s(gmem_.w[k], v%s); return atomic%s(gmemb_.w[k - %uu], v%s); }\n",
+               fn[i], i == 7 ? ", uint x" : "", w, fn[i], i == 7 ? ", x" : "", fn[i], w, i == 7 ? ", x" : "");
+    char *d = strstr(o.buf, "} gmem_;\n") + 9;
+    Str r = {0};
+    sp(&r, "%.*s%s", (int)(d - o.buf), o.buf, h.buf);
+    char *d16 = strstr(d, "} gmem16_;\n");
+    if (d16 && store16) {
+        d16 += 11;
+        sp(&r, "%.*s", (int)(d16 - d), d);
+        sp(&r, "layout(std430, set = %d, binding = %d) %sbuffer GMemB16 { uint16_t h[]; } gmemb16_;\n", set, GMEMB16_BUFFER_INDEX, ro);
+        sp(&r, "void gmStore16(uint k, uint16_t v) { if (k < %uu) gmem16_.h[k] = v; else gmemb16_.h[k - %uu] = v; }\n", w * 2, w * 2);
+        d = d16;
+    }
+    sp(&r, "%s", d);
+    free(o.buf); free(h.buf); free(s->buf);
+    *s = r;
+}
+
 static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     ShaderInfo *info = c->info;
     const ShaderKey *key = c->key;
@@ -3171,6 +3242,10 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     sp(&s, "}\n");
     if (c->comp_hdr && stage == STAGE_FRAGMENT) comp_main(&s, c->omap_target);
     if (c->bokeh) (stage == STAGE_VERTEX ? blur_main : blur_shape)(&s);
+    if (maxwell_gmem_split && info->uses_gmem) {
+        gmem_split(c, &s);
+        if (c->fail) { free(s.buf); s.buf = NULL; }
+    }
     info->msl = s.buf;
     info->attr_mask = c->in_attr_mask;
     info->out_mask = stage == STAGE_FRAGMENT ? c->omap_target : c->out_attr_mask;
@@ -3797,6 +3872,7 @@ size_t maxwell_code_extent(const uint8_t *blob, size_t max_size, int stage) {
 // (Mesa 25: 72 -> 54 s). Not on NVIDIA's driver: it lost the device in a level with it ("ip invalid", as in the switch's
 // note below). Part of the stamp: saved translations of the other kind aren't used.
 bool maxwell_switch_break;
+uint64_t maxwell_gmem_split;  // (gmem_split: also part of the stamp)
 
 uint64_t maxwell_translator_stamp(void) {
 #ifdef TRANSLATOR_ID
@@ -3807,6 +3883,7 @@ uint64_t maxwell_translator_stamp(void) {
     uint64_t h = 1469598103934665603ull ^ (sizeof(ShaderInfo) << 16 ^ sizeof(ShaderKey));
     for (const char *s = stamp; *s; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull;
     if (maxwell_brx_table) h = (h ^ 0x4258u) * 1099511628211ull;
+    if (maxwell_gmem_split) h = (h ^ 0x4732u ^ maxwell_gmem_split) * 1099511628211ull;
     return maxwell_switch_break ? (h ^ 0x5357u) * 1099511628211ull : h;
 }
 

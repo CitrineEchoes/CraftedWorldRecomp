@@ -126,14 +126,73 @@ static bool data_folder_file(char *out, size_t n) {
     return false;
 #endif
 }
+// The program's own folder may be renamed or moved with the game's inside it, or beside it: the file keeps the game's folder
+// twice, whole (its first line, all that versions up to 0.1.1 read) and from the program's folder (its second).
+static bool program_dir(char *out, size_t n) {
+#ifdef __linux__
+    return rt_program_dir(out, n);
+#else
+    return g_exe_dir[0] && (size_t)snprintf(out, n, "%s", g_exe_dir) < n;
+#endif
+}
+static size_t parent_len(const char *p) {  // up to the last separator (0: none)
+    size_t at = 0;
+    for (size_t i = 0; p[i]; i++) if ((p[i] == '/' || p[i] == '\\') && p[i + 1]) at = i;
+    return at;
+}
+static bool same_start(const char *a, const char *b, size_t n) {
+#ifdef _WIN32
+    return _strnicmp(a, b, n) == 0;
+#else
+    return strncmp(a, b, n) == 0;
+#endif
+}
+static void from_program(const char *dir, char *out, size_t n) {  // "." / "game" / "../game"; "": neither in it nor beside it
+    char pd[1024];
+    out[0] = 0;
+    if (!program_dir(pd, sizeof pd)) return;
+    size_t l = strlen(pd), up = parent_len(pd);
+    while (l > 1 && (pd[l - 1] == '/' || pd[l - 1] == '\\')) pd[--l] = 0;
+    if (same_start(dir, pd, l) && !dir[l]) snprintf(out, n, ".");
+    else if (same_start(dir, pd, l) && (dir[l] == '/' || dir[l] == '\\')) snprintf(out, n, "%s", dir + l + 1);
+    else if (up && parent_len(dir) == up && same_start(dir, pd, up)) snprintf(out, n, "..%s", dir + up);
+}
+static void write_data_folder(const char *file, const char *dir, bool *ok) {
+    char rel[1024];
+    from_program(dir, rel, sizeof rel);
+    FILE *f = fopen(file, "w");
+    *ok = f != NULL;
+    if (!f) return;
+    fprintf(f, "%s\n", dir);
+    if (rel[0]) fprintf(f, "%s\n", rel);
+    *ok = fclose(f) == 0;
+}
 static void read_data_folder(char *named, size_t n) {
-    char file[1100];
+    char file[1100], whole[1024] = "", rel[1024] = "", pd[1024], c[4][1100] = {{0}};
     named[0] = 0;
     FILE *f = data_folder_file(file, sizeof file) ? fopen(file, "r") : NULL;
     if (!f) return;
-    if (!fgets(named, (int)n, f)) named[0] = 0;
+    if (!fgets(whole, sizeof whole, f)) whole[0] = 0;
+    if (!fgets(rel, sizeof rel, f)) rel[0] = 0;
     fclose(f);
-    named[strcspn(named, "\r\n")] = 0;
+    whole[strcspn(whole, "\r\n")] = 0, rel[strcspn(rel, "\r\n")] = 0;
+    if (!whole[0]) return;
+    int k = 0;
+    if (program_dir(pd, sizeof pd)) {
+        bool inside = rel[0] && strncmp(rel, "..", 2);
+        if (!strcmp(rel, ".")) snprintf(c[k++], sizeof c[0], "%s", pd);
+        else if (inside) snprintf(c[k++], sizeof c[0], "%s" SEP "%s", pd, rel);  // (a copy of the whole folder uses its own game)
+        snprintf(c[k++], sizeof c[0], "%s", whole);
+        size_t up = parent_len(pd), last = parent_len(whole);
+        if (!inside && rel[0] && up) snprintf(c[k++], sizeof c[0], "%.*s%s", (int)up, pd, rel + 2);
+        else if (!rel[0] && last) {  // (a file of 0.1.1 or before: the same name in the program's folder, or beside it)
+            snprintf(c[k++], sizeof c[0], "%s%s", pd, whole + last);
+            if (up) snprintf(c[k++], sizeof c[0], "%.*s%s", (int)up, pd, whole + last);
+        }
+    } else snprintf(c[k++], sizeof c[0], "%s", whole);
+    for (int i = 0; i < k; i++) if (is_dir_in(c[i], "extracted")) { snprintf(named, n, "%s", c[i]); return; }
+    for (int i = 0; i < k; i++) if (is_dir(c[i]) && (rel[0] || !strcmp(c[i], whole))) { snprintf(named, n, "%s", c[i]); return; }
+    snprintf(named, n, "%s", whole);
 }
 
 bool rt_launcher_data_root(char *root, size_t n) {
@@ -178,23 +237,104 @@ const char *rt_cache_path(const char *path) {
     snprintf(o, sizeof out[0], "%s%s", g_cache, path + 5);
     return o;
 }
-// What only playing gives (the pipelines and programs met), taken along when the cache's folder can't be moved
-static void copy_file(const char *from, const char *to) {
+static bool copy_file(const char *from, const char *to) {
     FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL;
-    static char buf[65536];
-    for (size_t n; b && (n = fread(buf, 1, sizeof buf, a)) > 0;) if (fwrite(buf, 1, n, b) != n) break;
-    if (a) fclose(a);
-    if (b) fclose(b);
+    static char buf[1 << 20];
+    bool ok = b != NULL;
+    for (size_t n; ok && (n = fread(buf, 1, sizeof buf, a)) > 0;) ok = fwrite(buf, 1, n, b) == n;
+    if (a) ok &= !ferror(a), fclose(a);
+    if (b) ok &= fclose(b) == 0;
+    return ok;
+}
+static bool is_cache(const char *dir) {  // one of ours, with something in it (the data root may be a folder with a "cache" of the player's)
+    static const char *const ours[] = {"shaders.pack", "vk_pipelines.bin", "translations.bin", "graphics-pipelines.bin", "drawn_programs.bin",
+                                       "prepare.log", "driver"};
+    char p[1300];
+    if (!is_dir(dir) || is_link(dir)) return false;
+    for (size_t i = 0; i < sizeof ours / sizeof *ours; i++) {
+        snprintf(p, sizeof p, "%s" SEP "%s", dir, ours[i]);
+        if (exists(p)) return true;
+    }
+    return false;
+}
+static bool copy_tree(const char *from, const char *to, int depth) {  // every file whole, or false
+    DIR *d = depth < 8 ? opendir(from) : NULL;
+    if (!d) return false;
+    mkdirs(to);
+    bool ok = true;
+    for (struct dirent *e; ok && (e = readdir(d));) {
+        char a[2048], b[2048];
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if ((size_t)snprintf(a, sizeof a, "%s" SEP "%s", from, e->d_name) >= sizeof a ||
+            (size_t)snprintf(b, sizeof b, "%s" SEP "%s", to, e->d_name) >= sizeof b) { ok = false; break; }
+        if (is_link(a)) continue;
+        ok = is_dir(a) ? copy_tree(a, b, depth + 1) : copy_file(a, b);
+    }
+    closedir(d);
+    return ok;
+}
+static bool move_cache(const char *from, const char *to) {  // (another disk: copied, and only then taken away)
+    rmdir(to);  // (made empty by a start before)
+    if (!exists(to) && rename(from, to) == 0) { fprintf(stderr, "[paths] shader cache moved from %s\n", from); return true; }
+    if (exists(to)) return false;
+    char part[1200];
+    snprintf(part, sizeof part, "%s.part", to);
+    if (is_dir(part) && !is_link(part)) plat_remove_tree(part);
+    bool ok = copy_tree(from, part, 0) && rename(part, to) == 0;
+    if (ok) plat_remove_tree(from);
+    else if (is_dir(part)) plat_remove_tree(part);
+    fprintf(stderr, ok ? "[paths] shader cache copied from %s, and taken away there\n" : "[paths] shader cache not moved: it stays in %s\n", from);
+    return ok;
+}
+// The number the system drive's cache has: from the data root's path when it was first set up, then kept in the data root,
+// so a folder renamed or moved finds its shaders.
+#define CACHE_ID_FILE "cache-id.txt"
+static unsigned cache_id(void) {
+    char p[1100];
+    unsigned id = 0;
+    snprintf(p, sizeof p, "%s" SEP CACHE_ID_FILE, g_root);
+    FILE *f = fopen(p, "r");
+    if (f) {
+        bool ok = fscanf(f, "%8x", &id) == 1;
+        fclose(f);
+        if (ok) return id;
+    }
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (const char *c = g_root; *c; c++) h = (h ^ (uint8_t)*c) * 0x100000001B3ull;
+    id = (unsigned)(h ^ h >> 32);
+    if (is_dir_in(g_root, "extracted") && (f = fopen(p, "w"))) fprintf(f, "%08x\n", id), fclose(f);
+    return id;
+}
+static bool is_checkout(void) { return is_dir_in(g_root, "runtime" SEP "nvn"); }
+static void portable_file(char *out, size_t n) { snprintf(out, n, "%s" SEP PORTABLE_FILE, g_root); }
+bool rt_portable(void) {
+    char p[1100];
+    portable_file(p, sizeof p);
+    return exists(p);
+}
+bool rt_portable_possible(void) { const char *given = getenv("RECOMP_CACHE_DIR"); return !(given && *given) && !is_checkout(); }
+static bool g_may_move;  // (the game itself starting, not its helpers beside it: they use the cache where it is)
+void rt_paths_may_move(void) { g_may_move = true; }
+static void pick_cache(void);
+bool rt_set_portable(bool on, bool now) {
+    char p[1100];
+    portable_file(p, sizeof p);
+    if (on && !exists(p)) {
+        FILE *f = fopen(p, "w");
+        if (!f) return false;
+        fprintf(f, "Portable mode: the shader cache is kept in this folder (cache). Without this file it is on the system drive.\n");
+        if (fclose(f) != 0) return false;
+    } else if (!on && exists(p) && remove(p) != 0) return false;
+    if (now) pick_cache();
+    return true;
 }
 static void pick_cache(void) {
-    char old[1100], base[1100] = "";
-    snprintf(old, sizeof old, "%s" SEP "cache", g_root);
-    const char *given = getenv("RECOMP_CACHE_DIR");
-    uint64_t h = 0xcbf29ce484222325ull;  // (the data root's number: each install has its own)
-    for (const char *c = g_root; *c; c++) h = (h ^ (uint8_t)*c) * 0x100000001B3ull;
+    char here[1100], base[1100] = "";
+    snprintf(here, sizeof here, "%s" SEP "cache", g_root);
+    const char *given = getenv("RECOMP_CACHE_DIR"), *pid = getenv("RECOMP_WAIT_PID");
     if (given && *given) snprintf(g_cache, sizeof g_cache, "%s", given);
     // (a source checkout. Not g_dev: an AppImage on an SD card started by Steam in its own folder is that too)
-    else if (is_dir_in(g_root, "runtime" SEP "nvn")) snprintf(g_cache, sizeof g_cache, "%s", old);
+    else if (is_checkout()) snprintf(g_cache, sizeof g_cache, "%s", here);
     else {
 #ifdef _WIN32
         const char *local = getenv("LOCALAPPDATA");
@@ -204,20 +344,17 @@ static void pick_cache(void) {
         if (xdg && *xdg == '/') snprintf(base, sizeof base, "%s/" RT_LINUX_DIR, xdg);
         else if (home && *home) snprintf(base, sizeof base, "%s/.cache/" RT_LINUX_DIR, home);
 #endif
-        if (base[0]) mkdirs(base);
-        if (!base[0] || !writable(base)) snprintf(g_cache, sizeof g_cache, "%s", old);
-        else {
-            snprintf(g_cache, sizeof g_cache, "%.1050s" SEP "%08x", base, (unsigned)(h ^ h >> 32));
-            if (!exists(g_cache) && is_dir(old) && !is_link(old) && rename(old, g_cache) != 0) {  // (from before; another disk: not moved)
-                static const char *const keep[] = {"graphics-pipelines.bin", "drawn_programs.bin", "shader-fills.bin", "shader-variants.bin"};
-                mkdirs(g_cache);
-                for (size_t i = 0; i < sizeof keep / sizeof *keep; i++) {
-                    char a[1200], b[1200];
-                    snprintf(a, sizeof a, "%s" SEP "%s", old, keep[i]), snprintf(b, sizeof b, "%s" SEP "%s", g_cache, keep[i]);
-                    if (exists(a)) copy_file(a, b);
-                }
-            }
+        bool portable = rt_portable();
+        char system[1100] = "";
+        if (base[0]) {
+            if (!portable) mkdirs(base);
+            if (is_dir(base) && writable(base)) snprintf(system, sizeof system, "%.1050s" SEP "%08x", base, cache_id());
         }
+        const char *want = portable || !system[0] ? here : system, *other = portable ? system : here;
+        // (a restart whose old process still ends: its files are open, at the next start then)
+        bool move = g_may_move && !(pid && *pid);
+        if (want != other && other[0] && !is_cache(want) && is_cache(other) && !(move && move_cache(other, want))) want = other;
+        snprintf(g_cache, sizeof g_cache, "%s", want);
     }
     mkdirs(g_cache);
 #ifdef __linux__
@@ -230,7 +367,7 @@ static void pick_cache(void) {
         for (int i = 0; i < 3; i++) if (ours[i] || !getenv(names[i])) setenv(names[i], d, 1), ours[i] = true;
     }
 #endif
-    fprintf(stderr, "[paths] shader cache: %s\n", g_cache);
+    fprintf(stderr, "[paths] shader cache: %s%s\n", g_cache, rt_portable() ? " (portable mode)" : "");
 }
 
 void rt_paths_program(void) {
@@ -245,6 +382,7 @@ void rt_paths_program(void) {
 void rt_paths_init(void) {
     rt_paths_program();
     char root[1024];
+    bool named_root = false;
     const char *env = getenv("RECOMP_DATA_ROOT");
     if (env && *env) snprintf(root, sizeof root, "%s", env);
     else if (is_dir("extracted")) snprintf(root, sizeof root, "%s", g_start), g_dev = true;  // dev / portable: as before
@@ -254,6 +392,7 @@ void rt_paths_init(void) {
         const char *rl = getenv("RECOMPLAUNCHER_DATA");
         if (!rt_launcher_data_root(root, sizeof root) && rl && *rl)
             fprintf(stderr, "[paths] RecompLauncher: the game is set up in %s: kept there\n", root);
+        named_root = true;
     }
     mkdirs(root);
     char msg[1400];
@@ -268,6 +407,18 @@ void rt_paths_init(void) {
         rt_fail(msg, root);
     }
     if (!getcwd(g_root, sizeof g_root)) snprintf(g_root, sizeof g_root, "%s", root);
+    {   // the chosen folder's file as it should be now: moved since, or written by 0.1.1 (only its first line)
+        char file[1100], was[2100] = "", rel[1024], is[2100];
+        FILE *f = named_root && g_may_move && data_folder_file(file, sizeof file) ? fopen(file, "r") : NULL;
+        if (f) {
+            size_t n = fread(was, 1, sizeof was - 1, f);
+            was[n] = 0, fclose(f);
+            from_program(g_root, rel, sizeof rel);
+            snprintf(is, sizeof is, "%s\n%s%s", g_root, rel, rel[0] ? "\n" : "");
+            bool ok = true;
+            if (is_dir_in(g_root, "extracted") && strcmp(was, is)) write_data_folder(file, g_root, &ok);
+        }
+    }
     pick_cache();
     fprintf(stderr, "[paths] data: %s\n", g_root);
 }
@@ -296,10 +447,9 @@ bool rt_set_data_root(const char *dir) {
             char *s = strrchr(dir, '/'), *b = strrchr(dir, '\\');
             if (b > s) s = b;
             if (s) *s = 0, mkdirs(dir);
-            FILE *f = fopen(file, "w");
-            if (!f) { if (chdir(cur)) {} return false; }
-            fprintf(f, "%s\n", now);
-            if (fclose(f) != 0) { if (chdir(cur)) {} return false; }
+            bool ok;
+            write_data_folder(file, now, &ok);
+            if (!ok) { if (chdir(cur)) {} return false; }
         }
     }
     snprintf(g_root, sizeof g_root, "%s", now);

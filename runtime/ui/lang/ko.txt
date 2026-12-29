@@ -646,6 +646,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| 그림자
 Motion blur ||| 모션 블러
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| 지도에서 카메라가 돌 때처럼 움직이는 것에 부드러운 잔상이 남습니다. 끄기: 항상 선명합니다. 원본: Switch와 같습니다. 높음: 같은 잔상을 더 부드럽게 그리며 그래픽 카드 부담이 늘어납니다. 바로 적용됩니다.
+Cutscenes ||| 컷신
+Cutscene bars ||| 컷신 띠
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| 게임의 컷신에서 화면 위아래에 나오는 띠입니다. 끄기: 장면이 화면 전체를 채웁니다. 바로 적용됩니다.
+Quality of life ||| 편의 기능
+Always show red coins ||| 빨간 코인 항상 표시
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| 먹기 전까지 금색으로 보이는 빨간 코인이 처음부터 빨갛게 보입니다. 코스의 나머지는 바뀌지 않습니다. 바로 적용됩니다.
 Bloom ||| 블룸
 Calibrate HDR ||| HDR 보정
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| HDR을 디스플레이에 맞추는 세 단계: 디스플레이의 최대 밝기, 게임 밝기, 메뉴 밝기입니다.
@@ -736,6 +742,8 @@ Automatic (the default): your screen's resolution. 75% on a slow graphics card. 
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| 3D 화면의 선명도입니다. 각 항목에 렌더링 크기가 표시됩니다. 자동(기본값): 화면의 픽셀과 똑같습니다. 75%와 50%: 느린 PC용. 125% 이상: 화면보다 크게 렌더링하여 더 선명하지만 그래픽 카드를 더 많이 사용합니다.
 Automatic ||| 자동
 Background blur ||| 배경 흐림
+Optimized ||| 최적화
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| 요시에게서 멀리 있거나 카메라에 아주 가까운 것을 미니어처 사진처럼 흐리게 합니다. 끄기: 모두 선명합니다. 최적화: 게임과 거의 같아 보이며 훨씬 빠릅니다. 원본: 게임이 그리는 그대로이며 그래픽 카드에 부담이 더 큽니다. 바로 적용됩니다.
 Image sharpening ||| 이미지 선명도
 Original ||| 원본
 Shadows and effects ||| 그림자 및 효과
@@ -794,3 +802,11 @@ Not available on PC ||| PC에서는 사용할 수 없음
 This page uses the Switch's web browser, which isn't here. ||| 이 페이지는 Switch의 브라우저를 사용하지만 여기에는 없습니다.
 Version %s available ||| 버전 %s 사용 가능
 Erase ||| 지우기
+Portable mode ||| 휴대용 모드
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| 셰이더 캐시도 게임 폴더에 저장합니다. 빠른 드라이브에 적합합니다.
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| 켜기: 셰이더 캐시를 게임, 저장 데이터와 함께 게임 폴더에 저장해 모든 것을 한곳에 둡니다. 끄기: 시스템 드라이브에 저장합니다. 캐시는 다음에 게임을 시작할 때 옮겨지며, 그때는 시작이 더 오래 걸릴 수 있습니다. Windows에서는 그래픽 드라이버의 자체 캐시가 계속 시스템 드라이브에 저장됩니다.
+Keeps the shader cache in the game's folder, so everything is in one place. ||| 셰이더 캐시를 게임 폴더에 저장해 모든 것을 한곳에 둡니다.
+Off (the default). On if the system drive is small and the game is on a fast one. ||| 끄기(기본값). 시스템 드라이브가 작고 게임이 빠른 드라이브에 있다면 켜기.
+The game is already installed there ||| 게임이 이미 그곳에 설치되어 있습니다
+It is used as it is: nothing is copied again. ||| 그대로 사용합니다. 다시 복사하지 않습니다.
+Use this folder ||| 이 폴더 사용

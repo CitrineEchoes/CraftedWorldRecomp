@@ -36,12 +36,24 @@ uint64_t plat_now_ns(void) {
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x2
 #endif
 
-void plat_sleep_until_ns(uint64_t t) {
+static HANDLE thread_timer(void) {
     static __thread HANDLE timer;
     if (!timer) {
         timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
     }
+    return timer;
+}
+
+void plat_nap_ns(uint64_t ns) {
+    LARGE_INTEGER due = {.QuadPart = -(LONGLONG)((ns + 99) / 100)};  // relative, 100 ns units
+    HANDLE timer = thread_timer();
+    if (timer && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
+    else Sleep((DWORD)((ns + 999999) / 1000000));
+}
+
+void plat_sleep_until_ns(uint64_t t) {
+    HANDLE timer = thread_timer();
     for (;;) {
         uint64_t now = plat_now_ns();
         if (now >= t) return;

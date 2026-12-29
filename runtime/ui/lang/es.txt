@@ -482,6 +482,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| Sombras
 Motion blur ||| Desenfoque de movimiento
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| Lo que se mueve deja un rastro suave, como al girar la cámara en el mapa. Desactivado: siempre nítido. Original: como en la Switch. Alto: el mismo rastro, más suave; exige más a la tarjeta gráfica. Cambia al momento.
+Cutscenes ||| Cinemáticas
+Cutscene bars ||| Barras en las cinemáticas
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| Las barras que el juego pone encima y debajo de la imagen en sus escenas. Desactivado: la escena ocupa toda la imagen. Cambia al instante.
+Quality of life ||| Mejoras de calidad de vida
+Always show red coins ||| Mostrar siempre monedas rojas
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| Las monedas rojas que parecen doradas hasta que las recoges se ven rojas desde el principio. El resto del nivel no cambia. Cambia al instante.
 Bloom ||| Resplandor
 Calibrate HDR ||| Calibrar HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Tres pasos que ajustan el HDR a tu pantalla: hasta dónde llega su brillo, el brillo del juego y el de los menús.
@@ -521,6 +527,8 @@ Sharp ||| Nítidas
 Soft ||| Suaves
 Image sharpening ||| Nitidez de la imagen
 Background blur ||| Desenfoque de fondo
+Optimized ||| Optimizado
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| El juego desenfoca lo que está lejos de Yoshi o muy cerca de la cámara, como la foto de una maqueta. Desactivado: todo se ve nítido. Optimizado: se ve casi igual que el del juego y va mucho más rápido. Original: exactamente como lo dibuja el juego; exige más a la tarjeta gráfica. Cambia al instante.
 The soft glow around bright things, such as the coins. Changes at once. ||| El brillo suave alrededor de las cosas luminosas, como las monedas. Cambia al instante.
 Vignette ||| Viñeta
 The game darkens the corners of the picture. Off: the same brightness everywhere. Changes at once. ||| El juego oscurece las esquinas de la imagen. Desactivado: el mismo brillo en toda la imagen. Cambia al instante.
@@ -529,14 +537,13 @@ Original (the default). Off or Low on a slow graphics card. ||| Original (predet
 Brings out fine detail. ||| Resalta los detalles finos.
 Off (the default, as on the Switch). Low or Medium for a crisper picture. ||| Desactivado (predeterminado, como en Switch). Bajo o Mediano para una imagen más definida.
 Blurs what is far from Yoshi, like a photo of a miniature. ||| Desenfoca lo que está lejos de Yoshi, como la foto de una maqueta.
-On (the default): the game's look. Off shows the whole scene sharp. ||| Activado (predeterminado): el aspecto del juego. Desactivado muestra toda la escena nítida.
+Optimized (the default). Off on a slow graphics card. ||| Optimizado (predeterminado). Desactivado si la tarjeta gráfica es lenta.
 The glow around bright things. ||| El brillo alrededor de las cosas luminosas.
 Darker corners of the picture. ||| Esquinas de la imagen más oscuras.
 Original ||| Original
 Smoothing and upscaling ||| Suavizado y escalado
 Shadows and effects ||| Sombras y efectos
 How the game draws its shadows. Off: none. Low: hard, uneven edges. Original: as on the Switch. Sharp: finer, well-defined edges. Soft: a wider, smoother fade. Changes at once. ||| Cómo dibuja el juego sus sombras. Desactivado: ninguna. Bajo: bordes duros e irregulares. Original: como en Switch. Nítidas: bordes más finos y definidos. Suaves: un difuminado más amplio. Cambia al instante.
-The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Changes at once. ||| El juego desenfoca lo que está lejos de Yoshi o muy cerca de la cámara, como la foto de una maqueta. Desactivado: todo se ve nítido. Cambia al instante.
 Brings out the fine detail of the picture: the felt, the cardboard and the edges. The game's text and icons aren't touched. Changes at once. ||| Resalta los detalles finos de la imagen: el fieltro, el cartón y los bordes. No toca los textos ni los iconos del juego. Cambia al instante.
 Dynamic resolution ||| Resolución dinámica
 Lets the game lower its resolution when a scene is busy, as the Switch does. ||| Permite que el juego baje su resolución cuando una escena está muy cargada, como en Switch.
@@ -656,3 +663,11 @@ Not available on PC ||| No disponible en PC
 This page uses the Switch's web browser, which isn't here. ||| Esta página usa el navegador de la Switch, que aquí no existe.
 Version %s available ||| Versión %s disponible
 Erase ||| Borrar
+Portable mode ||| Modo portátil
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| Guarda también la caché de shaders en la carpeta del juego. Mejor en un disco rápido.
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| Activado: la caché de shaders se guarda en la carpeta del juego, con el juego y tus partidas, así que todo está en un solo sitio. Desactivado: en el disco del sistema. La caché se mueve la próxima vez que se inicie el juego, y ese inicio puede tardar más. En Windows, el controlador gráfico sigue guardando su propia caché en el disco del sistema.
+Keeps the shader cache in the game's folder, so everything is in one place. ||| Guarda la caché de shaders en la carpeta del juego, para tenerlo todo en un solo sitio.
+Off (the default). On if the system drive is small and the game is on a fast one. ||| Desactivado (predeterminado). Activado si el disco del sistema es pequeño y el juego está en uno rápido.
+The game is already installed there ||| El juego ya está instalado ahí
+It is used as it is: nothing is copied again. ||| Se usa tal como está: no se copia nada de nuevo.
+Use this folder ||| Usar esta carpeta

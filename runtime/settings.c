@@ -41,7 +41,7 @@ const char *settings_current_file(void) { return settings_file(); }
 
 static const char *const YSHADOW_NAMES[YSHADOW_COUNT] = {"off", "low", "game", "sharp", "soft"};
 Settings g_settings = {
-    .background_blur = true, .glow = true, .vignette = true, .yoshi_shadows = YSHADOW_GAME,
+    .background_blur = BBLUR_FAST, .glow = true, .vignette = true, .scene_bars = true, .yoshi_shadows = YSHADOW_GAME,
     .window_mode = BORDERLESS,  // (owner 2026-11-16: the first-start defaults, the same on Windows and Linux)
     .volume = 1.0f,
     .reverb = true,
@@ -445,9 +445,11 @@ void settings_load(void) {
             g_settings.dlss_rcas_sharpness = n < 0 ? 0 : n > 100 ? 100 : n;
         }
         else if (!strcmp(key, "wide_view")) g_settings.wide_view = atoi(val) != 0;
-        else if (!strcmp(key, "background_blur")) g_settings.background_blur = atoi(val) != 0;
+        else if (!strcmp(key, "background_blur")) { int v = atoi(val); g_settings.background_blur = v >= 0 && v < BBLUR_COUNT ? v : BBLUR_FAST; }
         else if (!strcmp(key, "glow")) g_settings.glow = atoi(val) != 0;
         else if (!strcmp(key, "vignette")) g_settings.vignette = atoi(val) != 0;
+        else if (!strcmp(key, "show_red_coins")) g_settings.show_red_coins = atoi(val) != 0;
+        else if (!strcmp(key, "scene_bars")) g_settings.scene_bars = atoi(val) != 0;
         else if (!strcmp(key, "sharpen")) g_settings.sharpen = atoi(val) < 0 ? 0 : atoi(val) > 3 ? 3 : atoi(val);
         else if (!strcmp(key, "shadows")) {
             for (int i = 0; i < YSHADOW_COUNT; i++) if (!strcmp(val, YSHADOW_NAMES[i])) g_settings.yoshi_shadows = i;
@@ -654,9 +656,11 @@ void settings_save(void) {
     fprintf(f, "dlss_rcas_sharpness = %d\n", g_settings.dlss_rcas_sharpness);
     fprintf(f, "fsr1_sharpness = %d\n", g_settings.fsr1_sharpness);
     if (g_settings.wide_view) fprintf(f, "wide_view = 1\n");
-    if (!g_settings.background_blur) fprintf(f, "background_blur = 0\n");
+    if (g_settings.background_blur != BBLUR_FAST) fprintf(f, "background_blur = %d\n", g_settings.background_blur);
     if (!g_settings.glow) fprintf(f, "glow = 0\n");
     if (!g_settings.vignette) fprintf(f, "vignette = 0\n");
+    if (g_settings.show_red_coins) fprintf(f, "show_red_coins = 1\n");
+    if (!g_settings.scene_bars) fprintf(f, "scene_bars = 0\n");
     if (g_settings.sharpen) fprintf(f, "sharpen = %d\n", g_settings.sharpen);
     if (g_settings.yoshi_shadows != YSHADOW_GAME) fprintf(f, "shadows = %s\n", YSHADOW_NAMES[g_settings.yoshi_shadows]);
     fprintf(f, "deband = %d\n", g_settings.deband);
@@ -854,8 +858,9 @@ bool settings_restore_switch(char *backup, size_t backup_size) {
     }
     Settings keep = g_settings;
     g_settings = g_first_start;
-    g_settings.wide_view = false;
-    g_settings.background_blur = g_settings.glow = g_settings.vignette = true;
+    g_settings.wide_view = g_settings.show_red_coins = false;
+    g_settings.background_blur = BBLUR_FAST;
+    g_settings.glow = g_settings.vignette = g_settings.scene_bars = true;
     g_settings.sharpen = 0, g_settings.yoshi_shadows = YSHADOW_GAME, g_settings.motion_blur = MBLUR_GAME;
     g_settings.deband = false;
     // the player's own

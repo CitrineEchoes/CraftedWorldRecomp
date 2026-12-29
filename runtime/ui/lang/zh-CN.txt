@@ -602,6 +602,12 @@ On: the game's colors as an SDR display shows them (gamma 2.2) - its intended co
 Shadows ||| 阴影
 Motion blur ||| 动态模糊
 What moves leaves a soft trail, as when the camera turns on the map. Off: always sharp. Original: as on the Switch. High: the same trail, smoother; it asks more of the graphics card. Changes at once. ||| 移动的物体会留下柔和的拖影，例如地图上镜头转动时。关：始终清晰。原始：与 Switch 相同。高：同样的拖影，更平滑，但对显卡要求更高。立即生效。
+Cutscenes ||| 过场动画
+Cutscene bars ||| 过场动画黑边
+The bars the game puts over and under the picture in its scenes. Off: the scene fills the whole picture. Changes at once. ||| 游戏在过场动画中于画面上下显示的边条。关：场景填满整个画面。立即生效。
+Quality of life ||| 便利功能
+Always show red coins ||| 始终显示红色硬币
+The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| 那些在拿到之前看起来是金色的红色硬币，从一开始就显示为红色。关卡的其他部分不变。立即生效。
 Bloom ||| 泛光
 Calibrate HDR ||| 校准 HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| 三个步骤，让 HDR 适配你的显示器：它最亮能到多少、游戏的亮度和菜单的亮度。
@@ -692,6 +698,8 @@ Automatic (the default): your screen's resolution. 75% on a slow graphics card. 
 How sharp the 3D image is; each choice shows the size it renders at. Automatic (the default): exactly your screen's pixels. 75% and 50%: for slower machines. 125% and more: above your screen's, for a sharper picture that takes more of the graphics card. ||| 3D 画面的清晰度；每个选项都显示其渲染尺寸。自动（默认）：与您屏幕的像素完全一致。75% 和 50%：适合较慢的电脑。125% 及以上：高于屏幕分辨率，画面更清晰，但显卡负担更大。
 Automatic ||| 自动
 Background blur ||| 背景虚化
+Optimized ||| 优化
+The game blurs what is far from Yoshi or very close to the camera, like a photo of a miniature. Off: everything is sharp. Optimized: looks almost the same as the game's and is much faster. Original: exactly as the game draws it; it asks more of the graphics card. Changes at once. ||| 游戏会将远离耀西或非常靠近镜头的物体虚化，就像微缩模型的照片。关：全部清晰。优化：与游戏效果几乎相同，但快得多。原始：与游戏绘制的完全一致，但对显卡要求更高。立即生效。
 Image sharpening ||| 图像锐化
 Original ||| 原始
 Shadows and effects ||| 阴影与特效
@@ -750,3 +758,11 @@ Not available on PC ||| 电脑上不可用
 This page uses the Switch's web browser, which isn't here. ||| 此页面使用 Switch 的浏览器，这里没有。
 Version %s available ||| 版本 %s 可用
 Erase ||| 删除
+Portable mode ||| 便携模式
+Keeps the shader cache in the game's folder too. Best on a fast drive. ||| 着色器缓存也保存在游戏文件夹中。适合高速硬盘。
+On: the shader cache is kept in the game's folder, with the game and your saves, so everything is in one place. Off: on the system drive. The cache is moved the next time the game starts, which can take longer then. On Windows, the graphics driver still keeps its own cache on the system drive. ||| 开启：着色器缓存与游戏和存档一起保存在游戏文件夹中，所有内容都在一处。关闭：保存在系统盘。缓存会在下次启动游戏时移动，那次启动可能会更久。在 Windows 上，显卡驱动自身的缓存仍保存在系统盘。
+Keeps the shader cache in the game's folder, so everything is in one place. ||| 将着色器缓存保存在游戏文件夹中，所有内容都在一处。
+Off (the default). On if the system drive is small and the game is on a fast one. ||| 关闭（默认）。如果系统盘较小且游戏在高速硬盘上，可开启。
+The game is already installed there ||| 游戏已安装在该位置
+It is used as it is: nothing is copied again. ||| 将直接使用，不会重新复制任何内容。
+Use this folder ||| 使用此文件夹

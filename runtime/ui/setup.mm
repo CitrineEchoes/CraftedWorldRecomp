@@ -177,11 +177,14 @@ enum { ROW_GAME, ROW_DEST };
 // so a problem shows there and not after Install. The work checks it again: the folder can change meanwhile.
 struct GameCheck {
     bool ok = false;
+    std::string installed;              // the game already set up by this program, there (moved, renamed, another copy of the program's)
     std::string exefs, romfs, version;  // (version: of a copy that is known, right or wrong)
     std::string head, hint;             // not ok: what is wrong, what is needed
     double need_gb = 0;                 // free space the install needs
 };
 static GameCheck check_game(const std::string &src);
+static std::string installed_at(const std::string &dir);
+static bool g_portable;  // (main thread) the confirmation's Portable mode
 enum { CK_NONE, CK_BUSY, CK_BAD, CK_OK };
 static std::atomic<int> g_ck{CK_NONE};
 static GameCheck g_check;  // (g_lock)
@@ -259,6 +262,7 @@ static void SDLCALL picked_dlc(void *, const char *const *files, int) {
 }
 static void SDLCALL picked_dest(void *, const char *const *files, int) {
     if (!files || !files[0]) return;
+    if (!installed_at(files[0]).empty()) { choose_game(files[0]); return; }  // (the game is there already: nothing to install)
     pthread_mutex_lock(&g_lock);
     g_dest = files[0];
     if (g_notice_row == ROW_DEST) g_notice.clear(), g_notice_row = -1;
@@ -340,10 +344,36 @@ static bool copy_file_to(const std::string &src, const std::string &dst) {
 
 // Is this folder the player's game (exefs + romfs, the update applied)? Its messages say what was found and what is
 // needed, never how to get it (the owner's decision, as the README's).
+// A folder whose extracted/ this program filled (its game code beside the files: a player's own copy hasn't): the folder
+// itself, that extracted/, or a folder that holds it. "": none
+static std::string installed_at(const std::string &dir) {
+    auto is = [](const std::string &d) {
+        std::string r = d + "/extracted";
+        return file_exists(r + "/" GAMELIB_NAME ".id") && loader_peek_game((r + "/exefs/main").c_str()) != GAME_OTHER && data_there(r);
+    };
+    std::string d = dir;
+    while (d.size() > 1 && (d.back() == '/' || d.back() == '\\')) d.pop_back();
+    if (is(d)) return d;
+    size_t cut = d.find_last_of("/\\");
+    if (cut != std::string::npos && cut && d.substr(cut + 1) == "extracted" && is(d.substr(0, cut))) return d.substr(0, cut);
+    std::string found;
+    if (DIR *o = opendir(d.c_str())) {
+        while (struct dirent *e = readdir(o))
+            if (e->d_name[0] != '.' && is(d + "/" + e->d_name)) { found = d + "/" + e->d_name; break; }
+        closedir(o);
+    }
+    return found;
+}
 static GameCheck check_game(const std::string &src) {
     GameCheck c;
     auto no = [&](const std::string &head, const char *hint) { c.head = head, c.hint = hint; return c; };
     if (!is_dir(src)) return no("That isn't a folder", "Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used.");
+    if (std::string in = installed_at(src); !in.empty() && norm(in) != norm(rt_data_root())) {
+        LOG("[setup] the game is already set up in %s\n", in.c_str());
+        c.installed = in, c.ok = true;
+        if (const char *v = loader_peek_any_version((in + "/extracted/exefs/main").c_str())) c.version = strcmp(v, "unknown") ? v : "";
+        return c;
+    }
     std::string package;
     g_scan_errno = 0;
     find_game(src, 0, c.exefs, c.romfs, package);
@@ -574,7 +604,7 @@ static void start_work(void) {
 // ------------------------------------------------------------------ the page (render thread, menu.mm)
 enum { DLG_NONE, DLG_GAME_FOLDER, DLG_DLC_FOLDER, DLG_DEST };
 static std::atomic<int> g_want_dialog{DLG_NONE};  // (dialogs open on the main thread)
-static std::atomic<bool> g_want_install{false}, g_want_play{false}, g_want_retry{false}, g_want_folder{false};
+static std::atomic<bool> g_want_install{false}, g_want_play{false}, g_want_retry{false}, g_want_folder{false}, g_want_adopt{false};
 
 // a path that fits in w: its end, with "..." in front (Windows: its own separators)
 static std::string fit(std::string s, float w) {
@@ -1207,6 +1237,15 @@ bool config_run(void) {
 static void step_game(float x, float w, int ck, const GameCheck &c, const std::string &game, int dck, const std::string &dlc) {
     float u = ov_unit();
     bool busy = ck == CK_BUSY, ok = ck == CK_OK, bad = ck == CK_BAD, go = ok && dck != CK_BUSY;
+    if (ok && !c.installed.empty()) {  // (set up before: used as it is, no other step)
+        float y = pg_title(tr("The game is already installed there"), tr("It is used as it is: nothing is copied again."));
+        if (pg_zone("game", ImVec2(x, y), w, ZONE_SET, IC_CHECK, APP_GAME, fit(c.installed, w - 24 * u).c_str(), tr("Select to change it"), true, false))
+            g_want_dialog = DLG_GAME_FOLDER;
+        y += kZoneH * u + 21 * u;
+        float bw = pg_bw("Use this folder");
+        if (pg_button("Use this folder", ImVec2(x + (w - bw) * 0.5f, y), bw, true, true)) g_want_adopt = true;
+        return;
+    }
     // (a folder dropped on this page is checked at once too)
     float y = pg_title(tr(bad ? c.head.c_str() : "Choose your game"),
                        tr(bad ? c.hint.c_str() : "The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded."));
@@ -1254,7 +1293,13 @@ static void step_confirm(float x, float w, const GameCheck &c, const std::string
     if (have < 0) snprintf(v, sizeof v, tr("Needs %.0f GB"), ceil(need));
     else snprintf(v, sizeof v, tr("Needs %.0f GB, %.0f GB free"), ceil(need), floor(have));
     pg_row("space", ImVec2(x, y), w, tr("Disk space"), tr("Your saves are kept there too."), NULL, false, v, room ? kAccCol : kBadCol);
-    y += kRowH * u + 21 * u;
+    y += kRowH * u;
+    if (rt_portable_possible()) {
+        if (pg_row("portable", ImVec2(x, y), w, tr("Portable mode"), tr("Keeps the shader cache in the game's folder too. Best on a fast drive."), tr(g_portable ? "On" : "Off")))
+            g_portable = !g_portable;
+        y += kRowH * u;
+    }
+    y += 21 * u;
     float bw = pg_bw("Install");
     if (pg_button("Install", ImVec2(x + (w - bw) * 0.5f, y), bw, room, room)) g_want_install = true;
 }
@@ -1327,7 +1372,7 @@ void setup_draw(float scale, void *font_v, void *font_big_v) {
     pthread_mutex_unlock(&g_lock);
     int st = g_state.load();
     static int shown = -1;
-    bool confirm = ck == CK_OK && g_confirm.load();
+    bool confirm = ck == CK_OK && c.installed.empty() && g_confirm.load();
     pg_page_changed(&shown, st * 100 + (st == ST_IDLE ? ck * 10 + (confirm ? 9 : dck) : 0));
 
     int step = st == ST_DONE ? 3 : st == ST_BUSY || st == ST_FAILED ? 2 : confirm ? 1 : 0;
@@ -1350,6 +1395,7 @@ void setup_draw(float scale, void *font_v, void *font_big_v) {
 bool setup_run(const char *root) {
     g_root = root;
     g_here = rt_data_root();
+    g_portable = rt_portable() || (getenv("RECOMP_SETUP_PORTABLE") && atoi(getenv("RECOMP_SETUP_PORTABLE")));  // (the variable: tests)
     ui_window_init();
     SDL_Window *w = ui_window();
     std::string r = root;
@@ -1386,7 +1432,11 @@ bool setup_run(const char *root) {
             menu_handle_event(&e);
         }
         menu_apply_window_requests(w);
-        if (test_confirm && g_ck.load() == CK_OK && g_dlc_ck.load() != CK_BUSY) g_confirm = true, test_confirm = false;
+        if (test_confirm && g_ck.load() == CK_OK && g_dlc_ck.load() != CK_BUSY) {
+            pthread_mutex_lock(&g_lock);
+            (g_check.installed.empty() ? g_confirm : g_want_adopt) = true, test_confirm = false;  // (or Use this folder)
+            pthread_mutex_unlock(&g_lock);
+        }
         bool busy = g_state.load() == ST_BUSY;
         {   // (the bar against the clock, in the log: are its phases' shares right?)
             static int tenth;
@@ -1405,6 +1455,26 @@ bool setup_run(const char *root) {
             if (g_code_only) start_work();
             else g_want_install = true;
         }
+        if (!busy && g_want_adopt.exchange(false)) {
+            pthread_mutex_lock(&g_lock);
+            std::string in = g_check.installed;
+            pthread_mutex_unlock(&g_lock);
+            if (!in.empty() && rt_set_data_root(in.c_str())) {
+                // a new process, so its settings, saves and log are the ones there; a new version of the program: it converts
+                // the game code again by itself (g_code_only)
+                LOG("[setup] the game in %s is used: started again\n", in.c_str());
+#ifdef _WIN32
+                if (getenv("RECOMP_DATA_ROOT")) _putenv_s("RECOMP_DATA_ROOT", rt_data_root());
+#else
+                if (getenv("RECOMP_DATA_ROOT")) setenv("RECOMP_DATA_ROOT", rt_data_root(), 1);
+                unsetenv("RECOMP_LOG_APPEND");  // (its log in the folder now used, not on in this one)
+#endif
+                SDL_HideWindow(w);
+                plat_exec(NULL);
+                SDL_ShowWindow(w);
+            }
+            choose_game(in);  // (not usable, or not started: shown again)
+        }
         if (!busy && g_dlc_ck.load() != CK_BUSY && g_want_install.exchange(false)) {  // (the DLC's folder still being looked at: after that)
             pthread_mutex_lock(&g_lock);
             std::string game = g_pick_game, dlc = g_dlc_dir, dest = g_dest;
@@ -1417,6 +1487,7 @@ bool setup_run(const char *root) {
                 else g_notice = "That folder can't be used. Choose one you own, in Documents or on another drive.", g_notice_row = ROW_DEST;
             }
             pthread_mutex_unlock(&g_lock);
+            if (ok && rt_portable_possible() && g_portable != rt_portable()) rt_set_portable(g_portable, true);
             if (ok) {
                 g_job_game = game, g_job_dlc = dlc, g_code_only = false;
                 start_work();

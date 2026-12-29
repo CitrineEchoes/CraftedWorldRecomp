@@ -131,6 +131,9 @@ extern bool maxwell_buffer_fetch;  // (exec.c, Yoshi) 1D fetches through tfetch:
 #define TDATA_BUFFER_INDEX 24  // (GLSL) their texels as they were when the draw was recorded (TBuf row .y bit 30)
 #define SMEM_BUFFER_INDEX 25  // (GLSL compute) the small buffers a dispatch writes, in the GPU's own memory (TBuf row .y bit 29; exec.c smem_*)
 #define GMEM16_BUFFER_INDEX 26  // (GLSL compute) the game's memory again, as 16-bit words: plain stores of R16 texels
+#define GMEMB_BUFFER_INDEX 27    // (GLSL, maxwell_gmem_split) the game's memory from GMEM_SPLIT on: GMEM_BUFFER_INDEX has what is before
+#define GMEMB16_BUFFER_INDEX 28  // (the same as 16-bit words)
+#define GMEM_SPLIT (2ull << 30)
 #define GMAP_MAX 16  // ranges in the table (GMap { uvec4 gmap[GMAP_MAX + 1]; }: [i] = addr lo, addr hi, size, word offset;
                      // [GMAP_MAX].x = count)
 extern uint64_t maxwell_gmem_base, maxwell_gmem_size;
@@ -150,6 +153,7 @@ size_t maxwell_code_extent(const uint8_t *blob, size_t max_size, int stage);  //
 uint64_t maxwell_translator_stamp(void);  // differs between builds of the translator
 extern bool maxwell_switch_break;  // (translate.c: set by the Vulkan device, before any translation)
 extern bool maxwell_brx_table;  // (translate.c brx_table: on unless RECOMP_BRX_TABLE=0, before any translation)
+extern uint64_t maxwell_gmem_split;  // (translate.c gmem_split: GMEM_SPLIT, or 0 = one buffer; set by the Vulkan device, before any translation)
 void maxwell_consts(const uint8_t *p, size_t n);  // this thread's next translations: the program's compiler constants (c1)
 // Disassemble for debugging (writes text to f).
 void maxwell_disassemble(const uint8_t *code, size_t max_size, int stage, void *file);

@@ -74,6 +74,7 @@ extern const GameLanguage g_game_languages[N_GAME_LANGUAGES];
 enum { FG_OFF, FG_FSR, FG_DLSS, FG_COUNT };  // (frame_gen: AMD FSR - fsr3_sdk.c; NVIDIA DLSS - sl_glue.cpp)
 enum { AUDIO_OUT_AUTO, AUDIO_OUT_STEREO, AUDIO_OUT_SURROUND, AUDIO_OUT_COUNT };  // (audio_output: Auto = 5.1 when the device has 6+ channels)
 
+enum { BBLUR_OFF, BBLUR_FAST, BBLUR_GAME, BBLUR_COUNT };  // background_blur (FAST: its wide squares grouped; GAME: every one the game draws)
 enum { MBLUR_OFF, MBLUR_GAME, MBLUR_HIGH, MBLUR_COUNT };  // motion_blur
 enum { YSHADOW_OFF, YSHADOW_LOW, YSHADOW_GAME, YSHADOW_SHARP, YSHADOW_SOFT, YSHADOW_COUNT };  // (Yoshi) yoshi_shadows
 typedef struct {
@@ -107,9 +108,11 @@ typedef struct {
                          // maxwell/translate.c hudSample; RECOMP_HUD_QUALITY). It replaced hud_sharpen (0.4.4 - 0.5.4).
     bool wide_view;      // (Yoshi) the camera shows about a quarter more around (hle/yoshi.c yoshi_camera_view)
     // (Yoshi) Unreal's own settings (hle/yoshi.c ym_settings)
-    bool background_blur;  // the depth of field, as the game has it
+    int background_blur;  // BBLUR_*: the depth of field (hle/yoshi.c ym_settings, nvn/vulkan/exec.c blur_draw)
     bool glow;             // bloom around bright things
     bool vignette;         // darker corners
+    bool show_red_coins;   // the red coins that look golden until taken: red from the start (hle/yoshi.c ym_red_coins)
+    bool scene_bars;       // the bars over and under the picture in the game's scenes (hle/yoshi.c YM_BAR_*)
     int sharpen;           // 0 off .. 3 high
     int yoshi_shadows;     // YSHADOW_*
     bool deband;         // smooth gradients: the game's final picture in half floats, dithered into the window (Vulkan:
