@@ -674,6 +674,26 @@ static bool card_has_room(uint64_t bytes) {  // (and 256 MB to spare: what moves
         if ((mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (h < 0 || mp->memoryHeaps[i].size > mp->memoryHeaps[h].size)) h = (int)i;
     return h >= 0 && bud[h].usage + bytes + (256ull << 20) <= bud[h].budget;
 }
+// What the GPU still has to give before images go elsewhere: its card's memory, or with integrated graphics the PC's RAM
+// (the game and the system live there too: 3 GB of it aren't counted). For the textures' budget (hle/yoshi.c).
+uint64_t vk_free_memory(void) {
+    if (!g_vk.vma) return 0;
+    if (g_vk.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+        uint64_t ram = plat_available_ram(), keep = 3ull << 30;
+        return ram > keep ? ram - keep : 0;
+    }
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(g_vk.vma, &mp);
+    VmaBudget bud[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(g_vk.vma, bud);
+    int h = -1;
+    for (uint32_t i = 0; i < mp->memoryHeapCount; i++)
+        if ((mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (h < 0 || mp->memoryHeaps[i].size > mp->memoryHeaps[h].size)) h = (int)i;
+    static int64_t most = -1;  // RECOMP_CARD_MEMORY=<MB> (tests): as on a card with that much
+    if (most < 0) most = getenv("RECOMP_CARD_MEMORY") ? (int64_t)atoi(getenv("RECOMP_CARD_MEMORY")) << 20 : 0;
+    if (h >= 0 && most && bud[h].budget > (uint64_t)most) bud[h].budget = most;
+    return h >= 0 && bud[h].budget > bud[h].usage ? bud[h].budget - bud[h].usage : 0;
+}
 #define BACK_RETRY 120  // presents before the next try, when what was made again landed in the PC's memory once more
 bool vk_back_to_card(VmaAllocation mem, uint64_t bytes, uint64_t *retry) {
     if (!mem || !card_memory() || !in_pc_memory(mem)) return false;

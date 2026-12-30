@@ -780,19 +780,60 @@ static void ym_var(Cpu *c, YmVar *v, bool on, float value) {
     v->on = on, v->want = value;
     *c = save;
 }
+// The textures' budget. The engine gives them 600 MB (r.Streaming.PoolSize) and counts in it images that grow with the
+// resolution: 434 MB in use at 1080p, 1003 at 6880 x 2880, where nothing was left and textures stayed at their blurriest
+// (2026-12-30). So it grows with the picture past 1080p, as far as the GPU has memory to spare: it goes up with over 1 GB
+// free and comes down after three seconds below 512 MB. At 1080p and below: the game's. RECOMP_TEXTURE_BUDGET=0: always the game's.
+#define YM_TEXTURES_IN_USE 0x700681e304ull  // KB, as the engine counts them
+#define YM_BUDGET 600
+#define YM_BUDGET_PER_MPIXEL 60
+static int ym_texture_budget(void) {
+    extern uint64_t vk_free_memory(void);
+    static int on = -1, more, low;
+    static uint32_t size;
+    static uint64_t next;  // (once a second: with the memory full a frame can take that long)
+    static int told = -1;
+    if (on < 0) on = !getenv("RECOMP_TEXTURE_BUDGET") || atoi(getenv("RECOMP_TEXTURE_BUDGET"));
+    if (told < 0) told = getenv("RECOMP_LOG_MEMORY") ? 1 : 0;
+    if (told) {
+        static uint64_t at;
+        uint64_t t = plat_now_ns();
+        if (t > at) at = t + 2000000000ull, LOG("[yoshi] textures: %d MB in use of %d MB\n", *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10, YM_BUDGET + more);
+    }
+    if (!on) return YM_BUDGET;
+    if (size != g_ym_have) size = g_ym_have, next = 0;
+    uint64_t now = plat_now_ns();
+    if (now < next) return YM_BUDGET + more;
+    next = now + 1000000000ull;
+    double over = (double)(size >> 16) * (size & 0xFFFF) / 1e6 - 1920 * 1080 / 1e6;
+    int want = over > 0 ? (int)(over * YM_BUDGET_PER_MPIXEL) / 64 * 64 : 0, was = more;
+    int room = (int)(vk_free_memory() >> 20), used = *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10;
+    if (more > want) more = want;
+    low = room < 512 ? low + 1 : 0;
+    // (three seconds of it: at a change of scene the old one's images are there beside the new for a moment)
+    if (more && low >= 3) {  // (from what they really take)
+        int least = (used < YM_BUDGET + more ? used : YM_BUDGET + more) - YM_BUDGET - (512 - room);
+        more = least > 0 ? least / 64 * 64 : 0;
+    }
+    else if (more < want && room > 1024) more = (more + room - 1024 < want ? more + room - 1024 : want) / 64 * 64;
+    if (more != was) LOG("[yoshi] textures' budget: %d MB (%d MB in use, %d MB of the GPU's memory free)\n", YM_BUDGET + more, used, room);
+    return YM_BUDGET + more;
+}
 static void ym_settings(Cpu *c) {
     static YmVar dof = {"r.DepthOfFieldQuality"}, bloom = {"r.BloomQuality"}, tone = {"r.Tonemapper.Quality"},
                  sharpen = {"r.Tonemapper.Sharpen"}, dyn = {"r.DynamicResolution.Quality"}, screen = {"r.ScreenPercentage"},
                  shadow = {"r.ShadowQuality"}, shadow_max = {"r.Shadow.MaxResolution"}, shadow_csm = {"r.Shadow.MaxCSMResolution"},
                  shadow_px = {"r.Shadow.TexelsPerPixel"}, shadow_spot = {"r.Shadow.TexelsPerPixelSpotlight"},
                  shadow_point = {"r.Shadow.TexelsPerPixelPointlight"}, aa = {"r.PostProcessAAQuality"},
-                 blur = {"r.MotionBlurQuality"};  // (0 none .. 4; the game's is 1. How long the trail is, the scene says)
+                 textures = {"r.Streaming.PoolSize"}, blur = {"r.MotionBlurQuality"};  // (0 none .. 4; the game's is 1. How long the trail is, the scene says)
     static const float amounts[] = {0, 0.5f, 1, 2};
     static const float filters[] = {0, 1, 0, 2, 5};  // (YSHADOW_*)
     int sh = g_settings.yoshi_shadows;
     bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
     ym_var(c, &dof, g_settings.background_blur == BBLUR_OFF, 0);
     ym_var(c, &bloom, !g_settings.glow, 0);
+    int budget = ym_texture_budget();
+    ym_var(c, &textures, budget != YM_BUDGET, (float)budget);
     ym_var(c, &blur, g_settings.motion_blur != MBLUR_GAME, g_settings.motion_blur == MBLUR_HIGH ? 4 : 0);
     ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
     ym_var(c, &tone, !g_settings.vignette, 1);
