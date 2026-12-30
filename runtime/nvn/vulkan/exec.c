@@ -9881,6 +9881,14 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
         NvnTexEntry *e = &((NvnTexEntry *)st.tpool->entries)[tic];
         // (frame interpolation: the frame's entry - the game rewrites the pool while replays run)
         if (g_interp_log && stage < 2) e = (NvnTexEntry *)interp_texentry(stage, i, e, sizeof *e);
+        NvnTexEntry stencil;
+        if (e->tex && e->tex->ds_mode == 1) {  // (a stencil: read from the texture that is drawn into)
+            stencil = *e;
+            stencil.tex = vk_stencil_owner(e->tex);
+            if (!stencil.has_view) memset(&stencil.view, 0, sizeof stencil.view), stencil.has_view = true;
+            if (!(stencil.view.setmask & 16)) stencil.view.setmask |= 16, stencil.view.ds_mode = 1;
+            e = &stencil;
+        }
         if (e->tex) {
             sampled_texture = e->tex;
             read_fmt = e->has_view && (e->view.setmask & 4) ? e->view.format : e->tex->format;

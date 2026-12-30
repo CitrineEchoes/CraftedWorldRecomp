@@ -99,6 +99,8 @@ typedef struct {
     bool bloom_smooth;  // (the HDR composite, key->glow_comp: its 2D inputs read through bloomUp, steered per input)
     bool comp_hdr;      // (the same composite: its body a function, comp_, run by an HDR / grading main - see comp_main)
     bool far_smooth;    // (the distant-view panorama: RGBM texels decoded before a B-spline enlargement, farSample)
+    bool stencil_fetch; // (Yoshi: the outline of what an egg is aimed at: its texel fetches read a stencil, whole numbers)
+    uint64_t int_tex;   // (the texture slots those fetches read: usampler2D)
     bool hud_smooth;    // (a layout's draw, key->hud_filter: enlarged textures through hudSample)
     bool glsl;               // emit Vulkan GLSL: dialect-specific constructs here, the rest via glsl_rewrite()
     bool uses_gmem_store;    // STG present: the gmem buffer is not readonly
@@ -704,8 +706,8 @@ static void emit_surface(Ctx *c, uint64_t w, int access) {
 
 // Write texture results: component mask selects which of r,g,b,a go to consecutive registers.
 static void write_tex_result(Ctx *c, int slot, const char *call, uint32_t mask, int d0, int d1, bool texs, bool f16) {
-    sp(&c->body, "    { float4 t = %s;\n", call);
-    (void)slot;
+    bool whole = !f16 && slot < 64 && (c->int_tex >> slot & 1);
+    sp(&c->body, whole ? "    { uvec4 t = %s;\n" : "    { float4 t = %s;\n", call);
     if (f16) {
         // TEXS/TLDS .F16: components (in mask order) packed as half pairs into d0 (lo, hi) and d1 (lo, hi)
         int comps[4], n = 0;
@@ -729,7 +731,7 @@ static void write_tex_result(Ctx *c, int slot, const char *call, uint32_t mask, 
     for (int comp = 0; comp < 4; comp++) {
         if (!(mask & (1u << comp))) continue;
         int r = regs[n++];
-        if (r != RZ) { c->reg_used[r] = 1; sp(&c->body, "      r%d = as_type<uint>(t[%d]);\n", r, comp); }
+        if (r != RZ) { c->reg_used[r] = 1; sp(&c->body, whole ? "      r%d = t[%d];\n" : "      r%d = as_type<uint>(t[%d]);\n", r, comp); }
     }
     sp(&c->body, "    }\n");
 }
@@ -934,6 +936,7 @@ static void emit_texs(Ctx *c, uint64_t w, bool fetch) {
     if (c->glsl) {
         char gcall[4096];
         if (!glsl_texs(c, w, fetch, &slot, gcall, A, A1, Bv, B1)) return;
+        if (c->stencil_fetch && fetch && slot < 64 && c->info->tex[slot].type == TEXTYPE_2D) c->int_tex |= 1ull << slot;
         write_tex_result(c, slot, gcall, mask, d0, d1, true, !bits(w, 59, 1));
         return;
     }
@@ -2971,7 +2974,8 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     }
     for (int i = 0; i < info->ntex; i++) {
         ShaderTexture *t = &info->tex[i];
-        sp(&s, "layout(set = %d, binding = %d) uniform %s t%d;\n", set, 32 + i, glsl_sampler_type(t), i);
+        sp(&s, "layout(set = %d, binding = %d) uniform %s t%d;\n", set, 32 + i,
+           i < 64 && (c->int_tex >> i & 1) ? "usampler2D" : glsl_sampler_type(t), i);
         if (i < 64 && (c->tbuf_mask >> i & 1) && t->type == TEXTYPE_1D && !t->shadow) {
             // a buffer texture (TBuf row: gmem word index, 1 << 31, texel bytes, texels): its 32-bit words from guest
             // memory; else the image as before
@@ -3509,6 +3513,7 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
             }
             c->bokeh = blur_merge() && hash == 0xca59f79dc63e44f3ull;  // (Yoshi 1.0.1: blur_shape)
             c->light = unlit_exit_for(hash);
+            c->stencil_fetch = hash == 0x318d660c474d8a5cull;  // (Yoshi 1.0.1: PP_OutlineCustomDepthOcclusionSimple)
             c->far_smooth = hash == 0x5e59c94e801f4d6cull;  // the distant view's G-buffer shader: 1.4.1
         }
         c->hud_smooth = c->glsl && key->hud_filter;

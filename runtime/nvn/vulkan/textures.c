@@ -1551,6 +1551,22 @@ VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, const Shader
     return vk_image_view(b, type, vf, level, 1, 0, 1, IDENTITY, VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
+// A depth texture's stencil is read through a second texture in the same memory, made with NVN's depth-stencil mode 1
+// (Unreal's CustomStencil): the picture is in the one the game draws into, not in an image of its own. (Yoshi: the outline
+// of what an egg is aimed at was missing, owner 2026-12-29)
+NvnTexture *vk_stencil_owner(NvnTexture *t) {
+    if (t->ds_mode != 1 || !renderer_format_has_stencil(t->format)) return t;
+    NvnTexture *any = NULL;
+    for (int i = 0; i < g_nlive; i++) {
+        NvnTexture *o = g_live[i];
+        if (o == t || o->addr != t->addr || o->ds_mode == 1 || o->format != t->format || o->width != t->width || o->height != t->height ||
+            o->samples != t->samples || !o->backend) continue;
+        if (((TexBackend *)o->backend)->gpu_owned) return o;
+        any = o;
+    }
+    return any ? any : t;
+}
+
 // render: attachment view (one level, one layer). Otherwise a sampled view of type want_textype (TEXTYPE_*),
 // with the NVN component swizzle, converting between compatible types the way renderer.m does.
 __thread bool vk_view_layered;  // (render views) a 3D target's view of all its slices: a layered pass (exec.c)
@@ -1593,6 +1609,10 @@ VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool 
     }
     VkImageAspectFlags aspect = b->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : b->aspect;
     VkComponentMapping sw = IDENTITY;
+    if ((v && (v->setmask & 16) ? v->ds_mode : t->ds_mode) == 1 && (b->aspect & VK_IMAGE_ASPECT_STENCIL_BIT)) {
+        aspect = VK_IMAGE_ASPECT_STENCIL_BIT;  // (the Switch gives it in green, Vulkan in red: in all of them)
+        sw = (VkComponentMapping){VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R};
+    }
     if (!(b->aspect & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) && b->samples == 1) {
         const uint8_t *s = v && (v->setmask & 8) ? v->swizzle : t->swizzle;
         uint8_t c[4];
