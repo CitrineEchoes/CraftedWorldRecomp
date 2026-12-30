@@ -1459,20 +1459,6 @@ static int language_resolved(void) {
 // Display's last sections: the FPS counter and the performance overlay (owner 2026-12-24: from Performance, a tab that is gone;
 // its shaders are on the Game page)
 static void overlay_rows(void) {
-#ifdef _WIN32
-    opt_section("Optimizations");
-    {   // NVIDIA Reflex (sl_glue.cpp): the CPU waits just before a frame instead of queuing ahead - less input delay
-        static const char *lln[] = {"Off", "On", "On + Boost"};
-        bool nv = vk_gpu_is_nvidia();
-        if (!nv) opt_disable_next();
-        opt_next_notice(nv ? "Applies the next time the game starts." : "NVIDIA graphics cards only: not available with this one.");
-        opt_choice("Low latency (NVIDIA Reflex)", &g_settings.low_latency, lln, 3, 0,
-                   nv ? "Less delay between your input and the picture: the game starts each frame as late as it can "
-                        "instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame "
-                        "generation. Applies the next time the game starts."
-                      : "NVIDIA graphics cards only: not available with this one.");
-    }
-#endif
     opt_section("Frame rate counter");
     opt_toggle("Show FPS", &g_settings.show_fps, false, "Shows the frame rate in the top right corner.");
     opt_section("Performance overlay");

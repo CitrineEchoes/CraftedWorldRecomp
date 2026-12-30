@@ -8,6 +8,10 @@ void vk_dlss_probe_instance(const char **ext, uint32_t *count, uint32_t capacity
 void vk_dlss_probe_device(const VkExtensionProperties *have, uint32_t available,
                           const char **ext, uint32_t *count, uint32_t capacity);
 void vk_dlss_probe_run(void);
+// The vendors' runtimes (DLSS, FSR 3 / 4, XeSS, frame generation, Reflex): not offered and not shipped - the game's motion
+// vectors aren't handed over - so nothing of them is looked for or loaded, whatever settings.ini has.
+// RECOMP_VENDOR_UPSCALERS=1 (development): as before, with their DLLs next to the program (tools/fetch_upscalers.sh).
+bool vk_vendor_upscalers(void);
 bool vk_temporal_enabled(void);
 double vk_temporal_scale(void);
 void vk_dlss_queue_camera(const DlssCamera *camera);

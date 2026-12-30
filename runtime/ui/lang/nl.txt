@@ -149,11 +149,7 @@ Show hardware names ||| Hardwarenamen tonen
 The names of the graphics card and the processor. ||| De namen van de videokaart en de processor.
 Show upscaler and resolution ||| Opschaling en resolutie tonen
 The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| De gebruikte opschaling en anti-aliasing, en de interne resolutie van het spel naast de grootte op het scherm.
-Optimizations ||| Optimalisaties
-On + Boost ||| Aan + Boost
-Low latency (NVIDIA Reflex) ||| Lage latentie (NVIDIA Reflex)
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Minder vertraging tussen je invoer en het beeld: het spel begint elk beeld zo laat mogelijk in plaats van er meerdere klaar te zetten. Boost houdt ook de kloksnelheid van de videokaart hoog. Altijd aan met de beeldgeneratie van DLSS. Gaat in als het spel opnieuw start.
-NVIDIA graphics cards only: not available with this one. ||| Alleen voor NVIDIA-kaarten: niet beschikbaar met deze.
 Shaders ||| Shaders
 No ||| Nee
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Ja: de shaders van het spel en de toestanden die tijdens het spelen zijn bewaard, worden bij de volgende start gecompileerd (een venster toont de voortgang; enkele minuten). Nuttig na een update van het stuurprogramma of na een bezoek aan nieuwe gebieden. Nee: niets extra bij het starten.

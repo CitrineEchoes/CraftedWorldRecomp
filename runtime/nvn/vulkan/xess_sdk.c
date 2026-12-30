@@ -1,6 +1,7 @@
 // Optional Intel XeSS Vulkan integration. Official MIT API headers are vendored;
 // Intel's unmodified signed runtime is staged separately with its licence.
 #include "xess_sdk.h"
+#include "dlss_probe.h"
 #ifdef _WIN32
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -39,6 +40,7 @@ static atomic_bool ready;
 bool vk_xess_available(void) { return atomic_load_explicit(&ready, memory_order_relaxed); }
 
 static bool load_library(void) {
+    if (!vk_vendor_upscalers()) return false;
     if (xs.tried) return xs.library != NULL;
     xs.tried = true;
     wchar_t path[2048];

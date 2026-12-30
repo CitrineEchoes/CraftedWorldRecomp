@@ -1,5 +1,6 @@
 // AMD's official Vulkan runtime, loaded optionally. SDK headers: third_party/fsr3_sdk.
 #include "fsr3_sdk.h"
+#include "dlss_probe.h"
 #ifdef _WIN32
 #include <math.h>
 #include <stdio.h>
@@ -34,6 +35,7 @@ bool vk_fsr3_available(void) { return atomic_load_explicit(&ready[0], memory_ord
 bool vk_fsr4_available(void) { return atomic_load_explicit(&ready[1], memory_order_relaxed); }
 
 void vk_fsr3_init(void) {
+    if (!vk_vendor_upscalers()) return;
     wchar_t path[2048];
     DWORD len = GetModuleFileNameW(NULL, path, sizeof path / sizeof *path);
     if (!len || len >= sizeof path / sizeof *path) return;

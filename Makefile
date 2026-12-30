@@ -543,7 +543,6 @@ dist:
 	@[ -f build/deps-win/lib/libavcodec.dll.a ] || { echo "make deps-windows first (LGPL FFmpeg)"; exit 1; }
 	@[ -d build/helper/recompgen ] || { echo "make gen-helper first (the game code generator)"; exit 1; }
 	@[ -x $(ZIG_DIR)/zig.exe ] || { echo "tools/fetch_zig.sh first (the compiler)"; exit 1; }
-	@[ -f build/upscalers/libxess.dll ] || { echo "tools/fetch_upscalers.sh first (DLSS, FSR, XeSS runtimes)"; exit 1; }
 	@[ -f build/renhdrum/renhdrum.dll ] || { echo "tools/fetch_renhdrum.sh first (RenHDrum: the controllers' HD rumble)"; exit 1; }
 	$(MAKE) B=$(WIN_B) DEPS=$(CURDIR)/build/deps-win $(WIN_B)/$(APP_EXE).exe
 	! nm $(WIN_B)/$(APP_EXE).exe | grep ' f_70' >/dev/null  # (no game code inside)
@@ -564,7 +563,7 @@ dist:
 	mkdir -p "$(DIST)/prompts" && cp runtime/ui/prompts/* "$(DIST)/prompts/"  # (the menu's button prompts, Kenney CC0: menu.mm)
 	mkdir -p "$(DIST)/fsr2" && cp third_party/fsr2/shaders/* third_party/fsr2/LICENSE.txt "$(DIST)/fsr2/"  # (FSR 2: runtime/nvn/vulkan/fsr2.c)
 	for f in data/pipeline-seed.bin.zst data/pipeline-seed-mesa.bin.zst data/shader-variants.bin data/shader-fills.bin; do [ ! -f "$$f" ] || cp "$$f" "$(DIST)/"; done  # (the pipeline seed: tools/make_pipeline_seed.py)
-	cp build/upscalers/*.dll "$(DIST)/"  # (loaded only when chosen in the menu)
+	cp recomplauncher.json "$(DIST)/"  # (RecompLauncher sets the game up and starts it with this; also in the AppImage)
 	cp build/renhdrum/renhdrum.dll "$(DIST)/"  # (RenHDrum: a DualSense's HD rumble, Xbox rumble - runtime/hle/renhdrum.c; as the AppImage)
 	mkdir -p "$(DIST)/licenses/renhdrum" && cp third_party/renhdrum/LICENSE-MIT third_party/renhdrum/LICENSE-APACHE third_party/renhdrum/NOTICE "$(DIST)/licenses/renhdrum/"
 	ZIG_DIR=$(ZIG_DIR) tools/dist_licenses.sh "$(DIST)"  # (every shipped component's licence and source: licenses/README.txt)
@@ -580,3 +579,4 @@ dist:
 
 build/test_shaders: tools/test_shaders.m runtime/nvn/maxwell/translate.c runtime/nvn/maxwell/shader.h
 	$(CLANG) -O1 -fobjc-arc -framework Metal -framework Foundation -o $@ tools/test_shaders.m runtime/nvn/maxwell/translate.c
+	! ls "$(DIST)" | grep -iE 'xess|nvngx|fidelityfx|^sl\.|nvlowlatency'  # (143 MB of the vendors' upscalers the game doesn't use: shipped until 0.1.2)

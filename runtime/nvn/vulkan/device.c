@@ -149,7 +149,7 @@ static void create_instance(void) {
     // (asked only when Streamline would be set up: sl_glue.cpp vk_sl_init's own condition - DLSS frame generation or Reflex)
     const char *sl_env = getenv("RECOMP_SL");
     bool sl_wanted = sl_env && *sl_env ? atoi(sl_env) != 0 : g_settings.frame_gen == FG_DLSS || g_settings.low_latency != 0;
-    if (plat_configure_mode()) sl_wanted = false;  // (the configuration program draws no game frames)
+    if (plat_configure_mode() || !vk_vendor_upscalers()) sl_wanted = false;  // (the configuration program draws no game frames)
     if (!g_vk.headless && sl_wanted && chosen_gpu_is_nvidia() && vk_sl_init()) {  // (NVIDIA Streamline: its proxy sets up what DLSS-G / Reflex need)
         PFN_vkCreateInstance p = (PFN_vkCreateInstance)vk_sl_instance_proc(VK_NULL_HANDLE, "vkCreateInstance");
         if (p) create = p;

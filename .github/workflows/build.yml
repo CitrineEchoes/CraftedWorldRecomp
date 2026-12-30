@@ -65,8 +65,6 @@ jobs:
         run: make gen-helper PY312=python
       - name: Compiler for the setup (tools/fetch_zig.sh)
         run: tools/fetch_zig.sh
-      - name: Upscaler runtimes (tools/fetch_upscalers.sh)
-        run: tools/fetch_upscalers.sh
       - name: RenHDrum, the controllers' HD rumble (tools/fetch_renhdrum.sh)
         run: bash tools/fetch_renhdrum.sh
       - name: Package (make dist)

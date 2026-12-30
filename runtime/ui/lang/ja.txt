@@ -149,11 +149,7 @@ Show hardware names ||| ハードウェア名を表示
 The names of the graphics card and the processor. ||| グラフィックカードとプロセッサの名前です。
 Show upscaler and resolution ||| アップスケールと解像度を表示
 The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| 使用中のアップスケールとアンチエイリアス、内部解像度と画面上のサイズです。
-Optimizations ||| 最適化
-On + Boost ||| オン + Boost
-Low latency (NVIDIA Reflex) ||| 低遅延 (NVIDIA Reflex)
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| 入力から画面までの遅れを減らします。フレームをため込まず、できるだけ遅く始めます。BoostはGPUのクロックも高く保ちます。DLSSのフレーム生成では常にオンです。ゲームを次に起動したときに反映されます。
-NVIDIA graphics cards only: not available with this one. ||| NVIDIAのグラフィックカード専用です。このカードでは使えません。
 Shaders ||| シェーダー
 No ||| いいえ
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| はい: ゲームのシェーダーと、プレイ中に記録した状態を、次の起動時にコンパイルします(進み具合がウィンドウに出ます。数分かかります)。ドライバーの更新後や、新しいエリアに行ったあとに使ってください。いいえ: 起動時に何も追加しません。

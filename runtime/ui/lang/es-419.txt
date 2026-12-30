@@ -149,11 +149,7 @@ Show hardware names ||| Mostrar nombres del equipo
 The names of the graphics card and the processor. ||| Los nombres de la tarjeta gráfica y del procesador.
 Show upscaler and resolution ||| Mostrar escalador y resolución
 The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| El escalador y el suavizado de bordes en uso, y la resolución interna del juego junto a su tamaño en pantalla.
-Optimizations ||| Optimizaciones
-On + Boost ||| Activado + Boost
-Low latency (NVIDIA Reflex) ||| Baja latencia (NVIDIA Reflex)
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Menos retardo entre lo que pulsas y la imagen: el juego empieza cada fotograma lo más tarde posible en vez de poner varios en cola. Boost, además, mantiene alta la velocidad de la gráfica. Siempre activado con la generación de fotogramas de DLSS. Se aplica la próxima vez que se inicie el juego.
-NVIDIA graphics cards only: not available with this one. ||| Solo para tarjetas NVIDIA: no disponible con esta.
 Shaders ||| Shaders
 No ||| No
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Sí: los shaders del juego y los estados guardados mientras juegas se compilan la próxima vez que se inicie (una ventana muestra el progreso; unos minutos). Úsalo tras actualizar el controlador de la gráfica o visitar zonas nuevas. No: nada extra al iniciar.

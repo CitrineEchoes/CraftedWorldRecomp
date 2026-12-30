@@ -31,8 +31,6 @@ static const OptionNote k_option_notes[] = {
      "Off on a fast PC (the default). When you need more FPS: AMD FSR 1 for a sharper picture, Mitchell-Netravali for a softer one."},
     {"Frame generation", "Adds a made-up frame between each two real ones, for smoother motion.",
      "Off (the default). Only with a 120 Hz or faster screen, at 60 FPS."},
-    {"Low latency (NVIDIA Reflex)", "Shortens the delay between pressing a button and seeing it (NVIDIA cards).",
-     "Off (the default). On if you want the lowest input delay."},
     {"FSR 2 mode", "How much lower the game renders before the picture is rebuilt.", "Quality."},
     {"FSR 3.1 mode", "How much lower the game renders before the picture is rebuilt.", "Quality."},
     {"FSR 4 mode", "How much lower the game renders before the picture is rebuilt.", "Quality."},
