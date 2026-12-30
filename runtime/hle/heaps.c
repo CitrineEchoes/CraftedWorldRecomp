@@ -239,18 +239,23 @@ static uint64_t ov_free(uint64_t self, uint64_t p, uint64_t lr) {  // (the freed
 // (200 % of 3440x1440 and of 4K: the game closed itself on leaving the title, a user's report 2026-12-29). What the game
 // gives back goes back to the system, or a PC would keep the largest it ever had. With no room left the game would end
 // itself without a word: it stops with our error window instead.
+// The large blocks for images go outside from the start (yoshi_gpu_memory below): at 200 % they filled the heap, and tables
+// the shaders read by address fell outside, where they can't (2026-12-30).
 // RECOMP_EXTRA_HEAP=0: as on the console. RECOMP_EXTRA_MAX=<MB> (tests): less room.
 #define GPU_CODE_LO 0x70027d0000ull
 #define GPU_CODE_HI 0x7002810000ull
 #define EXTRA_PAGE 0x10000ull
 #define EXTRA_PAGES (uint32_t)(EXTRA_SIZE / EXTRA_PAGE)
 #define EXTRA_MIN (256ull << 10)  // blocks from this size on
+#define EXTRA_IMAGES 2
 #define EXTRA_GIVE_BACK (4ull << 20)  // from this size on they go back to the system (the small ones come and go)
+#define IMAGES_OUTSIDE (16ull << 20)
 static uint64_t g_big_heap;
 static uint32_t *g_extra_len;      // a block's pages, at its first one
-static uint8_t *g_extra_used;
+static uint8_t *g_extra_used;      // (EXTRA_IMAGES at the first page of a block only images may use)
 static uint64_t g_extra_bytes, g_extra_most;
 static pthread_mutex_t g_extra_lock = PTHREAD_MUTEX_INITIALIZER;
+static __thread bool t_image_block;  // (yoshi_gpu_memory is making a block for images)
 static bool extra_has(uint64_t p) { return p >= EXTRA_BASE && p < EXTRA_BASE + EXTRA_SIZE; }
 static uint64_t extra_size_of(uint64_t p) {
     pthread_mutex_lock(&g_extra_lock);
@@ -276,6 +281,7 @@ static uint64_t extra_alloc(uint64_t size, uint64_t align) {
         while (k < need && !g_extra_used[i + k]) k++;
         if (k == need) {
             memset(g_extra_used + i, 1, need);
+            if (t_image_block) g_extra_used[i] = EXTRA_IMAGES;
             g_extra_len[i] = need, at = EXTRA_BASE + i * EXTRA_PAGE;
             g_extra_bytes += need * EXTRA_PAGE;
             if (g_extra_bytes > g_extra_most) g_extra_most = g_extra_bytes;
@@ -368,10 +374,64 @@ static bool extra_wanted(Cpu *c, uint64_t self, uint64_t size) {
     static uint64_t min;  // (RECOMP_EXTRA_MIN=<KB>)
     if (!min) min = getenv("RECOMP_EXTRA_MIN") ? strtoull(getenv("RECOMP_EXTRA_MIN"), NULL, 10) << 10 : EXTRA_MIN;
     if (size < min || !extra_on(self)) return false;
+    if (t_image_block) return size > IMAGES_OUTSIDE;
     bool gpu = for_gpu(c);
     return !gpu_size(size, gpu) && !gpu;
 }
 uint64_t heaps_extra_bytes(void) { return g_extra_bytes; }
+// The engine's graphics memory (its NVN module's f_70027fb2c0: pool, size, alignment, kind -> a piece of a block of the
+// pool's, the first with room, or of a new one). Images and the tables its shaders read share the blocks. The same here,
+// but an image of over 16 MB goes in a block outside the game's heap, and tables never do in one of those: the GPU draws
+// images from memory of its own, the tables it reads from the heap. Over 16 MB because the engine keeps smaller blocks
+// given back and hands them out again to whoever asks for that size (f_7000adf3dc). RECOMP_IMAGES_OUTSIDE=0: as the engine's.
+#define YM_MUTEX_TRY 0x7003237408ull
+#define YM_MUTEX_LOCK 0x7003237418ull
+#define YM_MUTEX_UNLOCK 0x7003237428ull
+#define YM_NEW_BLOCK 0x7002802b8cull  // (pool, size) -> block; its memory: +0x50 -> +0x108
+#define YM_PIECE 0x7002802ebcull      // (block, size, alignment, the pool's smallest piece, kind) -> piece
+#define GM(type, p, off) (*(type *)(uintptr_t)((p) + (off)))
+static bool image_block(uint64_t block) {
+    uint64_t made = GM(uint64_t, block, 0x50), p = made ? GM(uint64_t, made, 0x108) : 0;
+    return extra_has(p) && g_extra_used && g_extra_used[(p - EXTRA_BASE) / EXTRA_PAGE] == EXTRA_IMAGES;
+}
+void yoshi_gpu_memory(Cpu *c, GuestFn original) {
+    static int on = -1;
+    if (on < 0) on = !getenv("RECOMP_IMAGES_OUTSIDE") || atoi(getenv("RECOMP_IMAGES_OUTSIDE"));
+    if (!on || !extra_on(g_big_heap)) { original(c); return; }
+    Cpu keep = *c;
+    uint64_t pool = c->x[0], lock = pool + 0xc8, piece = 0;
+    uint32_t size = (uint32_t)c->x[1], align = (uint32_t)c->x[2], least = GM(uint32_t, pool, 0x28), kind = (uint32_t)c->x[3];
+    if (align < least) align = least;
+    uint32_t whole = (size + align - 1) & -align;
+    bool image = kind >= 3 && kind <= 5, large = image && whole > IMAGES_OUTSIDE;
+    c->x[0] = lock, guest_call(c, YM_MUTEX_TRY);
+    if (!(c->x[0] & 1)) c->x[0] = lock, guest_call(c, YM_MUTEX_LOCK);
+    GM(uint64_t, pool, 8) += size, GM(uint64_t, pool, 0x10) += whole - size;
+    GM(uint64_t, pool, 0x18)++, GM(uint64_t, pool, 0x20)++;
+    uint64_t block = 0, list = GM(uint64_t, pool, 0xb0);
+    int count = GM(int, pool, 0xb8);
+    for (int i = 0; i < count && !block; i++) {
+        uint64_t b = GM(uint64_t, list, 8ull * i);
+        if (!b || (image ? large && !image_block(b) : image_block(b))) continue;
+        for (uint64_t room = GM(uint64_t, b, 0x40); room; room = GM(uint64_t, room, 8)) {
+            uint32_t at = GM(uint32_t, room, 0);
+            if ((uint64_t)(((at + align - 1) & -align) - at) + whole <= GM(uint32_t, room, 4)) { block = b; break; }
+        }
+    }
+    if (!block) {
+        t_image_block = large;
+        c->x[0] = pool, c->x[1] = whole, guest_call(c, YM_NEW_BLOCK);
+        t_image_block = false;
+        block = c->x[0];
+    }
+    if (block) {
+        c->x[0] = block, c->x[1] = whole, c->x[2] = align, c->x[3] = least, c->x[4] = kind;
+        guest_call(c, YM_PIECE), piece = c->x[0];
+    }
+    c->x[0] = lock, guest_call(c, YM_MUTEX_UNLOCK);
+    *c = keep;
+    c->x[0] = piece;
+}
 static void extra_full(uint64_t size) {
     FATAL("the game's memory is full: %llu MB more asked for, %llu MB in use outside its heap, %llu MB of RAM free\n",
           (unsigned long long)(size >> 20), (unsigned long long)(g_extra_bytes >> 20), (unsigned long long)(plat_available_ram() >> 20));

@@ -339,6 +339,9 @@ void vk_collect_dead(void) {
 
 static __thread bool t_prefetch;  // (vk_tex_prefetch, below) uploading ahead of a first use
 static void count_image(TexBackend *b);  // (the menu's memory estimates: below)
+static int g_in_ram;  // images in the PC's memory because the card was full (vk_tex_back_to_card)
+static bool card_memory(void);
+static bool in_pc_memory(VmaAllocation mem);
 // The same format with / without sRGB; itself if there is none
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {
@@ -638,11 +641,50 @@ static void count_image(TexBackend *b) {
     VmaAllocationInfo info;
     vmaGetAllocationInfo(g_vk.vma, b->mem, &info);
     b->mem_bytes = info.size;
+    if (card_memory() && in_pc_memory(b->mem)) b->in_ram = true, g_in_ram++;
     b->mem_kind = b->shadow ? 1 : b->scalable ? 0 : 2;
     atomic_fetch_add(&g_tex_bytes[b->mem_kind], (int64_t)b->mem_bytes);
 }
 
+// ---- out of the PC's memory again
+// At a change of scene the game makes the new one's targets two frames before it lets go of the old one's. When both don't
+// fit, the allocator puts what is left over in the PC's memory, and there it stayed with the card half empty: 1.1 GB at 4K at 200 %
+// on an 8 GB card, every use of it a trip over PCIe (2026-12-30). Now it moves to the card once there is room. Cards with
+// memory of their own only. RECOMP_BACK_TO_CARD=0: off.
+static bool card_memory(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BACK_TO_CARD");
+        on = (!e || atoi(e)) && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && vk_tex_memory_usage() != VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    }
+    return on;
+}
+static bool in_pc_memory(VmaAllocation mem) {
+    VkMemoryPropertyFlags f = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    if (mem) vmaGetAllocationMemoryProperties(g_vk.vma, mem, &f);
+    return !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+}
+static bool card_has_room(uint64_t bytes) {  // (and 256 MB to spare: what moves mustn't push the next thing out)
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(g_vk.vma, &mp);
+    VmaBudget bud[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(g_vk.vma, bud);
+    int h = -1;
+    for (uint32_t i = 0; i < mp->memoryHeapCount; i++)
+        if ((mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (h < 0 || mp->memoryHeaps[i].size > mp->memoryHeaps[h].size)) h = (int)i;
+    return h >= 0 && bud[h].usage + bytes + (256ull << 20) <= bud[h].budget;
+}
+#define BACK_RETRY 120  // presents before the next try, when what was made again landed in the PC's memory once more
+bool vk_back_to_card(VmaAllocation mem, uint64_t bytes, uint64_t *retry) {
+    if (!mem || !card_memory() || !in_pc_memory(mem)) return false;
+    uint64_t now = renderer_present_count();
+    if (now < *retry || !card_has_room(bytes)) return false;
+    *retry = now + BACK_RETRY;
+    return true;
+}
+
 static void destroy_image(TexBackend *b) {
+    if (b->in_ram) b->in_ram = false, g_in_ram--;
     if (b->mem && b->mem_bytes) atomic_fetch_sub(&g_tex_bytes[b->mem_kind], (int64_t)b->mem_bytes);
     b->mem_bytes = 0;
     views_forget(b);
@@ -774,6 +816,49 @@ static TexBackend *tex_backend(NvnTexture *t) {
     t->backend = b;
     live_add(t, b);
     return b;
+}
+
+// After a present (device.c backend_present, the render lock held): some of the images in the PC's memory, the largest first, made again on
+// the card with what they hold. What was recorded so far is submitted before, as the copies go in front of what is recorded next.
+void vk_tex_back_to_card(void) {
+    static uint64_t retry;
+    if (!g_in_ram || !card_memory() || renderer_present_count() < retry) return;
+    uint64_t moved = 0;
+    int n = 0;
+    while (g_in_ram && n < 32 && moved < (256ull << 20)) {
+        NvnTexture *t = NULL;
+        uint64_t size = 0;
+        for (int i = 0; i < g_nlive; i++) {
+            TexBackend *b = g_live[i]->backend;
+            if (b && b->in_ram && b->mem_bytes > size && card_has_room(b->mem_bytes)) t = g_live[i], size = b->mem_bytes;
+        }
+        if (!t) break;
+        TexBackend *b = t->backend;
+        if (b->scalable && (b->sx != tex_factor(b, t, false) || b->sy != tex_factor(b, t, true))) break;  // (about to be made again anyway)
+        if (!n) vk_submit_extra(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
+        VkImage old = b->image;
+        TexBackend was = *b;
+        destroy_image(b);
+        create_image(t, b);
+        if (b->format == was.format && b->width == was.width && b->height == was.height && b->depth == was.depth && b->layers == was.layers &&
+            b->levels == was.levels && b->samples == was.samples && b->aspect == was.aspect) {
+            VkCommandBuffer cb = vk_upload_cmd();
+            VkImageCopy c[16];
+            uint32_t lv = 0;
+            for (; lv < b->levels && lv < 16; lv++)
+                c[lv] = (VkImageCopy){.srcSubresource = {b->aspect, lv, 0, b->layers}, .dstSubresource = {b->aspect, lv, 0, b->layers},
+                                      .extent = {level_w(b, lv), level_h(b, lv), b->depth >> lv ? b->depth >> lv : 1}};
+            vk_full_barrier(cb);
+            vkCmdCopyImage(cb, old, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, lv, c);
+            vk_full_barrier(cb);
+        } else if (!b->gpu_owned && b->uploaded) b->uploaded = false, b->checked_frame = 0;
+        n++, moved += size;
+        if (b->in_ram) { retry = renderer_present_count() + BACK_RETRY; break; }
+    }
+    if (!n) return;
+    static int nlog;
+    if (nlog++ < 20) LOG("[vk] back on the card: %d images, %llu MB; %d still in the PC's memory (frame %llu)\n", n, (unsigned long long)(moved >> 20),
+                         g_in_ram, (unsigned long long)renderer_present_count());
 }
 
 static void twin_forget(NvnTexture *t);

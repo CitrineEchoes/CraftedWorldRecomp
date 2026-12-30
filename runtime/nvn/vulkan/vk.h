@@ -120,6 +120,7 @@ VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout);
 typedef struct TexBackend {
     VkImage image;
     VmaAllocation mem;
+    bool in_ram;            // the card was full: it is in the PC's memory until there is room (textures.c vk_tex_back_to_card)
     VkFormat format;
     VkFormat guest_format;  // the format of the game's bytes when the image stores another (textures.c "Banding": half
                             // floats for its RGB10A2 screen targets): uploads and readbacks convert through a blit. 0: format
@@ -162,6 +163,9 @@ bool vk_deband(void);  // smooth gradients (textures.c "Banding"): the menu's se
 bool vk_hdr_picture(void);  // HDR output: the game's picture kept above white to the window (textures.c)
 VmaMemoryUsage vk_tex_memory_usage(void);  // the game's textures: GPU memory, or the system's (small-heap iGPUs: textures.c)
 void vk_tex_memory(uint64_t out[3]);  // the game's textures' bytes: [0] internal-resolution targets, [1] shadow maps, [2] rest
+// A buffer or image meant for the card's memory that landed in the PC's (the card was full), and the card has room now: make it
+// again. retry: the caller's, 0 at first.
+bool vk_back_to_card(VmaAllocation mem, uint64_t bytes, uint64_t *retry);
 VkFormat vk_format(uint32_t nvn_format);
 bool vk_format_alpha_one(uint32_t nvn_format);
 // View of t (optionally through an NVN texture view) for rendering or sampling.

@@ -482,6 +482,15 @@ void vk_device_fault_report(void) {
             (unsigned long long)vend[i].vendorFaultData);
 }
 
+static void log_memory(const char *what, uint32_t type, VkDeviceSize size) {
+    VkPhysicalDeviceMemoryProperties pm;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &pm);
+    bool card = pm.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    if (size >= (card ? 64ull : 8ull) << 20)
+        LOG("[vkmem] %s %llu MB of the %s memory (frame %llu)\n", what, (unsigned long long)(size >> 20), card ? "card's" : "PC's", (unsigned long long)renderer_present_count());
+}
+static void VKAPI_PTR log_memory_piece(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *u) { (void)a, (void)m, (void)u; log_memory("took", type, size); }
+static void VKAPI_PTR log_memory_freed(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *u) { (void)a, (void)m, (void)u; log_memory("gave back", type, size); }
 static void create_device(void) {
     uint32_t ne = 0;
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
@@ -739,6 +748,11 @@ static void create_device(void) {
         uint64_t mb = e && *e ? (uint64_t)atoi(e) : settings_low_memory() ? 64 : 0;
         if (mb) ai.preferredLargeHeapBlockSize = mb << 20;
     }
+    // RECOMP_LOG_MEMORY=2: what goes to the PC's memory (a full card's images too: VMA moves on to it without a word) and
+    // big pieces of the card's
+    VmaDeviceMemoryCallbacks said = {.pfnAllocate = log_memory_piece, .pfnFree = log_memory_freed};
+    const char *lm = getenv("RECOMP_LOG_MEMORY");
+    if (lm && atoi(lm) >= 2) ai.pDeviceMemoryCallbacks = &said;
     VK_CHECK(vmaCreateAllocator(&ai, &g_vk.vma));
 
     VkSemaphoreTypeCreateInfo st = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
@@ -2251,7 +2265,7 @@ void backend_present(NvnTexture *t) {
     bool handed = fd.done && fd.frame == total_frames && fd.game_w;
     if (!handed) vk_render_lock();
     backend_present_locked(t, handed);
-    if (!handed) { extern void vk_tex_prefetch(void); vk_tex_prefetch(); }
+    if (!handed) { extern void vk_tex_prefetch(void), vk_tex_back_to_card(void); vk_tex_prefetch(); vk_tex_back_to_card(); }
     if (!handed) vk_astc_gpu_check_run();  // (RECOMP_ASTC_CHECK only)
     if (!handed) vk_render_unlock();
 }

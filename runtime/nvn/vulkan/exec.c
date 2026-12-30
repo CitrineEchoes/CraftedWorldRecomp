@@ -10178,22 +10178,24 @@ static bool gpu_buffer(uint64_t a, uint64_t n) {
 #define SMEM_ONE_MAX (4u << 20)  // (the grid grows with the resolution: over 1 MB at 3200 x 2000, 39 ms a frame - 2026-12-23)
 static VkBuffer smem_buf;
 static VmaAllocation smem_mem;
+static uint64_t smem_size = SMEM_SIZE;  // (more when the light grid's table is over SMEM_ONE_MAX: light_list_begin)
 static VkBufferCopy smem_in[16];  // game memory -> smem_buf
 static bool smem_out[16];         // (written: copied back)
 static struct { VkBuffer buf; uint64_t base; } smem_at[16];  // (the heap's buffer each is copied from, and its start: a window of its own)
 static int smem_n;
 static uint32_t smem_used;
-static struct { VkBuffer buf; VmaAllocation mem; uint64_t size; } llist;  // (the light list's own, larger buffer)
+static struct { VkBuffer buf; VmaAllocation mem; uint64_t size, retry; } llist;  // (the light list's own, larger buffer)
 static NvnTexture *smem_list;  // this dispatch's light list: everything it writes goes through llist
+static NvnTexture *smem_first;  // the light grid's own table beside the list, whatever its size, lights or not
 static VkDescriptorBufferInfo smem_info(void) {
     if (!smem_buf) {
-        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = SMEM_SIZE,
+        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = smem_size,
                                  .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         VK_CHECK(vmaCreateBuffer(g_vk.vma, &bi, &ai, &smem_buf, &smem_mem, NULL));
     }
-    return smem_list ? (VkDescriptorBufferInfo){llist.buf, 0, llist.size} : (VkDescriptorBufferInfo){smem_buf, 0, SMEM_SIZE};
+    return smem_list ? (VkDescriptorBufferInfo){llist.buf, 0, llist.size} : (VkDescriptorBufferInfo){smem_buf, 0, smem_size};
 }
 // The light grid's list of links (64 times the size of the grid's first links: 16 MB at 2560x1600, 33 MB at 4K). With
 // lights on the screen its stores to the PC's memory took 12 ms of a 19 ms frame on an RTX 5060 (the opening, as Kamek
@@ -10202,12 +10204,14 @@ static VkDescriptorBufferInfo smem_info(void) {
 // 11 ms at 4K. The copy costs that in every frame, and without lights the dispatch takes 0.04 ms: only while the list's counter (the
 // 4-byte buffer beside it, as the GPU left it a frame or two ago) says it is used, and half a second after. Not copied
 // in: what the dispatch doesn't write is past the counter or never linked to. Cards with memory of their own only.
+// The grid's table is copied at any size, lights or not, as smaller ones always were: it is over SMEM_ONE_MAX at 4K at 200 %
+// (6.5 MB), and left in the PC's memory it took 230 ms of a 350 ms frame there (2026-12-30).
 // RECOMP_LIGHT_LIST=0: off.
 static void light_list_begin(const ShaderInfo *si) {
     static int on = -1;
     static uint64_t until;
     static struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];
-    smem_list = NULL;
+    smem_list = smem_first = NULL;
     if (on < 0) {
         const char *e = getenv("RECOMP_LIGHT_LIST"), *sm = getenv("RECOMP_VK_SMEM");
         on = (!e || atoi(e)) && (!sm || atoi(sm)) && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
@@ -10225,16 +10229,23 @@ static void light_list_begin(const ShaderInfo *si) {
         else if (n > nl) first = list, nf = nl, list = t, nl = n;
         else first = t, nf = n;
     }
-    if (!counter || !first || (nl != nf * 64 && nl != nf * 8) || nl <= SMEM_ONE_MAX || nf > SMEM_ONE_MAX) return;
+    if (!counter || !first || (nl != nf * 64 && nl != nf * 8) || nl <= SMEM_ONE_MAX) return;
     uint64_t ga = list->addr - HEAP_BASE, now = renderer_present_count();
-    if ((ga & 3) || ga + nl > gmem_limit()) return;
     if (*(const volatile uint32_t *)(uintptr_t)counter->addr) until = now + 30;
-    if (now >= until) return;
     for (int i = 0; i < 4; i++)
         if (old[i].buf && old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, old[i].buf, old[i].mem), old[i].buf = VK_NULL_HANDLE;
+    if (nf > SMEM_ONE_MAX && nf + SMEM_SIZE > smem_size && nf + SMEM_SIZE <= g_vk.props.limits.maxStorageBufferRange) {
+        int k = 0;
+        while (k < 4 && old[k].buf) k++;
+        if (k == 4) return;
+        if (smem_buf) old[k].buf = smem_buf, old[k].mem = smem_mem, old[k].seq = vk_pending_seq(), smem_buf = VK_NULL_HANDLE;
+        smem_size = nf + SMEM_SIZE;  // (made in smem_info)
+    }
+    if (nf <= SMEM_ONE_MAX || nf + SMEM_SIZE <= smem_size) smem_first = first;
+    if (now >= until || (ga & 3) || ga + nl > gmem_limit()) return;
     uint64_t need = nl + nf + 4096;
     if (need > g_vk.props.limits.maxStorageBufferRange) return;
-    if (llist.size < need) {  // (the first time, or a higher resolution)
+    if (llist.size < need || vk_back_to_card(llist.mem, llist.size, &llist.retry)) {  // (the first time, a higher resolution, or the card has room again)
         int k = 0;
         while (k < 4 && old[k].buf) k++;
         if (k == 4) return;
@@ -10254,7 +10265,7 @@ static void light_list_begin(const ShaderInfo *si) {
 static bool smem_takes(uint64_t ga, uint64_t bytes) {
     static int on = -1;
     if (on < 0) on = !getenv("RECOMP_VK_SMEM") || atoi(getenv("RECOMP_VK_SMEM"));
-    return on && !g_on_cq && (bytes <= SMEM_ONE_MAX || (smem_list && smem_list->addr - HEAP_BASE == ga));
+    return on && !g_on_cq && (bytes <= SMEM_ONE_MAX || (smem_list && smem_list->addr - HEAP_BASE == ga) || (smem_first && smem_first->addr - HEAP_BASE == ga));
 }
 static void smem_row(uint64_t ga, uint64_t bytes, bool written, uint32_t row[4]) {
     bytes = (bytes + 3) & ~3ull;
@@ -11283,7 +11294,7 @@ static struct {
     VkDescriptorSetLayout set;
     VkPipelineLayout layout;
     VkPipeline decide, draw;
-    VkBuffer buf; VmaAllocation mem; uint64_t size;
+    VkBuffer buf; VmaAllocation mem; uint64_t size, retry;
     struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];  // (smaller ones, until the GPU is done with them)
 } blur;
 static void blur_build(void *arg) {
@@ -11332,10 +11343,11 @@ static void blur_build(void *arg) {
 static bool blur_room(uint64_t size) {
     for (int i = 0; i < 4; i++)
         if (blur.old[i].buf && blur.old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, blur.old[i].buf, blur.old[i].mem), blur.old[i].buf = VK_NULL_HANDLE;
-    if (blur.size >= size) return true;
+    if (blur.size >= size && !vk_back_to_card(blur.mem, blur.size, &blur.retry)) return true;
     int at = 0;
     while (at < 4 && blur.old[at].buf) at++;
     if (at == 4) return false;
+    if (blur.size > size) size = blur.size;
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
