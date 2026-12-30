@@ -64,6 +64,7 @@ for s in app.desktop.in AppRun; do
     sed -e "s|@APP_NAME@|$APP_NAME|g; s|@APP_EXE@|$APP_EXE|g; s|@APP_ID@|$APP_ID|g; s|@APP_CONFIG_NAME@|$APP_CONFIG_NAME|g; s|@APP_GAME@|$APP_GAME|g" "tools/linux/$s" > "$APPDIR/$s"
 done
 mv "$APPDIR/app.desktop.in" "$APPDIR/$APP_ID.desktop" && chmod +x "$APPDIR/AppRun"
+cp recomplauncher.json "$APPDIR/"  # (at the top, where RecompLauncher looks for it)
 cp docs/icon/icon_512.png "$APPDIR/${APP_ID}.png" && ln -sf ${APP_ID}.png "$APPDIR/.DirIcon"
 
 # licences of what ships (the sources' own texts), as in the Windows release

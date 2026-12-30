@@ -1975,6 +1975,11 @@ static void update_rows(void) {
     char value[96], desc[640];
     opt_disable_next();
     opt_action("This version", s.current, "The version of " RT_APP_NAME " you're running.");
+    if (updater_by_launcher()) {  // (RecompLauncher installs the releases: nothing of ours looks for or replaces anything)
+        opt_disable_next();
+        opt_action("Updates", "RecompLauncher", "RecompLauncher keeps this up to date.");
+        return;
+    }
     const char *what = "";
     bool busy = s.state == UPD_CHECKING || s.state == UPD_DOWNLOADING;
     switch (s.state) {

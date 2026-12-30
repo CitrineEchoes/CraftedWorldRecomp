@@ -31,10 +31,10 @@ extern "C" {
 #define RT_LINUX_DIR APP_ID  // Linux: the data folder's and the settings folder's name
 
 void rt_paths_init(void);         // first thing in main(), after plat_init
-// Rule 3's folder in root (n bytes). true: started by RecompLauncher, so it is the launcher's data folder
-// (RECOMPLAUNCHER_DATA) instead - unless the game is already set up in rule 3's folder (false, root left there).
+const char *rt_launcher_data(void);  // the data folder RecompLauncher gives the programs it starts (RECOMPLAUNCHER_DATA); NULL: not started by it
+// Rule 3's folder in root (n bytes), or the launcher's data folder when it started us.
 // (Linux's log uses it before rt_paths_init: the log goes where the data goes. Windows: after rt_paths_init only.)
-bool rt_launcher_data_root(char *root, size_t n);
+void rt_default_data_root(char *root, size_t n);
 #ifdef __linux__
 bool rt_program_dir(char *out, size_t n);  // the folder the program sits in (an AppImage: the file's)
 #endif
@@ -42,7 +42,7 @@ const char *rt_data_root(void);   // absolute
 // The shader cache's folder (absolute): on the PC's own disk wherever the game is (owner 2026-12-23: the game may be on an SD
 // card, whose small reads are slow) - $XDG_CACHE_HOME or ~/.cache/<APP_ID>/<the data root's number>,
 // %LOCALAPPDATA%\\<APP_NAME>\\cache\\<number> (kept in the data root's cache-id.txt, so a renamed folder finds it).
-// In the data root: portable mode, a source checkout, macOS, or when that can't be written. RECOMP_CACHE_DIR: that folder.
+// In the data root: portable mode, RecompLauncher, a source checkout, macOS, or when that can't be written. RECOMP_CACHE_DIR: that folder.
 const char *rt_cache_dir(void);
 const char *rt_cache_path(const char *path);  // "cache/..." -> in rt_cache_dir (a thread's last 4 stay valid); others as they are
 // Portable mode (owner 2026-12-28, a player's idea): the shader cache in the data root too. On while PORTABLE_FILE is there.

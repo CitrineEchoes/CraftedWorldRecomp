@@ -28,6 +28,7 @@ typedef struct {
     char *name, *path;
     uint64_t size, data_off;
     uint32_t off;  // entry offset in the file table
+    int src;       // tree_of: its entry
     Dir *parent;
 } File;
 struct Dir {
@@ -147,6 +148,15 @@ static bool copy_data(FILE *out, const char *path, uint64_t size, uint8_t *buf, 
     return true;
 }
 
+typedef struct { FILE *out; uint64_t left, *done, total; void (*progress)(uint64_t, uint64_t); } Sink;
+static bool image_sink(void *ctx, const void *data, size_t n) {
+    Sink *s = ctx;
+    if (n > s->left || fwrite(data, 1, n, s->out) != n) return false;
+    s->left -= n, *s->done += n;
+    if (s->progress) s->progress(*s->done, s->total);
+    return true;
+}
+
 // The tables of the files in l (their data offsets already set), placed at `at` in the image (4-byte aligned): the header (0x50 bytes) and one block
 // with the four tables. NULL: no memory
 static uint8_t *make_tables(Lists *l, uint64_t at, uint8_t header[0x50], size_t *size) {
@@ -201,13 +211,12 @@ static uint8_t *make_tables(Lists *l, uint64_t at, uint8_t header[0x50], size_t 
     return all;
 }
 
-bool romfs_build(const char *dir, const char *out_path, void (*progress)(uint64_t, uint64_t), char *why, size_t why_size) {
+static bool build(Dir *root, RomfsRead read, void *ctx, const char *dir, const char *out_path, void (*progress)(uint64_t, uint64_t), char *why, size_t why_size) {
     #define FAIL(...) do { if (why) snprintf(why, why_size, __VA_ARGS__); goto fail; } while (0)
     bool ok = false;
     FILE *out = NULL;
     uint8_t *tables = NULL, *buf = NULL;
     Lists l = {0};
-    Dir *root = scan(dir, "", NULL, 0);
     if (!root) FAIL("can't read %s", dir);
     // table order: root, then each directory's subdirectories as flatten() lists them; files likewise
     if (l.nd == l.cd) l.dirs = realloc(l.dirs, sizeof *l.dirs * (l.cd = 64));
@@ -241,7 +250,9 @@ bool romfs_build(const char *dir, const char *out_path, void (*progress)(uint64_
         File *f = l.files[i];
         if (f->data_off > pos && fwrite(zero, 1, (size_t)(f->data_off - pos), out) != f->data_off - pos)
             FAIL("write failed (disk full?)");
-        if (!copy_data(out, f->path, f->size, buf, bufsize, &done, total, progress)) FAIL("can't copy %s", f->path);
+        Sink to = {out, f->size, &done, total, progress};
+        if (read ? !read(ctx, f->src, image_sink, &to) || to.left : !copy_data(out, f->path, f->size, buf, bufsize, &done, total, progress))
+            FAIL("can't copy %s", read ? f->name : f->path);
         pos = f->data_off + f->size;
     }
     uint64_t tail = dhash_off - DATA_START - pos;
@@ -257,6 +268,9 @@ fail:
     free_tree(root);
     return ok;
     #undef FAIL
+}
+bool romfs_build(const char *dir, const char *out_path, void (*progress)(uint64_t, uint64_t), char *why, size_t why_size) {
+    return build(scan(dir, "", NULL, 0), NULL, NULL, dir, out_path, progress, why, why_size);
 }
 
 // ------------------------------------------------------------------ the tables alone (services/fs.c: the image with the mods' files)
@@ -275,7 +289,7 @@ static void sort_tree(Dir *d) {
     if (d->nfiles) qsort(d->files, d->nfiles, sizeof *d->files, by_name_file);
     for (int i = 0; i < d->ndirs; i++) sort_tree(d->dirs[i]);
 }
-uint8_t *romfs_tables(const RomfsEntry *e, int n, uint64_t at, uint8_t header[0x50], size_t *size) {
+static Dir *tree_of(const RomfsEntry *e, int n) {
     Dir *root = new_dir("", 0, NULL);
     for (int i = 0; i < n; i++) {
         Dir *d = root;
@@ -287,12 +301,21 @@ uint8_t *romfs_tables(const RomfsEntry *e, int n, uint64_t at, uint8_t header[0x
                 if (strlen(d->dirs[k]->name) == nl && !memcmp(d->dirs[k]->name, p, nl)) c = d->dirs[k];
             d = c ? c : new_dir(p, nl, d);
         }
+        if (!*p) continue;  // (an empty folder)
         File *f = calloc(1, sizeof *f);
-        f->name = strdup(p), f->path = strdup(""), f->size = e[i].size, f->data_off = e[i].at - DATA_START, f->parent = d;
+        f->name = strdup(p), f->path = strdup(""), f->size = e[i].size, f->data_off = e[i].at - DATA_START, f->parent = d, f->src = i;
         d->files = realloc(d->files, sizeof *d->files * (size_t)(d->nfiles + 1));
         d->files[d->nfiles++] = f;
     }
     sort_tree(root);
+    return root;
+}
+bool romfs_build_from(const RomfsEntry *e, int n, RomfsRead read, void *ctx, const char *out, void (*progress)(uint64_t, uint64_t),
+                      char *why, size_t why_size) {
+    return build(tree_of(e, n), read, ctx, "it", out, progress, why, why_size);
+}
+uint8_t *romfs_tables(const RomfsEntry *e, int n, uint64_t at, uint8_t header[0x50], size_t *size) {
+    Dir *root = tree_of(e, n);
     Lists l = {.dirs = malloc(sizeof(Dir *) * 64), .cd = 64};
     l.dirs[l.nd++] = root;
     flatten(root, &l);

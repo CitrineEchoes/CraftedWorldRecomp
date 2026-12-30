@@ -203,6 +203,17 @@ const char *loader_peek_version(const char *nso_path) {
     return i < 0 ? NULL : KNOWN_GAMES[i].version;
 }
 
+Game loader_peek_header(const uint8_t h[0x60], const char **version) {
+    *version = NULL;
+    if (memcmp(h, "NSO0", 4)) return GAME_OTHER;
+    for (unsigned i = 0; i < sizeof KNOWN_GAMES / sizeof KNOWN_GAMES[0]; i++)
+        if (!memcmp(h + 0x40, KNOWN_GAMES[i].id, sizeof KNOWN_GAMES[i].id)) {
+            *version = KNOWN_GAMES[i].version;
+            return known(i) ? KNOWN_GAMES[i].game : GAME_OTHER;
+        }
+    return GAME_OTHER;
+}
+
 static Game detect_game(const Module *main) {
     for (unsigned i = 0; i < sizeof KNOWN_GAMES / sizeof KNOWN_GAMES[0]; i++)
         if (!memcmp(main->build_id, KNOWN_GAMES[i].id, sizeof main->build_id) && known(i)) {

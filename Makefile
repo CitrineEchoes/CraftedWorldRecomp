@@ -346,6 +346,18 @@ $(MODS_TEST): $(B)/inc/project.h tests/mods_test.c runtime/mods.c runtime/mods.h
 test-mods: $(MODS_TEST)
 	cd $(B) && $(abspath $(MODS_TEST))
 
+# The player's game as a .nup file (runtime/nup.c): tests/nup_test.c, against made-up files packed by the format's own tool.
+# NUP_TOOL: a checkout of github.com/a55uka/nup. No game files.
+NUP_TEST := $(B)/test_nup$(if $(filter windows,$(PLATFORM)),.exe)
+$(NUP_TEST): $(B)/inc/project.h tests/nup_test.c runtime/nup.c runtime/nup.h runtime/romfs_build.c runtime/romfs_build.h runtime/nxcrypto.c runtime/nxcrypto.h
+	@mkdir -p $(dir $@)
+	$(CC) -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -I$(B)/inc $(OSFLAGS) $(NUP_TEST_FLAGS) \
+		-o $@ tests/nup_test.c runtime/nup.c runtime/romfs_build.c runtime/nxcrypto.c -l:libzstd.a
+
+.PHONY: test-nup
+test-nup: $(NUP_TEST)
+	tests/nup_test.sh $(NUP_TEST) $(NUP_TOOL) $(B)/nup-test
+
 # The account nickname setting (runtime/settings.c settings_player_name; the menu's Mods tab, Player name):
 # tests/settings_player_name_test.c includes settings.c itself (its read-once values started over between checks) -
 # the 32-byte UTF-8 cut, RECOMP_PLAYER_NAME > the setting > Link, the ini line's round trip. Writes in a temporary folder.
@@ -570,6 +582,7 @@ dist:
 	$(if $(WINCROSS),tools/wincross/dlls.sh $(WIN_B)/$(APP_EXE).exe build/deps-win/bin $(WINCROSS_SYSROOT)/bin,\
 	    PATH="$(CURDIR)/build/deps-win/bin:$$PATH" ldd $(WIN_B)/$(APP_EXE).exe | awk '(/ucrt64/ || /deps-win/) && !/vulkan-1/ {print $$3}') | \
 	    sort -u | xargs -I{} cp -u {} "$(DIST)/"
+	! ls "$(DIST)" | grep -iE 'xess|nvngx|fidelityfx|^sl\.|nvlowlatency'  # (143 MB of the vendors' upscalers the game doesn't use: shipped until 0.1.2)
 	! ls "$(DIST)" | grep -iE 'x264|x265|xvid|postproc'  # (no GPL codec libraries in the release)
 	tools/dist_check_paths.sh "$(DIST)"  # (no path of this machine inside: debug info, caches, logs)
 	cd build/dist && $(if $(WINCROSS),python3 -m zipfile -c,/c/Windows/System32/tar.exe -a -cf) "$(APP_NAME)-$(VERSION)-windows.zip" "$(APP_NAME)"
@@ -579,4 +592,3 @@ dist:
 
 build/test_shaders: tools/test_shaders.m runtime/nvn/maxwell/translate.c runtime/nvn/maxwell/shader.h
 	$(CLANG) -O1 -fobjc-arc -framework Metal -framework Foundation -o $@ tools/test_shaders.m runtime/nvn/maxwell/translate.c
-	! ls "$(DIST)" | grep -iE 'xess|nvngx|fidelityfx|^sl\.|nvlowlatency'  # (143 MB of the vendors' upscalers the game doesn't use: shipped until 0.1.2)

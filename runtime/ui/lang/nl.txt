@@ -177,6 +177,7 @@ Up to date ||| Bijgewerkt
 Downloading %.0f%% ||| Downloaden %.0f%%
 %s installed ||| %s geïnstalleerd
 Didn't work ||| Mislukt
+RecompLauncher keeps this up to date. ||| RecompLauncher houdt dit up-to-date.
 Check for updates ||| Updates zoeken
 Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| Downloadt %s van GitHub en vervangt de programmabestanden van deze installatie. Je spelbestanden, opgeslagen spellen en instellingen blijven. Na de herstart wordt de spelcode zo nodig voor de nieuwe versie voorbereid (enkele minuten, eenmalig).
 Download and install ||| Downloaden en installeren
@@ -325,8 +326,12 @@ Delete ||| Delete
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  typen      B  wissen      Start / +  OK      (%d / %d)
 Compiling pipelines  %d / %d ||| Pipelines compileren  %d / %d
 Compiling shaders  %d / %d ||| Shaders compileren  %d / %d
-That isn't a folder ||| Dat is geen map
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Kies de map waar exefs en romfs in zitten. NSP- en XCI-bestanden kunnen niet worden gebruikt.
+That file can't be used ||| Dat bestand kan niet worden gebruikt
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Kies een .nup-bestand, of de map waar exefs en romfs in zitten. NSP- en XCI-bestanden kunnen niet worden gebruikt.
+That .nup file can't be read ||| Dat .nup-bestand kan niet worden gelezen
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| Het is beschadigd of onvolledig. Kies een ander, of de map waar exefs en romfs in zitten.
+The .nup file doesn't have the complete game. Choose another one. ||| Het .nup-bestand bevat niet het volledige spel. Kies een ander.
+Choose a .nup file with your own copy of the game. ||| Kies een .nup-bestand met je eigen kopie van het spel.
 That folder has an NSP or XCI file ||| In die map zit een NSP- of XCI-bestand
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| Die kunnen niet worden gebruikt. Kies een map waar exefs en romfs in zitten.
 That folder can't be read ||| Die map kan niet worden gelezen
@@ -363,7 +368,7 @@ Game files incomplete ||| Spelbestanden onvolledig
 Choose your game again. ||| Kies je spel opnieuw.
 Compiling shaders... ||| Shaders compileren...
 not here ||| niet hier
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Nog geen spelbestanden: kies je uitgepakte spel (de map met exefs en romfs).
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| Nog geen spelbestanden: kies je spel (een .nup-bestand, of de map met exefs en romfs).
 Ready to play ||| Klaar om te spelen
 Setup didn't start ||| De installatie is niet gestart
 Try again. ||| Probeer het opnieuw.
@@ -400,9 +405,11 @@ Save and close ||| Opslaan en sluiten
 Choose another folder ||| Andere map kiezen
 No usable game in %s ||| Geen bruikbaar spel in %s
 Checking your game... ||| Je spel wordt gecontroleerd...
-Drop your game's folder here ||| Sleep de map van je spel hierheen
+Drop your game's folder or .nup here ||| Sleep de map van je spel of de .nup hierheen
 This takes a moment ||| Dit duurt even
-or select to browse for it ||| of druk om ernaar te zoeken
+or select to browse for the folder ||| of druk om de map te zoeken
+Choose a .nup file ||| Kies een .nup-bestand
+Choose another copy ||| Andere kopie kiezen
 Installs to ||| Wordt geïnstalleerd in
 It takes several minutes and is done only once. ||| Het duurt enkele minuten en gebeurt maar één keer.
 You can keep using your PC. ||| Je kunt je pc gewoon blijven gebruiken.
@@ -548,7 +555,7 @@ On the keyboard: {Q} + {E} ||| Op het toetsenbord: {Q} + {E}
 Press {A} when you're ready ||| Druk op {A} als jullie klaar zijn
 P%d ||| S%d
 Choose your game ||| Kies je spel
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| De map met je eigen kopie, met exefs en romfs. Die wordt op deze pc alleen gelezen: er wordt niets gewijzigd of geüpload.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| Je eigen kopie: de map met exefs en romfs, of een .nup-bestand. Die wordt op deze pc alleen gelezen: er wordt niets gewijzigd of geüpload.
 Ready to install? ||| Klaar om te installeren?
 Choose a folder on another drive. ||| Kies een map op een andere schijf.
 Needs %.0f GB ||| Vereist %.0f GB

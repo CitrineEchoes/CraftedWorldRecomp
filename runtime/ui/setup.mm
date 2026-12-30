@@ -52,6 +52,7 @@ extern "C" {
 #include "../gamelib.h"
 #include "../paths.h"
 #include "../platform.h"
+#include "../nup.h"
 #include "../romfs_build.h"
 #include "../rt.h"
 #include "../switch2.h"
@@ -179,6 +180,7 @@ enum { ROW_GAME, ROW_DEST };
 struct GameCheck {
     bool ok = false;
     std::string installed;              // the game already set up by this program, there (moved, renamed, another copy of the program's)
+    int nup = -1;                       // a .nup file: its package used (exefs and romfs empty)
     std::string exefs, romfs, version;  // (version: of a copy that is known, right or wrong)
     std::string head, hint;             // not ok: what is wrong, what is needed
     double need_gb = 0;                 // free space the install needs
@@ -365,11 +367,48 @@ static std::string installed_at(const std::string &dir) {
     }
     return found;
 }
+// The same for a .nup file: its first package with the version needed (the game itself, or an update, which holds all of it too).
+static GameCheck check_nup(const std::string &src) {
+    GameCheck c;
+    auto no = [&](const std::string &head, const char *hint) { c.head = head, c.hint = hint; return c; };
+    char why[256] = "";
+    Nup *n = nup_open(src.c_str(), why, sizeof why);
+    if (!n) {
+        LOG("[setup] .nup: %s\n", why);
+        return no("That .nup file can't be read", "It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside.");
+    }
+    bool sdk = false, romfs = false, main = false;
+    for (int i = 0; i < nup_packages(n) && c.nup < 0; i++) {
+        uint8_t h[0x60];
+        const char *v = NULL;
+        if (!nup_main_header(n, i, h, sizeof h)) continue;
+        main = true;
+        bool ours = loader_peek_header(h, &v) != GAME_OTHER;
+        LOG("[setup] .nup package %d: version %s\n", i, v ? v : "unknown");
+        if (v && strcmp(v, "unknown")) c.version = v;
+        if (!ours) continue;
+        const RomfsEntry *e;
+        double bytes = 0;
+        int files = nup_romfs(n, i, &e);
+        sdk = nup_has_exefs(n, i, "sdk") && nup_has_exefs(n, i, "main.npdm"), romfs = false;
+        for (int k = 0; k < files; k++) bytes += (double)e[k].size, romfs |= !strncmp(e[k].path, APP_ROMFS_DIR "/", sizeof APP_ROMFS_DIR);
+        if (sdk && romfs) c.nup = i, c.need_gb = bytes / 1e9 + 6;
+        else break;  // (the right version, not all of it: said below)
+    }
+    nup_close(n);
+    if (c.nup >= 0) { c.ok = true; return c; }
+    if (sdk || romfs) return no("This copy is incomplete", "The .nup file doesn't have the complete game. Choose another one.");
+    if (c.version.empty()) return no(main ? "This isn't " APP_GAME : "This copy is incomplete", "Choose a .nup file with your own copy of the game.");
+    char h[96];
+    snprintf(h, sizeof h, tr("This copy is version %s"), c.version.c_str());
+    return no(h, APP_NAME " needs version 1.0.0 of the game.");
+}
 static GameCheck check_game(const std::string &src) {
     GameCheck c;
     auto no = [&](const std::string &head, const char *hint) { c.head = head, c.hint = hint; return c; };
-    if (!is_dir(src)) return no("That isn't a folder", "Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used.");
-    if (std::string in = installed_at(src); !in.empty() && norm(in) != norm(rt_data_root())) {
+    if (nup_is(src.c_str())) return check_nup(src);
+    if (!is_dir(src)) return no("That file can't be used", "Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used.");
+    if (std::string in = installed_at(src); !in.empty() && !rt_launcher_data() && norm(in) != norm(rt_data_root())) {
         LOG("[setup] the game is already set up in %s\n", in.c_str());
         c.installed = in, c.ok = true;
         if (const char *v = loader_peek_any_version((in + "/extracted/exefs/main").c_str())) c.version = strcmp(v, "unknown") ? v : "";
@@ -421,6 +460,23 @@ static bool files_from_folder(const std::string &root, const std::string &src) {
     }
     rt_remove_game_files(root.c_str());
     mkdir(root.c_str(), 0755);
+    if (c.nup >= 0) {  // (straight from the file: nothing unpacked beside it)
+        char why[256] = "";
+        Nup *n = nup_open(src.c_str(), why, sizeof why);
+        const RomfsEntry *e = NULL;
+        int files = n ? nup_romfs(n, c.nup, &e) : 0;
+        set_step("Copying the game code...");
+        bool ok = files && nup_extract_exefs(n, c.nup, (root + "/exefs").c_str(), why, sizeof why);
+        if (ok) {
+            mkdir((root + "/romfs").c_str(), 0755);
+            set_step("Writing the game data...");
+            ok = romfs_build_from(e, files, nup_romfs_read, n, (root + "/romfs.bin").c_str(), data_progress, why, sizeof why);
+        }
+        nup_close(n);
+        if (!ok) { rt_remove_game_files(root.c_str()); fail("Setup didn't finish", std::string("Reading the .nup file failed: ") + why); return false; }
+        g_frac = kBarData;
+        return true;
+    }
     set_step("Copying the game code...");
     if (!romfs_copy_tree(exefs.c_str(), (root + "/exefs").c_str(), NULL)) { fail("Setup didn't finish", "Copying the game code failed."); return false; }
     mkdir((root + "/romfs").c_str(), 0755);
@@ -496,13 +552,14 @@ static void *work(void *) {
 }
 
 // ------------------------------------------------------------------ RecompLauncher's setup step
-// main.c --prepare [--game <folder>]: what the installer does - the game files from the player's extracted folder, then
+// main.c --prepare [--game <folder or .nup>]: what the installer does - the game files from the player's own copy, then
 // the game code - without a window, as RecompLauncher's recomplauncher.json `prepare` runs it. Progress goes to stdout as
 // "progress <0..1> <step>" lines, failures as their message and a non-zero exit. Without --game (the launcher rebuilding
 // from what it kept: an update, or a game set up before the launcher ran this step) the files already here are used
 // and only the game code is built, if it isn't current. The shaders are left to the game's first start (its own page).
 // Done: a file in the launcher's data folder (recomplauncher.json prepare.done), wherever the game's data is.
 static void cli_progress_print(float f, const std::string &step) {
+    if (step.empty()) return;  // (the work has only just started: nothing to say yet)
     if (!g_code_only && f < 1) f /= kBarCode;  // (the installer's bar: files and code up to there, then shaders - not here)
     char line[600];
     snprintf(line, sizeof line, "progress %.2f %s", f < 0 ? 0 : f > 1 ? 1 : f, step.c_str());
@@ -525,20 +582,27 @@ extern "C" int setup_prepare_cli(const char *game) {
     g_cli = true;
     g_root = "extracted";  // (in the data root: rt_paths_init made it the working directory)
     bool files_here = loader_peek_game("extracted/exefs/main") != GAME_OTHER && data_there("extracted");
+    std::string done = rt_launcher_data() ? std::string(rt_launcher_data()) + "/setup-done.txt" : "";
+    if (!done.empty()) remove(done.c_str());  // (written again at the end: a setup cut short never looks finished)
     LOG("[setup] RecompLauncher setup step: game %s, data %s, game files %s\n", game && *game ? game : "(none)",
         rt_data_root(), files_here ? "here" : "not here");
     if (!game || !*game) {
         if (!files_here) {
-            plat_parent_line("No game files yet: choose your extracted game (the folder with exefs and romfs).");
+            plat_parent_line("No game files yet: choose your game (a .nup file, or the folder with exefs and romfs).");
             return 2;
         }
         g_code_only = true;
     } else {
         g_code_only = false;
         g_job_game = game;
+        cli_progress_print(0, "Looking for the game files...");
+        if (GameCheck c = check_game(game); !c.ok) {  // (the launcher goes back to choosing it, with this reason)
+            plat_parent_line(("wrong-input game " + c.head + ". " + c.hint).c_str());
+            return 1;
+        }
     }
     if (g_code_only && setup_ready("extracted")) {
-        cli_progress_print(1, "Ready to play");
+        cli_progress_print(1, "Already built");  // (the launcher's own words for nothing to do)
     } else {
         g_state = ST_BUSY;
         pthread_t th;
@@ -555,9 +619,7 @@ extern "C" int setup_prepare_cli(const char *game) {
         }
         cli_progress_print(1, "Ready to play");
     }
-    const char *rl = getenv("RECOMPLAUNCHER_DATA");
-    if (rl && *rl) {
-        std::string done = std::string(rl) + "/setup-done.txt";
+    if (!done.empty()) {
         FILE *f = fopen(done.c_str(), "w");
         if (f) fprintf(f, "%s\n", rt_data_root()), fclose(f);
     }
@@ -603,7 +665,7 @@ static void start_work(void) {
 }
 
 // ------------------------------------------------------------------ the page (render thread, menu.mm)
-enum { DLG_NONE, DLG_GAME_FOLDER, DLG_DLC_FOLDER, DLG_DEST };
+enum { DLG_NONE, DLG_GAME_FOLDER, DLG_GAME_FILE, DLG_DLC_FOLDER, DLG_DEST };
 static std::atomic<int> g_want_dialog{DLG_NONE};  // (dialogs open on the main thread)
 static std::atomic<bool> g_want_install{false}, g_want_play{false}, g_want_retry{false}, g_want_folder{false}, g_want_adopt{false};
 
@@ -1262,17 +1324,17 @@ static void step_game(float x, float w, int ck, const GameCheck &c, const std::s
     }
     // (a folder dropped on this page is checked at once too)
     float y = pg_title(tr(bad ? c.head.c_str() : "Choose your game"),
-                       tr(bad ? c.hint.c_str() : "The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded."));
+                       tr(bad ? c.hint.c_str() : "Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded."));
     // the game, and beside it the DLC, if the player has it (owner 2026-12-10: both on this step)
     float gap = 10 * u, w1 = APP_DLC[0] ? (w - gap) * 0.6f : w, w2 = w - gap - w1;
     char t[64], found[600];
     snprintf(t, sizeof t, APP_GAME "%s%s", c.version.empty() ? "" : " ", c.version.c_str());
     if (!c.version.empty()) snprintf(found, sizeof found, APP_GAME ", %s %s.", tr("version"), c.version.c_str());
     else snprintf(found, sizeof found, tr("No usable game in %s"), fit(game, w1 * 0.55f).c_str());
-    if (bad ? pg_zone("game", ImVec2(x, y), w1, ZONE_BAD, IC_CROSS, tr("Choose another folder"), found, NULL, true, true)
+    if (bad ? pg_zone("game", ImVec2(x, y), w1, ZONE_BAD, IC_CROSS, tr("Choose another copy"), found, NULL, true, true)
         : ok ? pg_zone("game", ImVec2(x, y), w1, ZONE_SET, IC_CHECK, t, fit(game, w1 - 24 * u).c_str(), tr("Select to change it"), true, false)
-             : pg_zone("game", ImVec2(x, y), w1, ZONE_EMPTY, IC_FOLDER, tr(busy ? "Checking your game..." : "Drop your game's folder here"),
-                       tr(busy ? "This takes a moment" : "or select to browse for it"), NULL, !busy, true))
+             : pg_zone("game", ImVec2(x, y), w1, ZONE_EMPTY, IC_FOLDER, tr(busy ? "Checking your game..." : "Drop your game's folder or .nup here"),
+                       tr(busy ? "This takes a moment" : "or select to browse for the folder"), NULL, !busy, true))
         g_want_dialog = DLG_GAME_FOLDER;
     ImVec2 p2(x + w1 + gap, y);
     if (!APP_DLC[0]) {  // (project.mk: the game has none)
@@ -1284,8 +1346,9 @@ static void step_game(float x, float w, int ck, const GameCheck &c, const std::s
                                        tr(dck == CK_BUSY ? "This takes a moment" : "Optional: if you have it, choose its folder"), NULL, dck != CK_BUSY, false))
         g_want_dialog = DLG_DLC_FOLDER;
     y += kZoneH * u + 21 * u;
-    float bw = pg_bw("Continue");
-    if (pg_button("Continue", ImVec2(x + (w - bw) * 0.5f, y), bw, go, go)) g_confirm = true;
+    float bw = pg_bw("Continue"), fw = pg_bw("Choose a .nup file"), bx = x + (w - bw - gap - fw) * 0.5f;  // (system dialogs pick folders or files, not both)
+    if (pg_button("Choose a .nup file", ImVec2(bx, y), fw, !busy, false)) g_want_dialog = DLG_GAME_FILE;
+    if (pg_button("Continue", ImVec2(bx + fw + gap, y), bw, go, go)) g_confirm = true;
 }
 static bool dest_room(const GameCheck &c, double dlc_gb, const std::string &dest, double *have) {
     *have = free_gb(dest.c_str());
@@ -1302,7 +1365,7 @@ static void step_confirm(float x, float w, const GameCheck &c, const std::string
     snprintf(t, sizeof t, APP_GAME "%s%s%s%s", c.version.empty() ? "" : " ", c.version.c_str(), dlc_gb > 0 ? " + " : "", dlc_gb > 0 ? tr("DLC " APP_DLC) : "");
     if (pg_row("game", ImVec2(x, y), w, t, fit(game, textw).c_str(), tr("Change"))) g_confirm = false;  // (the first step, both folders kept)
     y += kRowH * u;
-    if (pg_row("dest", ImVec2(x, y), w, tr("Installs to"), fit(dest, textw).c_str(), tr("Change"), !room)) g_want_dialog = DLG_DEST;
+    if (pg_row("dest", ImVec2(x, y), w, tr("Installs to"), fit(dest, textw).c_str(), rt_launcher_data() ? NULL : tr("Change"), !room) && !rt_launcher_data()) g_want_dialog = DLG_DEST;  // (a launcher: its own folder)
     y += kRowH * u;
     if (have < 0) snprintf(v, sizeof v, tr("Needs %.0f GB"), ceil(need));
     else snprintf(v, sizeof v, tr("Needs %.0f GB, %.0f GB free"), ceil(need), floor(have));
@@ -1460,6 +1523,11 @@ bool setup_run(const char *root) {
         }
         switch (busy ? (int)DLG_NONE : g_want_dialog.exchange(DLG_NONE)) {
         case DLG_GAME_FOLDER: SDL_ShowOpenFolderDialog(picked_game, NULL, w, NULL, false); break;
+        case DLG_GAME_FILE: {
+            static const SDL_DialogFileFilter nup[] = {{".nup", "nup"}};
+            SDL_ShowOpenFileDialog(picked_game, NULL, w, nup, 1, NULL, false);
+            break;
+        }
         case DLG_DLC_FOLDER: SDL_ShowOpenFolderDialog(picked_dlc, NULL, w, NULL, false); break;
         case DLG_DEST: SDL_ShowOpenFolderDialog(picked_dest, NULL, w, g_here.c_str(), false); break;
         default: break;

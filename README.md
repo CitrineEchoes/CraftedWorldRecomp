@@ -15,8 +15,12 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
 
-> **Bring your own game.** You need your own copy of *Yoshi's Crafted World* for Nintendo Switch, **version 1.0.0**, as a folder
-> with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+> **Bring your own game.** You need your own copy of *Yoshi's Crafted World* for Nintendo Switch, **version 1.0.0**, as a `.nup`
+> file or as a folder with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
 > This repository ships **no game files, no game code and no game assets**, and does not help you obtain them. Everything that
 > comes from the game is made on your PC, from your own copy.
 
@@ -57,7 +61,7 @@ some bugs and keep a copy of your `save/` folder.
 - A graphics card with Vulkan 1.3 and an up-to-date driver
 - A 64-bit processor (AVX2 recommended) and 8 GB of RAM (16 GB recommended)
 - About 12 GB of free space
-- Your own copy of the game, version 1.0.0, as a folder with `exefs` and `romfs`
+- Your own copy of the game, version 1.0.0, as a `.nup` file or a folder with `exefs` and `romfs`
 
 ### Supported game version
 
@@ -66,7 +70,7 @@ some bugs and keep a copy of your `save/` folder.
 | 1.0.0 | `7253A3BBE715D092` | Yes |
 | 1.0.1 (update of April 2019) | `44AE9FD12897C702` | No |
 
-**The installer checks it** as soon as you choose the folder, before copying anything: it looks for `exefs` and `romfs`, reads the
+**The installer checks it** as soon as you choose it, before copying anything: it looks for `exefs` and `romfs`, reads the
 build ID in `exefs/main` and makes sure `sdk` is there. With version 1.0.1 it tells you so and doesn't go on; with any other game,
 neither. It doesn't compare every file, so a damaged `romfs` isn't noticed at this point.
 

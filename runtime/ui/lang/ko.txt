@@ -123,6 +123,7 @@ Skip the start-up controller screen ||| 시작 시 컨트롤러 화면 건너뛰
 Menu ||| 메뉴
 Folder ||| 폴더
 This version ||| 현재 버전
+RecompLauncher keeps this up to date. ||| RecompLauncher가 최신 상태로 유지합니다.
 Check for updates ||| 업데이트 확인
 Looks for a newer release on the project's GitHub page. ||| 프로젝트의 GitHub 페이지에서 새 릴리스를 찾습니다.
 Check now ||| 지금 확인
@@ -165,7 +166,6 @@ Your screen's resolution lets the temporal upscaler choose its usual input size.
 Smooths jagged edges of the game image before it is scaled to the window. SMAA: finds the edges and blends only along them, so textures stay sharp (the better look). FXAA: one quick pass that softens every high-contrast edge - the lightest on the GPU, a little softer. Most useful at a lower internal resolution. (MSAA isn't offered: the game lights its scene in several full-screen passes after the geometry, where MSAA has nothing to work on - a higher internal resolution, 2x and up, is the supersampling that works.) ||| 게임 화면을 창 크기에 맞추기 전에 계단 현상을 부드럽게 합니다. SMAA: 가장자리를 찾아 그 부분만 섞어 텍스처는 선명하게 유지합니다(더 좋은 화질). FXAA: 대비가 큰 모든 가장자리를 한 번에 부드럽게 하는 빠른 방식으로, GPU 부담이 가장 적고 약간 더 부드럽습니다. 내부 해상도가 낮을 때 가장 유용합니다. (MSAA는 제공하지 않습니다: 게임이 지오메트리 다음에 여러 전체 화면 패스로 장면에 조명을 입히기 때문에 MSAA가 작동할 부분이 없습니다 - 2x 이상의 높은 내부 해상도가 효과가 있는 슈퍼샘플링입니다.)
 Smooths jagged edges. Off: the sharpest picture, with stair-stepped edges. Original: the game's own smoothing (FXAA), as on the Switch - quick, and it softens the whole picture a little. SMAA: instead of the game's, blends only along the edges it finds, so textures stay sharper. Changes at once. ||| 계단 현상이 있는 가장자리를 부드럽게 합니다. 끄기: 가장 선명하지만 가장자리가 계단처럼 보입니다. Original: 게임 자체의 처리(FXAA)로 Switch와 같습니다. 빠르지만 화면 전체가 조금 부드러워집니다. SMAA: 게임의 처리 대신 찾아낸 가장자리만 섞어 텍스처가 더 선명하게 유지됩니다. 바로 적용됩니다.
 Not available on this PC (greyed out): ||| 이 PC에서 사용할 수 없음(회색 표시):
-Low latency (NVIDIA Reflex) ||| 저지연 (NVIDIA Reflex)
 Texture detail ||| 텍스처 디테일
 Switch ||| Switch
 High ||| 높음
@@ -209,7 +209,6 @@ Adaptive (Relaxed) ||| 적응형 (Relaxed)
 Smooth color gradients ||| 부드러운 색상 그라데이션
 Fixes color banding: in night skies, fog, water and dark rooms the game's colors change in visible steps (bands or rings) instead of a smooth fade - on the Switch too. On: the game's picture is kept in more precise colors until it reaches the screen, with a fine, invisible grain there that hides the steps. Costs almost nothing. Off: the picture exactly as on the Switch. ||| 색상 띠(밴딩) 현상을 고칩니다: 밤하늘, 안개, 물, 어두운 방에서 게임의 색이 부드럽게 변하지 않고 눈에 보이는 계단(띠나 고리)으로 바뀝니다 - Switch에서도 마찬가지입니다. 켜기: 게임 화면이 화면에 도달할 때까지 더 정밀한 색으로 유지되고, 그곳에서 계단을 감추는 미세하고 보이지 않는 입자가 더해집니다. 부하는 거의 없습니다. 끄기: Switch와 똑같은 화면.
 Experimental ||| 실험적
-Optimizations ||| 최적화
 Shaders - advanced ||| 셰이더 - 고급
 Preload area shaders (more RAM) ||| 지역 셰이더 미리 불러오기 (RAM 더 사용)
 \n\nApplies when the game starts again. ||| \n\n게임을 다시 시작하면 적용됩니다.
@@ -507,8 +506,12 @@ Enter text ||| 글자를 입력하세요
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  입력      B  삭제      Start / +  확인      (%d / %d)
 Compiling pipelines  %d / %d ||| 파이프라인 컴파일 중  %d / %d
 Compiling shaders  %d / %d ||| 셰이더 컴파일 중  %d / %d
-That isn't a folder ||| 폴더가 아닙니다
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| exefs와 romfs가 들어 있는 폴더를 선택하세요. NSP와 XCI 파일은 사용할 수 없습니다.
+That file can't be used ||| 이 파일은 사용할 수 없습니다
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| .nup 파일 또는 exefs와 romfs가 들어 있는 폴더를 선택하세요. NSP와 XCI 파일은 사용할 수 없습니다.
+That .nup file can't be read ||| 이 .nup 파일을 읽을 수 없습니다
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| 손상되었거나 불완전합니다. 다른 파일 또는 exefs와 romfs가 들어 있는 폴더를 선택하세요.
+The .nup file doesn't have the complete game. Choose another one. ||| 이 .nup 파일에는 게임 전체가 들어 있지 않습니다. 다른 파일을 선택하세요.
+Choose a .nup file with your own copy of the game. ||| 직접 소유한 게임의 .nup 파일을 선택하세요.
 That folder has an NSP or XCI file ||| 그 폴더에 NSP 또는 XCI 파일이 있습니다
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| 해당 파일은 사용할 수 없습니다. exefs와 romfs가 들어 있는 폴더를 선택하세요.
 That folder can't be read ||| 그 폴더를 읽을 수 없습니다
@@ -545,7 +548,7 @@ Game files incomplete ||| 게임 파일이 완전하지 않습니다
 Choose your game again. ||| 게임을 다시 선택하세요.
 Compiling shaders... ||| 셰이더를 컴파일하는 중...
 not here ||| 여기에 없음
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| 아직 게임 파일이 없습니다. 추출한 게임(exefs와 romfs가 있는 폴더)을 선택하세요.
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| 아직 게임 파일이 없습니다. 게임(.nup 파일 또는 exefs와 romfs가 있는 폴더)을 선택하세요.
 Ready to play ||| 플레이할 준비가 되었습니다
 Setup didn't start ||| 설치를 시작하지 못했습니다
 Try again. ||| 다시 시도하세요.
@@ -568,9 +571,11 @@ Save and close ||| 저장하고 닫기
 Choose another folder ||| 다른 폴더 선택
 No usable game in %s ||| %s에 사용할 수 있는 게임이 없습니다
 Checking your game... ||| 게임을 확인하는 중...
-Drop your game's folder here ||| 게임 폴더를 여기에 놓으세요
+Drop your game's folder or .nup here ||| 게임 폴더나 .nup을 여기에 놓으세요
 This takes a moment ||| 잠시만 기다리세요
-or select to browse for it ||| 또는 선택하여 찾아보기
+or select to browse for the folder ||| 또는 선택하여 폴더 찾아보기
+Choose a .nup file ||| .nup 파일 선택
+Choose another copy ||| 다른 사본 선택
 Installs to ||| 설치 위치
 It takes several minutes and is done only once. ||| 몇 분 걸리며 한 번만 진행됩니다.
 You can keep using your PC. ||| PC를 계속 사용할 수 있습니다.
@@ -713,7 +718,7 @@ On the keyboard: {Q} + {E} ||| 키보드: {Q} + {E}
 Press {A} when you're ready ||| 준비되면 {A} 버튼을 누르세요
 P%d ||| P%d
 Choose your game ||| 게임을 선택하세요
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| exefs와 romfs가 있는, 직접 소유한 게임의 폴더입니다. 이 PC에서 읽기만 하며 변경하거나 업로드하지 않습니다.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| 직접 소유한 게임: exefs와 romfs가 있는 폴더 또는 .nup 파일. 이 PC에서 읽기만 하며 변경하거나 업로드하지 않습니다.
 Ready to install? ||| 설치할까요?
 Choose a folder on another drive. ||| 다른 드라이브의 폴더를 선택하세요.
 Needs %.0f GB ||| %.0f GB 필요

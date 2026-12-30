@@ -177,6 +177,7 @@ Up to date ||| Aktuell
 Downloading %.0f%% ||| Download %.0f%%
 %s installed ||| %s installiert
 Didn't work ||| Fehlgeschlagen
+RecompLauncher keeps this up to date. ||| RecompLauncher hält dies auf dem neuesten Stand.
 Check for updates ||| Nach Updates suchen
 Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| Lädt %s von GitHub und ersetzt die Programmdateien dieser Installation. Spieldateien, Spielstände und Einstellungen bleiben. Nach dem Neustart wird der Spielcode bei Bedarf für die neue Version vorbereitet (einige Minuten, einmalig).
 Download and install ||| Herunterladen und installieren
@@ -325,8 +326,12 @@ Delete ||| Entf
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  schreiben      B  löschen      Start / +  OK      (%d / %d)
 Compiling pipelines  %d / %d ||| Pipelines werden kompiliert  %d / %d
 Compiling shaders  %d / %d ||| Shader werden kompiliert  %d / %d
-That isn't a folder ||| Das ist kein Ordner
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Wähle den Ordner, der exefs und romfs enthält. NSP- und XCI-Dateien können nicht benutzt werden.
+That file can't be used ||| Diese Datei kann nicht benutzt werden
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Wähle eine .nup-Datei oder den Ordner, der exefs und romfs enthält. NSP- und XCI-Dateien können nicht benutzt werden.
+That .nup file can't be read ||| Diese .nup-Datei kann nicht gelesen werden
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| Sie ist beschädigt oder unvollständig. Wähle eine andere oder den Ordner, der exefs und romfs enthält.
+The .nup file doesn't have the complete game. Choose another one. ||| Die .nup-Datei enthält nicht das vollständige Spiel. Wähle eine andere.
+Choose a .nup file with your own copy of the game. ||| Wähle eine .nup-Datei mit deiner eigenen Kopie des Spiels.
 That folder has an NSP or XCI file ||| In diesem Ordner liegt eine NSP- oder XCI-Datei
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| Diese können nicht benutzt werden. Wähle einen Ordner, der exefs und romfs enthält.
 That folder can't be read ||| Dieser Ordner kann nicht gelesen werden
@@ -363,7 +368,7 @@ Game files incomplete ||| Spieldateien unvollständig
 Choose your game again. ||| Wähle dein Spiel erneut.
 Compiling shaders... ||| Shader werden kompiliert...
 not here ||| nicht hier
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Noch keine Spieldateien: Wähle dein extrahiertes Spiel (den Ordner mit exefs und romfs).
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| Noch keine Spieldateien: Wähle dein Spiel (eine .nup-Datei oder den Ordner mit exefs und romfs).
 Ready to play ||| Bereit zum Spielen
 Setup didn't start ||| Die Installation ist nicht gestartet
 Try again. ||| Versuche es erneut.
@@ -400,9 +405,11 @@ Save and close ||| Speichern und schließen
 Choose another folder ||| Anderen Ordner wählen
 No usable game in %s ||| Kein brauchbares Spiel in %s
 Checking your game... ||| Dein Spiel wird geprüft...
-Drop your game's folder here ||| Zieh den Ordner deines Spiels hierher
+Drop your game's folder or .nup here ||| Zieh den Ordner deines Spiels oder die .nup hierher
 This takes a moment ||| Das dauert einen Moment
-or select to browse for it ||| oder drücke, um ihn zu suchen
+or select to browse for the folder ||| oder drücke, um den Ordner zu suchen
+Choose a .nup file ||| .nup-Datei wählen
+Choose another copy ||| Andere Kopie wählen
 Installs to ||| Installiert nach
 It takes several minutes and is done only once. ||| Es dauert mehrere Minuten und passiert nur einmal.
 You can keep using your PC. ||| Du kannst deinen PC weiter benutzen.
@@ -548,7 +555,7 @@ On the keyboard: {Q} + {E} ||| Auf der Tastatur: {Q} + {E}
 Press {A} when you're ready ||| Drücke {A}, wenn ihr bereit seid
 P%d ||| S%d
 Choose your game ||| Wähle dein Spiel
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| Der Ordner mit deiner eigenen Kopie, mit exefs und romfs. Er wird auf diesem PC nur gelesen: nichts wird geändert oder hochgeladen.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| Deine eigene Kopie: ihr Ordner mit exefs und romfs oder eine .nup-Datei. Sie wird auf diesem PC nur gelesen: nichts wird geändert oder hochgeladen.
 Ready to install? ||| Bereit zur Installation?
 Choose a folder on another drive. ||| Wähle einen Ordner auf einem anderen Laufwerk.
 Needs %.0f GB ||| Benötigt %.0f GB

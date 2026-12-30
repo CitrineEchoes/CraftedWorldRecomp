@@ -123,6 +123,7 @@ Skip the start-up controller screen ||| 跳过启动时的控制器画面
 Menu ||| 菜单
 Folder ||| 文件夹
 This version ||| 当前版本
+RecompLauncher keeps this up to date. ||| RecompLauncher 会保持其为最新版本。
 Check for updates ||| 检查更新
 Looks for a newer release on the project's GitHub page. ||| 在项目的 GitHub 页面上查找更新的版本。
 Check now ||| 立即检查
@@ -161,7 +162,6 @@ Your screen's resolution lets the temporal upscaler choose its usual input size.
 Smooths jagged edges of the game image before it is scaled to the window. SMAA: finds the edges and blends only along them, so textures stay sharp (the better look). FXAA: one quick pass that softens every high-contrast edge - the lightest on the GPU, a little softer. Most useful at a lower internal resolution. (MSAA isn't offered: the game lights its scene in several full-screen passes after the geometry, where MSAA has nothing to work on - a higher internal resolution, 2x and up, is the supersampling that works.) ||| 在游戏画面缩放到窗口之前平滑锯齿边缘。SMAA：检测边缘并仅沿边缘混合，纹理保持清晰（效果更好）。FXAA：一遍快速处理，柔化所有高对比度边缘——GPU 负担最轻，画面稍柔。在较低内部分辨率下最为有用。（不提供 MSAA：游戏在几何体绘制之后通过多遍全屏处理进行场景光照，MSAA 在其中无处发挥——更高的内部分辨率（2x 及以上）才是有效的超采样手段。）
 Smooths jagged edges. Off: the sharpest picture, with stair-stepped edges. Original: the game's own smoothing (FXAA), as on the Switch - quick, and it softens the whole picture a little. SMAA: instead of the game's, blends only along the edges it finds, so textures stay sharper. Changes at once. ||| 平滑锯齿边缘。关：画面最锐利，但边缘呈阶梯状。Original：游戏自带的平滑（FXAA），与 Switch 相同，速度快，但整个画面会略微变柔。SMAA：代替游戏自带的处理，只混合找到的边缘，纹理更清晰。立即生效。
 Not available on this PC (greyed out): ||| 在这台电脑上不可用（显示为灰色）：
-Low latency (NVIDIA Reflex) ||| 低延迟 (NVIDIA Reflex)
 Texture detail ||| 纹理细节
 Switch ||| Switch
 High ||| 高
@@ -207,7 +207,6 @@ Adaptive (Relaxed) ||| 自适应（宽松）
 Smooth color gradients ||| 平滑颜色渐变
 Fixes color banding: in night skies, fog, water and dark rooms the game's colors change in visible steps (bands or rings) instead of a smooth fade - on the Switch too. On: the game's picture is kept in more precise colors until it reaches the screen, with a fine, invisible grain there that hides the steps. Costs almost nothing. Off: the picture exactly as on the Switch. ||| 修复色带：在夜空、雾、水面和昏暗房间中，游戏颜色会以可见的台阶（色带或色环）而非平滑过渡变化——Switch 上也是如此。开：游戏画面在到达屏幕前保持更精确的颜色，并在屏幕上叠加一层细微不可见的噪点来掩盖色阶。开销几乎为零。关：画面与 Switch 完全相同。
 Experimental ||| 实验性
-Optimizations ||| 优化
 Shaders - advanced ||| 着色器 - 高级
 Preload area shaders (more RAM) ||| 预载场景着色器（占用更多内存）
 \n\nApplies when the game starts again. ||| \n\n下次游戏启动时生效。
@@ -461,8 +460,12 @@ Delete ||| Delete
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  输入      B  删除      Start / +  确定      (%d / %d)
 Compiling pipelines  %d / %d ||| 正在编译管线  %d / %d
 Compiling shaders  %d / %d ||| 正在编译着色器  %d / %d
-That isn't a folder ||| 这不是文件夹
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| 请选择包含 exefs 和 romfs 的文件夹。不能使用 NSP 和 XCI 文件。
+That file can't be used ||| 不能使用这个文件
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| 请选择 .nup 文件，或包含 exefs 和 romfs 的文件夹。不能使用 NSP 和 XCI 文件。
+That .nup file can't be read ||| 无法读取这个 .nup 文件
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| 文件已损坏或不完整。请选择其他文件，或包含 exefs 和 romfs 的文件夹。
+The .nup file doesn't have the complete game. Choose another one. ||| 这个 .nup 文件不包含完整的游戏。请选择其他文件。
+Choose a .nup file with your own copy of the game. ||| 请选择包含您自己的游戏副本的 .nup 文件。
 That folder has an NSP or XCI file ||| 该文件夹中有 NSP 或 XCI 文件
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| 这些文件不能使用。请选择包含 exefs 和 romfs 的文件夹。
 That folder can't be read ||| 无法读取该文件夹
@@ -499,7 +502,7 @@ Game files incomplete ||| 游戏文件不完整
 Choose your game again. ||| 请重新选择您的游戏。
 Compiling shaders... ||| 正在编译着色器...
 not here ||| 不在这里
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| 还没有游戏文件：请选择您已解压的游戏（包含 exefs 和 romfs 的文件夹）。
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| 还没有游戏文件：请选择您的游戏（.nup 文件，或包含 exefs 和 romfs 的文件夹）。
 Ready to play ||| 可以开始游玩
 Setup didn't start ||| 安装未能开始
 Try again. ||| 请重试。
@@ -524,9 +527,11 @@ Save and close ||| 保存并关闭
 Choose another folder ||| 选择其他文件夹
 No usable game in %s ||| %s 中没有可用的游戏
 Checking your game... ||| 正在检查您的游戏...
-Drop your game's folder here ||| 将游戏文件夹拖放到这里
+Drop your game's folder or .nup here ||| 将游戏文件夹或 .nup 拖放到这里
 This takes a moment ||| 请稍候片刻
-or select to browse for it ||| 或选择此处进行浏览
+or select to browse for the folder ||| 或选择此处浏览文件夹
+Choose a .nup file ||| 选择 .nup 文件
+Choose another copy ||| 选择其他副本
 Installs to ||| 安装到
 It takes several minutes and is done only once. ||| 需要几分钟，且只需进行一次。
 You can keep using your PC. ||| 您可以继续使用电脑。
@@ -669,7 +674,7 @@ On the keyboard: {Q} + {E} ||| 键盘：{Q} + {E}
 Press {A} when you're ready ||| 准备好后请按 {A}
 P%d ||| P%d
 Choose your game ||| 选择你的游戏
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| 包含 exefs 和 romfs 的你自己的游戏副本文件夹。只会在这台电脑上读取，不会更改或上传任何内容。
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| 您自己的副本：包含 exefs 和 romfs 的文件夹，或 .nup 文件。只会在这台电脑上读取，不会更改或上传任何内容。
 Ready to install? ||| 准备好安装了吗？
 Choose a folder on another drive. ||| 请选择其他磁盘上的文件夹。
 Needs %.0f GB ||| 需要 %.0f GB

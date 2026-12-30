@@ -28,6 +28,11 @@ const char *updater_repo(void) {
     return e && *e ? e : APP_UPDATE_REPO;
 }
 
+bool updater_by_launcher(void) {
+    const char *e = getenv("RECOMPLAUNCHER");
+    return e && *e && strcmp(e, "0");
+}
+
 void updater_status(UpdStatus *out) {
     pthread_mutex_lock(&g_lock);
     *out = g_st;
@@ -371,7 +376,7 @@ static void *check_thread(void *arg) {
 }
 
 void updater_check(void) {
-    if (!updater_repo()[0] || g_busy) return;
+    if (!updater_repo()[0] || g_busy || updater_by_launcher()) return;
     g_busy = 1;
     set_state(UPD_CHECKING, NULL);
     pthread_t t;
@@ -589,6 +594,7 @@ static void *install_thread(void *arg) {
 }
 
 void updater_install(void) {
+    if (updater_by_launcher()) return;
     UpdStatus s;
     updater_status(&s);
     if (s.state != UPD_AVAILABLE && s.state != UPD_FAILED) return;
@@ -656,12 +662,6 @@ void updater_startup(void) {
     if (keep) fclose(keep);
     DeleteFileW(list);
     if (left) MoveFileExW(tmp, list, MOVEFILE_REPLACE_EXISTING);
-}
-
-#elif defined(__linux__)
-// ---- install (Linux): the AppImage the game runs from ($APPIMAGE, set by the AppImage runtime) replaced by the new one
-static void *install_thread(void *arg) {
-    (void)arg;
     // what releases up to 0.1.2 shipped and never used (217 MB): an update puts new files over the old ones and takes none away
     static const wchar_t *const gone[] = {L"libxess.dll", L"nvngx_dlss.dll", L"nvngx_dlssg.dll", L"amd_fidelityfx_loader_vk.dll",
         L"amd_fidelityfx_upscaler_vk.dll", L"amd_fidelityfx_framegeneration_vk.dll", L"sl.interposer.dll", L"sl.common.dll",
@@ -670,6 +670,12 @@ static void *install_thread(void *arg) {
         _snwprintf(tmp, MAX_PATH + 40, L"%ls%ls", dir, gone[i]);
         DeleteFileW(tmp);
     }
+}
+
+#elif defined(__linux__)
+// ---- install (Linux): the AppImage the game runs from ($APPIMAGE, set by the AppImage runtime) replaced by the new one
+static void *install_thread(void *arg) {
+    (void)arg;
     char url[1024], sha[65], img[1024], part[1100];
     uint64_t size;
     pthread_mutex_lock(&g_lock);
@@ -748,6 +754,7 @@ static void *install_thread(void *arg) {
 }
 
 void updater_install(void) {
+    if (updater_by_launcher()) return;
     UpdStatus s;
     updater_status(&s);
     if (s.state != UPD_AVAILABLE && s.state != UPD_FAILED) return;

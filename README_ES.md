@@ -15,8 +15,12 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
 
-> **Trae tu propio juego.** Necesitas tu propia copia de *Yoshi's Crafted World* para Nintendo Switch, **versión 1.0.0**, en una
-> carpeta que tenga dentro `exefs` y `romfs` (no sirven los archivos NSP ni XCI). La versión 1.0.1 no funciona.
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+> **Trae tu propio juego.** Necesitas tu propia copia de *Yoshi's Crafted World* para Nintendo Switch, **versión 1.0.0**, en un
+> archivo `.nup` o en una carpeta que tenga dentro `exefs` y `romfs` (no sirven los archivos NSP ni XCI). La versión 1.0.1 no funciona.
 > Este repositorio **no incluye archivos, código ni recursos del juego**, y no ayuda a conseguirlos. Todo lo que sale del juego se
 > crea en tu PC, a partir de tu copia.
 
@@ -58,7 +62,7 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 - Una tarjeta gráfica con Vulkan 1.3 y el controlador al día
 - Un procesador de 64 bits (mejor con AVX2) y 8 GB de RAM (mejor 16 GB)
 - Unos 12 GB libres
-- Tu propia copia del juego, versión 1.0.0, en una carpeta con `exefs` y `romfs`
+- Tu propia copia del juego, versión 1.0.0, en un archivo `.nup` o en una carpeta con `exefs` y `romfs`
 
 ### Versión del juego compatible
 
@@ -67,7 +71,7 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 | 1.0.0 | `7253A3BBE715D092` | Sí |
 | 1.0.1 (actualización de abril de 2019) | `44AE9FD12897C702` | No |
 
-**El instalador lo comprueba** en cuanto eliges la carpeta, antes de copiar nada: busca `exefs` y `romfs`, lee el identificador de
+**El instalador lo comprueba** en cuanto la eliges, antes de copiar nada: busca `exefs` y `romfs`, lee el identificador de
 `exefs/main` y mira que esté `sdk`. Si es la versión 1.0.1, te lo dice y no sigue; si es otro juego, tampoco. No compara todos los
 archivos, así que en ese momento no detecta un `romfs` dañado.
 

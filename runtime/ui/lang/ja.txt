@@ -177,6 +177,7 @@ Up to date ||| 最新です
 Downloading %.0f%% ||| ダウンロード中 %.0f%%
 %s installed ||| %s をインストールしました
 Didn't work ||| 失敗しました
+RecompLauncher keeps this up to date. ||| RecompLauncherが最新の状態に保ちます。
 Check for updates ||| アップデートを確認
 Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| GitHubから%sをダウンロードし、このインストールのプログラムファイルを置き換えます。ゲームのファイル、セーブデータ、設定はそのまま残ります。再起動後、必要なら新しいバージョン用にゲームのコードを作り直します(数分、1回だけ)。
 Download and install ||| ダウンロードしてインストール
@@ -325,8 +326,12 @@ Delete ||| Delete
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  入力      B  削除      Start / +  OK      (%d / %d)
 Compiling pipelines  %d / %d ||| パイプラインをコンパイル中  %d / %d
 Compiling shaders  %d / %d ||| シェーダーをコンパイル中  %d / %d
-That isn't a folder ||| フォルダーではありません
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| exefsとromfsが入ったフォルダーを選んでください。NSPとXCIのファイルは使えません。
+That file can't be used ||| このファイルは使えません
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| .nupファイル、またはexefsとromfsが入ったフォルダーを選んでください。NSPとXCIのファイルは使えません。
+That .nup file can't be read ||| この.nupファイルは読み取れません
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| 破損しているか、不完全です。別のファイル、またはexefsとromfsが入ったフォルダーを選んでください。
+The .nup file doesn't have the complete game. Choose another one. ||| この.nupファイルにはゲーム全体が入っていません。別のファイルを選んでください。
+Choose a .nup file with your own copy of the game. ||| お持ちのゲームの.nupファイルを選んでください。
 That folder has an NSP or XCI file ||| そのフォルダーにはNSPかXCIのファイルがあります
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| それらは使えません。exefsとromfsが入ったフォルダーを選んでください。
 That folder can't be read ||| そのフォルダーを読み込めません
@@ -363,7 +368,7 @@ Game files incomplete ||| ゲームのファイルが足りません
 Choose your game again. ||| ゲームをもう一度選んでください。
 Compiling shaders... ||| シェーダーをコンパイル中...
 not here ||| ありません
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| ゲームのファイルがまだありません。展開したゲーム(exefsとromfsが入ったフォルダー)を選んでください。
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| ゲームのファイルがまだありません。ゲーム(.nupファイル、またはexefsとromfsが入ったフォルダー)を選んでください。
 Ready to play ||| プレイできます
 Setup didn't start ||| セットアップを開始できませんでした
 Try again. ||| もう一度試してください。
@@ -400,9 +405,11 @@ Save and close ||| 保存して閉じる
 Choose another folder ||| 別のフォルダーを選ぶ
 No usable game in %s ||| %s に使えるゲームがありません
 Checking your game... ||| ゲームを確認中...
-Drop your game's folder here ||| ゲームのフォルダーをここにドロップ
+Drop your game's folder or .nup here ||| ゲームのフォルダーか.nupをここにドロップ
 This takes a moment ||| 少しお待ちください
-or select to browse for it ||| または選択してフォルダーを探す
+or select to browse for the folder ||| または選択してフォルダーを探す
+Choose a .nup file ||| .nupファイルを選ぶ
+Choose another copy ||| 別のコピーを選ぶ
 Installs to ||| インストール先
 It takes several minutes and is done only once. ||| 数分以上かかりますが、1回だけです。
 You can keep using your PC. ||| その間もPCを使えます。
@@ -548,7 +555,7 @@ On the keyboard: {Q} + {E} ||| キーボード: {Q} + {E}
 Press {A} when you're ready ||| 準備ができたら {A} を押してください
 P%d ||| P%d
 Choose your game ||| ゲームを選んでください
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| exefs と romfs が入った、お持ちのゲームのフォルダーです。この PC で読み取るだけで、変更もアップロードもしません。
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| お持ちのゲーム: exefsとromfsが入ったフォルダー、または.nupファイル。このPCで読み取るだけで、変更もアップロードもしません。
 Ready to install? ||| インストールしますか？
 Choose a folder on another drive. ||| 別のドライブのフォルダーを選んでください。
 Needs %.0f GB ||| %.0f GB 必要

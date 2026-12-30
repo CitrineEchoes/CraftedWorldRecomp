@@ -195,7 +195,16 @@ static void read_data_folder(char *named, size_t n) {
     snprintf(named, n, "%s", whole);
 }
 
-bool rt_launcher_data_root(char *root, size_t n) {
+// Started by RecompLauncher (its recomplauncher.json): everything the app makes goes in the data folder it gives
+// (RECOMPLAUNCHER_DATA, <install>/recompdata), the shader cache too, so the launcher moves, backs up and removes it with the
+// game. It wins over every other place, a game set up without the launcher included: that one is left as it is.
+const char *rt_launcher_data(void) {
+    const char *rl = getenv("RECOMPLAUNCHER_DATA");
+    return rl && *rl ? rl : NULL;
+}
+
+void rt_default_data_root(char *root, size_t n) {
+    if (rt_launcher_data()) { snprintf(root, n, "%s", rt_launcher_data()); return; }
     // the folder the installer was told to put the game in (data_folder_file), else the OS's usual place
     char named[1024];
     read_data_folder(named, sizeof named);
@@ -213,18 +222,6 @@ bool rt_launcher_data_root(char *root, size_t n) {
     const char *home = getenv("HOME");
     snprintf(root, n, "%s/Library/Application Support/" RT_BUNDLE_ID, home && *home ? home : "/tmp");
 #endif
-    // Started by RecompLauncher (its recomplauncher.json): everything in the data folder it gives
-    // (RECOMPLAUNCHER_DATA, <install>/recompdata), so the launcher moves, backs up and removes it with the game - unless
-    // the game is already set up in its usual place (players who installed through the launcher before it passed
-    // one): that stays where it is, nothing is moved.
-    const char *rl = getenv("RECOMPLAUNCHER_DATA");
-    if (!rl || !*rl) return false;
-    char main_nso[1100];
-    snprintf(main_nso, sizeof main_nso, "%s" SEP "extracted" SEP "exefs" SEP "main", root);
-    FILE *f = fopen(main_nso, "rb");
-    if (f) return fclose(f), false;
-    snprintf(root, n, "%s", rl);
-    return true;
 }
 
 static char g_cache[1100];
@@ -312,7 +309,7 @@ bool rt_portable(void) {
     portable_file(p, sizeof p);
     return exists(p);
 }
-bool rt_portable_possible(void) { const char *given = getenv("RECOMP_CACHE_DIR"); return !(given && *given) && !is_checkout(); }
+bool rt_portable_possible(void) { const char *given = getenv("RECOMP_CACHE_DIR"); return !(given && *given) && !is_checkout() && !rt_launcher_data(); }
 static bool g_may_move;  // (the game itself starting, not its helpers beside it: they use the cache where it is)
 void rt_paths_may_move(void) { g_may_move = true; }
 static void pick_cache(void);
@@ -334,7 +331,7 @@ static void pick_cache(void) {
     const char *given = getenv("RECOMP_CACHE_DIR"), *pid = getenv("RECOMP_WAIT_PID");
     if (given && *given) snprintf(g_cache, sizeof g_cache, "%s", given);
     // (a source checkout. Not g_dev: an AppImage on an SD card started by Steam in its own folder is that too)
-    else if (is_checkout()) snprintf(g_cache, sizeof g_cache, "%s", here);
+    else if (is_checkout() || rt_launcher_data()) snprintf(g_cache, sizeof g_cache, "%s", here);
     else {
 #ifdef _WIN32
         const char *local = getenv("LOCALAPPDATA");
@@ -385,13 +382,12 @@ void rt_paths_init(void) {
     bool named_root = false;
     const char *env = getenv("RECOMP_DATA_ROOT");
     if (env && *env) snprintf(root, sizeof root, "%s", env);
+    else if (rt_launcher_data()) rt_default_data_root(root, sizeof root);
     else if (is_dir("extracted")) snprintf(root, sizeof root, "%s", g_start), g_dev = true;  // dev / portable: as before
     else if (g_exe_dir[0] && is_dir_in(g_exe_dir, ".." SEP "extracted"))  // build/<APP_EXE>.exe from a shortcut
         snprintf(root, sizeof root, "%s" SEP "..", g_exe_dir), g_dev = true;
     else {
-        const char *rl = getenv("RECOMPLAUNCHER_DATA");
-        if (!rt_launcher_data_root(root, sizeof root) && rl && *rl)
-            fprintf(stderr, "[paths] RecompLauncher: the game is set up in %s: kept there\n", root);
+        rt_default_data_root(root, sizeof root);
         named_root = true;
     }
     mkdirs(root);
