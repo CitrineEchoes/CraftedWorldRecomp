@@ -71,6 +71,7 @@ D=$U/licenses
 mkdir -p "$D"
 cp third_party/imgui/LICENSE.txt "$D/Dear-ImGui-MIT.txt"
 cp third_party/smaa/LICENSE.txt "$D/SMAA-MIT.txt"
+cp third_party/libdeflate/COPYING "$D/libdeflate-MIT.txt"
 cp third_party/fsr/LICENSE.txt "$D/AMD-FSR1-MIT.txt"
 cp third_party/ryujinx/LICENSE.txt "$D/Ryujinx-MIT.txt"
 cp third_party/imgui/misc/fonts/Roboto-LICENSE.txt "$D/Roboto-Apache-2.0.txt"
@@ -92,7 +93,7 @@ ${APP_NAME} - third-party components in this AppImage and their licences
 - libarchive/bsdtar 3.8.11 (BSD; translation package extraction) - libarchive.txt
 - FFmpeg 9.0.2, an LGPL-only build, linked dynamically (usr/lib) - FFmpeg-LGPL-2.1.txt; source:
   https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz, configured as tools/linux/build_deps.sh in the source repository
-- shaderc 2026.3 (Apache 2.0) - shaderc-Apache-2.0.txt; Vulkan Memory Allocator (MIT); Dear ImGui (MIT); SMAA (MIT);
+- shaderc 2026.3 (Apache 2.0) - shaderc-Apache-2.0.txt; Vulkan Memory Allocator (MIT); Dear ImGui (MIT); SMAA (MIT); libdeflate 1.27 (MIT);
   AMD FSR 1 (MIT); the Roboto font (Apache 2.0); parts of the audio renderer and shader translator follow an
   MIT-licensed project (Ryujinx-MIT.txt)
 - Setup's tools: zig/ (Zig 0.17.0, MIT, with LLVM / Clang / LLD: Apache 2.0 with LLVM exception), recompgen/ (this

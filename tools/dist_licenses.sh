@@ -18,6 +18,7 @@ FF=build/deps-win/src/ffmpeg
 mkdir -p "$D"
 cp third_party/imgui/LICENSE.txt "$D/Dear-ImGui-MIT.txt"
 cp third_party/smaa/LICENSE.txt "$D/SMAA-MIT.txt"
+cp third_party/libdeflate/COPYING "$D/libdeflate-MIT.txt"
 cp third_party/fsr/LICENSE.txt "$D/AMD-FSR1-MIT.txt"
 cp third_party/ryujinx/LICENSE.txt "$D/Ryujinx-MIT.txt"
 # MSYS2 packages' licences: the folder's name has changed between package versions (VulkanMemoryAllocator /
@@ -66,6 +67,7 @@ Program (${APP_EXE}.exe and the DLLs next to it)
 - MinGW-w64 winpthreads - winpthreads.txt; GCC runtime library (GPL 3.0 with the GCC runtime library exception) -
   GCC-runtime-library-exception.txt, GPL-3.0.txt
 - Dear ImGui (MIT) - Dear-ImGui-MIT.txt; Vulkan Memory Allocator (MIT) - VulkanMemoryAllocator-MIT.txt
+- libdeflate 1.27 (MIT) - libdeflate-MIT.txt
 - SMAA (MIT) - SMAA-MIT.txt; AMD FidelityFX Super Resolution 1 (MIT) - AMD-FSR1-MIT.txt
 - Parts of the audio renderer and of the shader translator follow an MIT-licensed project - Ryujinx-MIT.txt
 - The Roboto font, Roboto-Medium.ttf (Apache 2.0, Google) - Apache-2.0.txt

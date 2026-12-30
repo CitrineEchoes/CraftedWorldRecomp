@@ -134,6 +134,9 @@ endif
 GAMELIB_ID := $(shell (cat $(GAMELIB_SRCS); echo '$(GENFLAGS)') | tr -d '\015' | (shasum -a 256 2>/dev/null || sha256sum) | cut -c1-16)
 
 RT_OBJ   := $(patsubst runtime/%.c,$(B)/rt/%.o,$(RT_SRC))
+# libdeflate (third_party/libdeflate, MIT; only the files that unpack): runtime/hle/inflate.c
+DEFLATE_SRC := lib/deflate_decompress.c lib/utils.c lib/x86/cpu_features.c lib/arm/cpu_features.c
+DEFLATE_OBJ := $(patsubst lib/%.c,$(B)/deflate/%.o,$(DEFLATE_SRC))
 # (Windows: library headers' own paths, e.g. an assert's __FILE__ in vk_mem_alloc.h, name MSYS2's folder - which can be
 # in the builder's user folder: written as /msys64 instead; tools/dist_check_paths.sh checks the release)
 PREFIX_MAP := $(if $(filter windows,$(PLATFORM)),-ffile-prefix-map=$(shell cygpath -m / 2>/dev/null)=/msys64)
@@ -227,10 +230,14 @@ $(B)/rt/%.o: runtime/%.m $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
 
+$(B)/deflate/%.o: third_party/libdeflate/lib/%.c $(wildcard third_party/libdeflate/*.h third_party/libdeflate/lib/*.h third_party/libdeflate/lib/*/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall $(OSFLAGS) $(PREFIX_MAP) -c $< -o $@
+
 # linked to a temp file, then renamed over: a copy of the game still running keeps its (old) file - relinking in
 # place gets running copies killed by macOS (code signature of the changed pages). The temp file keeps the real name
 # (in a folder of its own): on Windows the import library records the name the game code library loads it by.
-$(EXE): $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ)
+$(EXE): $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(DEFLATE_OBJ)
 	@mkdir -p $(dir $@)link
 	$(CXX) -o $(dir $@)link/$(notdir $@) $^ $(LDFLAGS)
 	mv -f $(dir $@)link/$(notdir $@) $@
@@ -317,6 +324,15 @@ $(FS_HOSTFS_TEST): $(B)/inc/project.h tests/fs_hostfs_test.c runtime/services/fs
 test-fs-hostfs: $(FS_HOSTFS_TEST)
 	$(FS_HOSTFS_TEST)
 endif
+
+# The game's zlib blocks (runtime/hle/inflate.c): tests/inflate_test.c against zlib's own streams, whole and damaged. No game files
+INFLATE_TEST := $(B)/test_inflate$(if $(filter windows,$(PLATFORM)),.exe)
+$(INFLATE_TEST): $(B)/inc/project.h tests/inflate_test.c runtime/hle/inflate.c runtime/hle/inflate.h $(DEFLATE_OBJ)
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall -Iruntime -Iruntime/nvn -I$(B)/inc $(OSFLAGS) -o $@ tests/inflate_test.c runtime/hle/inflate.c $(DEFLATE_OBJ) -lz
+.PHONY: test-inflate
+test-inflate: $(INFLATE_TEST)
+	$(INFLATE_TEST)
 
 # The player's mods (runtime/mods.c) and the tables of the image with them: tests/mods_test.c, in a temporary folder it leaves
 # where it runs. No game files.
@@ -531,7 +547,7 @@ dist:
 	@[ -f build/renhdrum/renhdrum.dll ] || { echo "tools/fetch_renhdrum.sh first (RenHDrum: the controllers' HD rumble)"; exit 1; }
 	$(MAKE) B=$(WIN_B) DEPS=$(CURDIR)/build/deps-win $(WIN_B)/$(APP_EXE).exe
 	! nm $(WIN_B)/$(APP_EXE).exe | grep ' f_70' >/dev/null  # (no game code inside)
-	$(GEN_VPY) tools/check_cpu_baseline.py $(WIN_B)/$(APP_EXE).exe --dispatched "$$($(CC) -print-file-name=libzstd.a)"  # (runs on AVX without AVX2: docs/CPU-BASELINE.md)
+	$(GEN_VPY) tools/check_cpu_baseline.py $(WIN_B)/$(APP_EXE).exe --dispatched "$$($(CC) -print-file-name=libzstd.a)" --dispatched $(WIN_B)/deflate/deflate_decompress.o  # (runs on AVX without AVX2: docs/CPU-BASELINE.md)
 	rm -rf build/dist && mkdir -p "$(DIST)/gamelib-src"
 	$(MAKE) B=$(WIN_B) $(WIN_B)/$(APP_CONFIG).exe
 	cp $(WIN_B)/$(APP_EXE).exe $(WIN_B)/$(APP_EXE).dll.a "$(DIST)/"

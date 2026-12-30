@@ -597,6 +597,7 @@ ORIGINAL_WRAPPERS_BY_BUILD = {
     # UWidget::UpdateRenderTransform - its curtains cover it
     # FT_New_Memory_Face and FSlateFontCache::ConditionalFlushCache - its button icons (runtime/nvn/yoshi_glyphs.c)
     # UIButtonMenuBase's set-up - the map's menu with amiibo disabled
+    # FCompression::UncompressMemory - the files' blocks, by libdeflate (runtime/hle/inflate.c)
     # the start of a level from the map (tests go to any level: RECOMP_YOSHI_LEVEL);
     # the set-up of what the camera (two of them), a component and the solar car keep of each player;
     # a scene's player as it dresses its Yoshis (two more of them);
@@ -608,6 +609,7 @@ ORIGINAL_WRAPPERS_BY_BUILD = {
                          0x700003eb3c: 'yoshi_vibration_controller', 0x70006f7124: 'yoshi_vibration_players',
                          0x7002ad834c: 'yoshi_font_open', 0x7000e27e68: 'yoshi_font_frame',
                          0x70006a58b4: 'yoshi_menu_set_up',
+                         0x7000b81290: 'yoshi_uncompress',
                          0x7000045078: 'yoshi_start_course',
                          0x70000fda5c: 'yoshi_camera_target',
                          0x70000fe660: 'yoshi_camera_range',
