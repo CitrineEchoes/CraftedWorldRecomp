@@ -35,7 +35,7 @@ some bugs and keep a copy of your `save/` folder.
 - **Screen shapes:** 16:9, 16:10, 21:9 and 32:9, with a wider camera if you want it, and the counters at the edges or centred.
 - **Picture:** internal and dynamic resolution, SMAA, AMD FSR 1 upscaling, sharpening, sharper textures, anisotropic filtering
   up to 16x, and the game's own shadows, background blur, motion blur, bloom and vignette to change or turn off.
-- **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start.
+- **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start, and the hidden winged clouds shown too.
 - **One to four players:** the game has two; three and four are this port's addition.
 - **Keyboard and mouse, or controllers:** every button can be changed, and the game shows the buttons of what you are playing with.
 - **Vibration for each player,** with HD rumble on a DualSense by cable or Bluetooth.

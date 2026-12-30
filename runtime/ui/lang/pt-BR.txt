@@ -608,6 +608,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| Melhorias de conforto
 Always show red coins ||| Sempre mostrar moedas vermelhas
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| As moedas vermelhas que parecem douradas até serem pegas ficam vermelhas desde o início. O resto da fase não muda. Muda na hora.
+Always show hidden clouds ||| Sempre mostrar nuvens ocultas
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| As nuvens aladas que ficam ocultas até o Yoshi passar aparecem desde o início. O resto da fase não muda. Muda na hora.
 Bloom ||| Brilho difuso
 Calibrate HDR ||| Calibrar HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Três passos que ajustam o HDR à sua tela: até onde vai o brilho dela, o brilho do jogo e o dos menus.

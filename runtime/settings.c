@@ -449,6 +449,7 @@ void settings_load(void) {
         else if (!strcmp(key, "glow")) g_settings.glow = atoi(val) != 0;
         else if (!strcmp(key, "vignette")) g_settings.vignette = atoi(val) != 0;
         else if (!strcmp(key, "show_red_coins")) g_settings.show_red_coins = atoi(val) != 0;
+        else if (!strcmp(key, "show_hidden_clouds")) g_settings.show_hidden_clouds = atoi(val) != 0;
         else if (!strcmp(key, "scene_bars")) g_settings.scene_bars = atoi(val) != 0;
         else if (!strcmp(key, "sharpen")) g_settings.sharpen = atoi(val) < 0 ? 0 : atoi(val) > 3 ? 3 : atoi(val);
         else if (!strcmp(key, "shadows")) {
@@ -660,6 +661,7 @@ void settings_save(void) {
     if (!g_settings.glow) fprintf(f, "glow = 0\n");
     if (!g_settings.vignette) fprintf(f, "vignette = 0\n");
     if (g_settings.show_red_coins) fprintf(f, "show_red_coins = 1\n");
+    if (g_settings.show_hidden_clouds) fprintf(f, "show_hidden_clouds = 1\n");
     if (!g_settings.scene_bars) fprintf(f, "scene_bars = 0\n");
     if (g_settings.sharpen) fprintf(f, "sharpen = %d\n", g_settings.sharpen);
     if (g_settings.yoshi_shadows != YSHADOW_GAME) fprintf(f, "shadows = %s\n", YSHADOW_NAMES[g_settings.yoshi_shadows]);
@@ -858,7 +860,7 @@ bool settings_restore_switch(char *backup, size_t backup_size) {
     }
     Settings keep = g_settings;
     g_settings = g_first_start;
-    g_settings.wide_view = g_settings.show_red_coins = false;
+    g_settings.wide_view = g_settings.show_red_coins = g_settings.show_hidden_clouds = false;
     g_settings.background_blur = BBLUR_FAST;
     g_settings.glow = g_settings.vignette = g_settings.scene_bars = true;
     g_settings.sharpen = 0, g_settings.yoshi_shadows = YSHADOW_GAME, g_settings.motion_blur = MBLUR_GAME;

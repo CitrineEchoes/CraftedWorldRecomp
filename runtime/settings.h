@@ -112,6 +112,7 @@ typedef struct {
     bool glow;             // bloom around bright things
     bool vignette;         // darker corners
     bool show_red_coins;   // the red coins that look golden until taken: red from the start (hle/yoshi.c ym_red_coins)
+    bool show_hidden_clouds;  // the winged clouds that come out as a Yoshi goes by: in sight from the start (hle/yoshi.c ym_hidden_clouds)
     bool scene_bars;       // the bars over and under the picture in the game's scenes (hle/yoshi.c YM_BAR_*)
     int sharpen;           // 0 off .. 3 high
     int yoshi_shadows;     // YSHADOW_*

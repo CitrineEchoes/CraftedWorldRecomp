@@ -36,7 +36,7 @@ haber fallos: guarda una copia de tu carpeta `save/`.
   centrados.
 - **Imagen:** resolución interna y dinámica, SMAA, escalado AMD FSR 1, nitidez, texturas más definidas, filtrado anisotrópico hasta
   16x, y las sombras, el desenfoque de fondo, el de movimiento, el resplandor y la viñeta del juego, que puedes cambiar o quitar.
-- **Accesibilidad:** se pueden quitar las barras de las cinemáticas y ver rojas desde el principio las monedas rojas disfrazadas.
+- **Accesibilidad:** se pueden quitar las barras de las cinemáticas, ver rojas desde el principio las monedas rojas disfrazadas y ver también las nubes aladas ocultas.
 - **De uno a cuatro jugadores:** el juego tiene dos; el tercero y el cuarto los añade esta versión.
 - **Teclado y ratón, o mandos:** se puede cambiar cada botón, y el juego muestra los botones de lo que estés usando.
 - **Vibración para cada jugador,** con vibración HD en un DualSense por cable o Bluetooth.

@@ -823,6 +823,54 @@ static void ym_settings(Cpu *c) {
     }
     for (int i = 0; i < tests; i++) ym_var(c, &test[i], true, values[i]);
 }
+// ---- The winged clouds nobody sees until a Yoshi goes by (SecretHatenaCloudBase), in sight from the start (the menu's "Always
+// show hidden clouds"). As with the coins, the game does it in Mellow Mode: a cloud asks for the mode as it begins and is told
+// when it changes; it comes and goes with its own animation, one that waits for something else goes on waiting, one that was
+// popped stays so.
+#define YM_CLOUD_BEGIN 0x70002f8854ull    // (a cloud): its BeginPlay
+#define YM_CLOUD_TOLD_0 0x70002f94acull   // (a cloud, the mode)
+#define YM_CLOUD_TOLD_1 0x70002f9504ull   // (0x368 into the cloud)
+static void ym_cloud_begin(Cpu *c) {
+    uint64_t o = c->x[0];
+    dispatch_lookup(YM_CLOUD_BEGIN)(c);
+    if (!g_settings.show_hidden_clouds) return;
+    c->x[0] = o, c->x[1] = 1;
+    guest_call(c, YM_CLOUD_TOLD_0);
+}
+static void ym_cloud_told_0(Cpu *c) {
+    if (g_settings.show_hidden_clouds) c->x[1] = 1;
+    dispatch_lookup(YM_CLOUD_TOLD_0)(c);
+}
+static void ym_cloud_told_1(Cpu *c) {
+    if (g_settings.show_hidden_clouds) c->x[1] = 1;
+    dispatch_lookup(YM_CLOUD_TOLD_1)(c);
+}
+static void ym_hidden_clouds(Cpu *c) {  // (the option changed: those of the level are told)
+    static bool shown;
+    static int first = 1;
+    if (first) first = 0, shown = g_settings.show_hidden_clouds;
+    if (shown == g_settings.show_hidden_clouds) return;
+    shown = g_settings.show_hidden_clouds;
+    Cpu keep = *c;
+    int told = 0;
+    for (uint32_t i = 0; i < *(uint32_t *)(uintptr_t)(YM_OBJECTS + 0xc); i++) {
+        uint64_t o = *(uint64_t *)(uintptr_t)(*(uint64_t *)(uintptr_t)YM_OBJECTS + 24ull * i);
+        uint64_t cls = ym_guest(o) ? *(uint64_t *)(uintptr_t)(o + 0x10) : 0;
+        if (!ym_guest(cls) || strncmp(ym_name(cls), "SecretHatenaCloud", 17)) continue;
+        uint64_t in = *(uint64_t *)(uintptr_t)(o + 0x20);
+        cls = ym_guest(in) ? *(uint64_t *)(uintptr_t)(in + 0x10) : 0;
+        if (!ym_guest(cls) || strcmp(ym_name(cls), "Level")) continue;  // (not the class's own model)
+        uint64_t body = *(uint64_t *)(uintptr_t)(o + 0x450);  // (its beginning has it told of who touches this: none yet in the level's spare copy)
+        if (!ym_guest(body) || *(int *)(uintptr_t)(body + 0x558) <= 0) continue;
+        bool on = shown;
+        if (!on) c->x[0] = o, guest_call(c, YM_MELLOW), on = c->x[0] & 1;
+        c->x[0] = o, c->x[1] = on;
+        guest_call(c, YM_CLOUD_TOLD_0);
+        told++;
+    }
+    *c = keep;
+    LOG("[yoshi] hidden clouds %s: %d told\n", shown ? "shown" : "as the game's", told);
+}
 static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the engine asks for messages once a frame
     GuestFn orig = dispatch_lookup(g_ym_pop);
     if (orig) orig(c); else c->x[0] = 0;
@@ -839,6 +887,7 @@ static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the 
     }
     ym_covers(c);
     ym_red_coins(c);
+    ym_hidden_clouds(c);
     yoshi_players_frame(c);
     static int log_at = -1, log_n;  // RECOMP_LOG_WIDGETS_AT=<frame> (tests): RECOMP_LOG_WIDGETS's classes (a comma between) then
     if (log_at < 0) log_at = getenv("RECOMP_LOG_WIDGETS_AT") ? atoi(getenv("RECOMP_LOG_WIDGETS_AT")) : 0;
@@ -878,6 +927,8 @@ void yoshi_boot(void) {
     if (g_ym_res_ok) {
         hle_override(YM_POINT_TICK, ym_point_tick, "a camera's points on the picture"), hle_override(YM_POINT_SENT, ym_point_sent, "a camera's points on the picture");
         hle_override(YM_MELLOW_ASKED, ym_mellow_asked, "a coin asks for Mellow Mode");
+        hle_override(YM_CLOUD_BEGIN, ym_cloud_begin, "a hidden cloud begins");
+        hle_override(YM_CLOUD_TOLD_0, ym_cloud_told_0, "a hidden cloud told of Mellow Mode"), hle_override(YM_CLOUD_TOLD_1, ym_cloud_told_1, "a hidden cloud told of Mellow Mode");
         hle_override(YM_COIN_TOLD_0, ym_coin_told_0, "a coin told of Mellow Mode"), hle_override(YM_COIN_TOLD_1, ym_coin_told_1, "a coin told of Mellow Mode");
         hle_override(YM_GLOVE_PLACE, ym_glove_0, "the menus' glove"), hle_override(0x70005f9c30ull, ym_glove_1, "the menus' glove");
         hle_override(0x70005f9c34ull, ym_glove_2, "the menus' glove"), hle_override(0x70006982e4ull, ym_glove_3, "the menus' glove");

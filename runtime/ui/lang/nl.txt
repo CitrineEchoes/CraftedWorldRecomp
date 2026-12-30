@@ -487,6 +487,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| Speelgemak
 Always show red coins ||| Rode munten altijd tonen
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| Rode munten die op gouden lijken tot je ze pakt, zijn meteen rood. De rest van het level blijft gelijk. Verandert meteen.
+Always show hidden clouds ||| Verborgen wolken altijd tonen
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| De gevleugelde wolken die verborgen blijven tot Yoshi langskomt, zijn meteen te zien. De rest van het level blijft gelijk. Verandert meteen.
 Bloom ||| Bloom
 Calibrate HDR ||| HDR kalibreren
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Drie stappen die HDR op je scherm afstemmen: hoe fel het wordt, hoe fel het spel is en hoe fel de menu's zijn.

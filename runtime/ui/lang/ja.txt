@@ -487,6 +487,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| 遊びやすさ
 Always show red coins ||| 赤コインを常に表示
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| 取るまで普通のコインに見える赤コインが、最初から赤く表示されます。ステージのほかの部分は変わりません。すぐに反映されます。
+Always show hidden clouds ||| 隠れた雲を常に表示
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| ヨッシーが通るまで隠れている羽の生えた雲が、最初から表示されます。ステージのほかの部分は変わりません。すぐに反映されます。
 Bloom ||| ブルーム
 Calibrate HDR ||| HDRを調整
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| 3つのステップでHDRをディスプレイに合わせます。ディスプレイの最大輝度、ゲームの明るさ、メニューの明るさです。

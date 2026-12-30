@@ -2344,6 +2344,8 @@ static void widescreen_rows(void) {
     opt_section("Quality of life");
     opt_toggle("Always show red coins", &g_settings.show_red_coins, false,
                "The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once.");
+    opt_toggle("Always show hidden clouds", &g_settings.show_hidden_clouds, false,
+               "The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once.");
 }
 
 // Accessibility (was Controls, owner 2026-12-06): the controller, sticks, mouse and their defaults
