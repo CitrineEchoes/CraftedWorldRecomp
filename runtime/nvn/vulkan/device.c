@@ -2305,6 +2305,8 @@ static void backend_present_locked(NvnTexture *t, bool handed) {
     b->presented = true;
     present_brake(present_ns, fd.game_w != NULL);
     { extern void vk_stall_watch_start(void); vk_stall_watch_start(); }
+    static _Atomic bool warmed;  // (once the game shows its first frame: its start has the disk before)
+    if (!atomic_exchange(&warmed, true)) rt_shader_files_warm();
     static const float black[4] = {0, 0, 0, 1};
     uint64_t t0 = SDL_GetTicksNS();
     pcache_autosave();
@@ -2790,7 +2792,8 @@ static bool g_prepare_skipped;  // (the player said Later: not this start)
 #ifndef PREP_ID
 #define PREP_ID "dev"
 #endif
-#define PREP_REV 4  // (4, Yoshi 2026-12-23: the shaders of its Unreal pak - none were found before)
+#define PREP_REV 5  // (5, Yoshi 2026-12-29: the other versions of the engine's own shaders, exec.c pc_pak_global)
+                    // (4, Yoshi 2026-12-23: the shaders of its Unreal pak - none were found before)
                     // (2, 0.5.2: saved translations labelled with PREP_ID - prepared once more so they match)
                     // (3, Captain Toad 2026-12-07: every program of the archives into the pipeline cache)
 // (a mark written the old way for the same shader sources: {PREP_ID "." PREP_REV, its "app <version>"} - 0.4.7 was

@@ -18,6 +18,10 @@ typedef struct {
     int *of_file;           // the shaders of each file (indices, in the file's order, repeated ones included), file by file
     int *file_start;        // files + 1 entries into of_file
     int files;              // (those holding shaders)
+    bool *global;           // each file: the engine's own shaders (GlobalShaderCache), not a material's
+    int (*pairs)[2];        // fragment shaders the engine may draw with a vertex shader that leaves out something they read, by
+    int npairs;             // the names in the files: {fragment, vertex}, vertex -1: one of the engine's own (global). Each once
+    int unnamed;            // files with shaders whose names aren't readable (no pairs of theirs)
     long copies;
     char error[128];        // ("" when it went well)
 } UpakShaders;
