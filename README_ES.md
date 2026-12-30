@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.2.0-F5B81C?style=flat-square">
   <img alt="Juego" src="https://img.shields.io/badge/Juego-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
@@ -30,7 +30,7 @@ El juego de Nintendo Switch *Yoshi's Crafted World*, recompilado estáticamente 
 emulador: el código ARM64 del juego se traduce antes a C, se compila para tu PC y se une a un programa con gráficos en Vulkan,
 controles de PC, un instalador y un menú de ajustes.
 
-La 0.1.2 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
+La 0.2.0 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
 haber fallos: guarda una copia de tu carpeta `save/`.
 
 ## Qué añade
@@ -41,6 +41,8 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 - **Imagen:** resolución interna y dinámica, SMAA, escalado AMD FSR 1, nitidez, texturas más definidas, filtrado anisotrópico hasta
   16x, y las sombras, el desenfoque de fondo, el de movimiento, el resplandor y la viñeta del juego, que puedes cambiar o quitar.
 - **Accesibilidad:** se pueden quitar las barras de las cinemáticas, ver rojas desde el principio las monedas rojas disfrazadas y ver también las nubes aladas ocultas.
+- **Mods y traducciones:** pon cada uno en su propia carpeta dentro de `mods/`, tal como se hacen para la consola (con su `romfs`), o
+  un archivo `.pak` suelto. En **Esc** > **Juego** > **Mods** se activan y desactivan; los archivos de tu juego no se tocan.
 - **De uno a cuatro jugadores:** el juego tiene dos; el tercero y el cuarto los añade esta versión.
 - **Teclado y ratón, o mandos:** se puede cambiar cada botón, y el juego muestra los botones de lo que estés usando.
 - **Vibración para cada jugador,** con vibración HD en un DualSense por cable o Bluetooth.
@@ -113,14 +115,16 @@ la vez sus dos botones centrales. **F11** cambia entre ventana y pantalla comple
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Instalado y jugado un rato, a 60 FPS |
 | Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Jugado a 60 FPS |
 | Windows 11 | Intel, integrada | Funciona; solo pruebas cortas, por debajo de 60 FPS a una resolución alta |
-| Windows | AMD | **Experimental:** la 0.1.2 trae un arreglo para los polígonos enormes y los pocos FPS, aún sin probar en una tarjeta real |
+| Windows | AMD | **Experimental:** desde la 0.1.2 hay un arreglo para los polígonos enormes y los pocos FPS, aún sin probar en una tarjeta real |
 
 ## Qué esperar
 
 - Solo funciona la [versión 1.0.0 del juego](#versión-del-juego-compatible).
 - El modo de tres y cuatro jugadores se ha probado sobre todo con mandos simulados, y pocos niveles hasta el final.
 - La vibración HD solo se ha probado con mandos simulados. Con varios DualSense por cable, solo la tiene el primero.
-- No hay eShop, amiibo, HDR ni mods.
+- No hay eShop, amiibo ni HDR.
+- Los mods que cambian el código del juego (`exefs`) no pueden funcionar, porque el código está recompilado. Los hechos para la
+  versión 1.0.1 puede que tampoco.
 - Si el juego se cierra solo, muestra qué pasó y dónde está el informe. Para crear uno: **Esc** > **Juego** > **Informar de un
   problema**. Adjúntalo en tu [issue](https://github.com/CitrineEchoes/CraftedWorldRecomp/issues); nada se envía solo.
 - **Nunca** compartas la carpeta de instalación ni adjuntes archivos del juego: son de Nintendo.
@@ -149,7 +153,7 @@ Documentación (en inglés):
 - [Linux](docs/linux.md): instalar, actualizar, Steam y compilar el código
 - [Windows](docs/BUILD-windows.md): compilar
 - [Informes de errores](docs/CRASH-REPORTS.md): qué contienen y cómo se crean
-- [Notas de la versión](docs/release-notes/0.1.2.md)
+- [Notas de la versión](docs/release-notes/0.2.0.md)
 
 ## Créditos y licencia
 

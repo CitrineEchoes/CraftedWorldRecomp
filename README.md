@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.2.0-F5B81C?style=flat-square">
   <img alt="Game" src="https://img.shields.io/badge/Game-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
@@ -30,7 +30,7 @@ The Nintendo Switch game *Yoshi's Crafted World*, statically recompiled into a n
 the game's ARM64 code is translated to C ahead of time, compiled for your PC, and linked to a runtime with a Vulkan renderer,
 PC controls, an installer and a settings menu.
 
-Version 0.1.2 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
+Version 0.2.0 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
 some bugs and keep a copy of your `save/` folder.
 
 ## What it adds
@@ -40,6 +40,8 @@ some bugs and keep a copy of your `save/` folder.
 - **Picture:** internal and dynamic resolution, SMAA, AMD FSR 1 upscaling, sharpening, sharper textures, anisotropic filtering
   up to 16x, and the game's own shadows, background blur, motion blur, bloom and vignette to change or turn off.
 - **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start, and the hidden winged clouds shown too.
+- **Mods and translations:** put each one in its own folder inside `mods/`, as made for the console (with its `romfs`), or a
+  `.pak` file on its own. **Esc** > **Game** > **Mods** turns them on and off; your game's files aren't changed.
 - **One to four players:** the game has two; three and four are this port's addition.
 - **Keyboard and mouse, or controllers:** every button can be changed, and the game shows the buttons of what you are playing with.
 - **Vibration for each player,** with HD rumble on a DualSense by cable or Bluetooth.
@@ -113,14 +115,15 @@ controller, press its two centre buttons together. **F11** changes between windo
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Installed and played for a while, at 60 FPS |
 | Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Played at 60 FPS |
 | Windows 11 | Intel, integrated | Works; short tests only, under 60 FPS at a high resolution |
-| Windows | AMD | **Experimental:** 0.1.2 has a fix for huge polygons and low FPS, not yet tried on a real card |
+| Windows | AMD | **Experimental:** since 0.1.2 there is a fix for huge polygons and low FPS, not yet tried on a real card |
 
 ## What to expect
 
 - Only [version 1.0.0 of the game](#supported-game-version) works.
 - Three and four players have been tested mostly with simulated controllers, and few levels to their end.
 - HD rumble has only been tested with simulated controllers. With several DualSenses by cable, only the first has it.
-- The eShop, amiibo, HDR and mods are not supported.
+- The eShop, amiibo and HDR are not supported.
+- Mods that change the game's code (`exefs`) can't work: the code is recompiled. Mods made for version 1.0.1 may not work either.
 - If the game closes by itself, it shows what happened and where the report is. To make one yourself: **Esc** > **Game** >
   **Report a problem**. Attach that file to your [issue](https://github.com/CitrineEchoes/CraftedWorldRecomp/issues); nothing is
   sent by itself.
@@ -148,7 +151,7 @@ Your own copy (exefs + romfs)
 - [Linux](docs/linux.md): installing, updating, Steam and building from source
 - [Windows](docs/BUILD-windows.md): building
 - [Crash reports](docs/CRASH-REPORTS.md): what they hold and how they are made
-- [Release notes](docs/release-notes/0.1.2.md)
+- [Release notes](docs/release-notes/0.2.0.md)
 
 The project's name and game are set in one place, `project.mk`; what is only this game's is in `runtime/hle/yoshi*.c` and
 `runtime/nvn/yoshi_*.c`.
