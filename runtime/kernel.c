@@ -1046,7 +1046,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         case 9: v = 0; break;
         case 11: v = ((uint64_t)arc4random() << 32) | arc4random(); break;
         case 12: v = GUEST_LO; break;
-        case 13: v = GUEST_HI - GUEST_LO; break;
+        case 13: v = EXTRA_BASE - GUEST_LO; break;  // (what is past it is the runtime's: heaps.c extra_alloc)
         case 14: v = STACK_BASE; break;
         case 15: v = STACK_SIZE; break;
         case 16: case 17: v = 0; break;
@@ -1191,6 +1191,7 @@ void kernel_init(void) {
     if (!ENV("RECOMP_QUERY_OLD")) {
         region_insert(HLE_BASE, HLE_SIZE, 0x10, 0, false);
         region_insert(HLE_HEAP, HLE_HEAP_SIZE, 0x10, 0, false);
+        region_insert(EXTRA_BASE, EXTRA_SIZE, 0x10, 0, false);  // (hle/heaps.c hands it out)
     }
     if (ENV("RECOMP_LOG_MAPS")) {  // (what the game is told about the crash's address, the HLE heap, and past the window)
         static const uint64_t probe[] = {0x7094004000ull, HLE_BASE, 0x7085000000ull, GUEST_HI + 0x1000};

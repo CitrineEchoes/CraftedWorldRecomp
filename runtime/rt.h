@@ -20,7 +20,7 @@
 // main.c). macOS keeps 0xFC0000000-0x7000000000 reserved in every process (no access; mach_vm_allocate there fails with
 // KERN_NO_SPACE - the app, dyld's shared cache, stacks and malloc sit lower).
 #define GUEST_LO     0x7000000000ull
-#define GUEST_HI     0x7420000000ull
+#define GUEST_HI     0x7720000000ull
 #define GUEST_RESERVE_LO GUEST_LO  // (the host reservation: the window itself)
 // As the console's rtld has them (main, subsdk0, sdk): the bases `make gen` generates the modules at. Each image fits in
 // its slot (a slot's size is what the next base leaves it: main's in 128 MB, subsdk0's in 64 MB, sdk's in 0x8000000).
@@ -39,7 +39,7 @@
 #define HEAP_BASE    0x7240000000ull
 #define HEAP_MAX     0x00D0000000ull   // 3.25 GB
 #define EXTRA_BASE   0x7320000000ull   // more room for large blocks than the console has (hle/heaps.c extra_alloc)
-#define EXTRA_SIZE   0x0100000000ull   // 4 GB, none of it used until then
+#define EXTRA_SIZE   0x0400000000ull   // 16 GB, none of it used until then (4 weren't enough for 200 % at 3440x1440 or 4K)
 
 // ---- loader.c
 typedef struct Module {

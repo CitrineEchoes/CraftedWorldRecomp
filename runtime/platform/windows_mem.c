@@ -203,14 +203,14 @@ bool plat_reserve_guest(uint64_t lo, uint64_t hi) {
 
 bool plat_reserve_guest_space(uint64_t lo, uint64_t hi) { return plat_reserve_guest(lo, hi); }
 
-void plat_commit(uint64_t addr, uint64_t size) {
-    if (!size) return;
+bool plat_commit(uint64_t addr, uint64_t size) {
+    if (!size) return true;
     if (!g_placeholders) {
         uint64_t a = addr & ~0xFFFull, e = (addr + size + 0xFFF) & ~0xFFFull;
-        if (!VirtualAlloc((void *)(uintptr_t)a, e - a, MEM_COMMIT, PAGE_READWRITE))
-            fprintf(stderr, "[plat] commit %llx+%llx failed (%lu)\n", (unsigned long long)addr,
-                    (unsigned long long)size, GetLastError());
-        return;
+        if (VirtualAlloc((void *)(uintptr_t)a, e - a, MEM_COMMIT, PAGE_READWRITE)) return true;
+        fprintf(stderr, "[plat] commit %llx+%llx failed (%lu)\n", (unsigned long long)addr,
+                (unsigned long long)size, GetLastError());
+        return false;
     }
     // Placeholders are 64 KB: a range is committed to its 64 KB bounds. A run of placeholders (the game's heap, a module's
     // image: a gigabyte and more at once) becomes one placeholder and one commit, not one allocation per chunk.
@@ -220,7 +220,7 @@ void plat_commit(uint64_t addr, uint64_t size) {
         if (!query(at, &mi)) {
             fprintf(stderr, "[plat] commit %llx+%llx: query %llx failed (%lu)\n", (unsigned long long)addr,
                     (unsigned long long)size, (unsigned long long)at, GetLastError());
-            return;
+            return false;
         }
         uint64_t region_end = (uint64_t)(uintptr_t)mi.BaseAddress + mi.RegionSize;
         if (region_end > e || region_end < at) region_end = e;
@@ -233,9 +233,14 @@ void plat_commit(uint64_t addr, uint64_t size) {
             uint64_t next_end = (uint64_t)(uintptr_t)next.BaseAddress + next.RegionSize;
             p = next_end > p ? next_end : p + COMMIT_CHUNK;
         }
-        if (!commit_range(at, stop - at)) return;
+        if (!commit_range(at, stop - at)) return false;
         at = stop;
     }
+    return true;
+}
+
+void plat_decommit(uint64_t addr, uint64_t size) {
+    if (size && !g_placeholders) VirtualFree((void *)(uintptr_t)addr, (SIZE_T)size, MEM_DECOMMIT);
 }
 
 // Decommit everything: placeholders again (the pages come back zeroed when committed again, lazily), the window claimed.

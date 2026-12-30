@@ -474,6 +474,9 @@ static void classify(bool crashed, char *head, size_t hn, char *advice, size_t a
         snprintf(head, hn, "Out of graphics memory (VRAM)");
         snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs. With integrated graphics, "
                  "graphics memory is the PC's RAM and page file.");
+    } else if (fatal && has(msg, "the game's memory is full")) {
+        snprintf(head, hn, "Out of memory (RAM): the picture's resolution needs more than there is");
+        snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs.");
     } else if (fatal && (vk == -1 || has(msg, "out of host memory") || has(msg, "out of memory") || has(msg, "cannot allocate"))) {
         snprintf(head, hn, "Out of memory (RAM)");
         snprintf(advice, an, "%s", mem_advice);
@@ -538,6 +541,7 @@ void diagnostics_reason(char *head, size_t hn, char *advice, size_t an, char *de
 void diagnostics_plain(const char *reason, const char **what, const char **todo) {
     static const struct { const char *in, *what, *todo; } k[] = {
         {"graphics memory", "The graphics card's memory is full", "Lower the internal resolution in Esc > Graphics and close other programs."},
+        {"resolution needs more", "Your PC ran out of memory", "Lower the internal resolution in Esc > Graphics and close other programs."},
         {"Out of memory", "Your PC ran out of memory", "Close other programs and try again."},
         {"device lost", "The graphics card stopped responding", "Update the graphics driver, and turn off any overclock of the graphics card."},
         {"game file is missing", "A game file is missing or can't be read", "Check that the game's folder is complete and its drive is connected."},

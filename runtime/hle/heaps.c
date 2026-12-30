@@ -235,16 +235,21 @@ static uint64_t ov_free(uint64_t self, uint64_t p, uint64_t lr) {  // (the freed
 // shaders read the game's memory there and nowhere else. All graphics memory is asked for by the engine's NVN module
 // (GPU_CODE; its pools hold images and, used again later, vertices and shaders: which it will be isn't known then).
 // Only when the heap has no room left does a graphics block go outside too, where the game would stop otherwise.
-// RECOMP_EXTRA_HEAP=0: as on the console.
+// A resolution's images, and at a change of scene the old ones beside the new: over 4 GB at 6880 x 2880 and at 7680 x 4320
+// (200 % of 3440x1440 and of 4K: the game closed itself on leaving the title, a user's report 2026-12-29). What the game
+// gives back goes back to the system, or a PC would keep the largest it ever had. With no room left the game would end
+// itself without a word: it stops with our error window instead.
+// RECOMP_EXTRA_HEAP=0: as on the console. RECOMP_EXTRA_MAX=<MB> (tests): less room.
 #define GPU_CODE_LO 0x70027d0000ull
 #define GPU_CODE_HI 0x7002810000ull
 #define EXTRA_PAGE 0x10000ull
 #define EXTRA_PAGES (uint32_t)(EXTRA_SIZE / EXTRA_PAGE)
 #define EXTRA_MIN (256ull << 10)  // blocks from this size on
+#define EXTRA_GIVE_BACK (4ull << 20)  // from this size on they go back to the system (the small ones come and go)
 static uint64_t g_big_heap;
 static uint32_t *g_extra_len;      // a block's pages, at its first one
 static uint8_t *g_extra_used;
-static uint64_t g_extra_bytes;
+static uint64_t g_extra_bytes, g_extra_most;
 static pthread_mutex_t g_extra_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool extra_has(uint64_t p) { return p >= EXTRA_BASE && p < EXTRA_BASE + EXTRA_SIZE; }
 static uint64_t extra_size_of(uint64_t p) {
@@ -253,26 +258,35 @@ static uint64_t extra_size_of(uint64_t p) {
     pthread_mutex_unlock(&g_extra_lock);
     return n;
 }
+static void extra_free(uint64_t p);
 static uint64_t extra_alloc(uint64_t size, uint64_t align) {
     uint32_t need = (uint32_t)((size + EXTRA_PAGE - 1) / EXTRA_PAGE), step = align > EXTRA_PAGE ? (uint32_t)(align / EXTRA_PAGE) : 1;
     if (!need || size > EXTRA_SIZE) return 0;
+    static uint32_t pages;
+    if (!pages) {
+        const char *e = getenv("RECOMP_EXTRA_MAX");
+        uint64_t most = e && atoi(e) > 0 ? (uint64_t)atoi(e) << 20 : EXTRA_SIZE;
+        pages = (uint32_t)((most < EXTRA_SIZE ? most : EXTRA_SIZE) / EXTRA_PAGE);
+    }
     uint64_t at = 0;
     pthread_mutex_lock(&g_extra_lock);
     if (!g_extra_len) g_extra_len = calloc(EXTRA_PAGES, sizeof *g_extra_len), g_extra_used = calloc(EXTRA_PAGES, 1);
-    for (uint32_t i = 0; g_extra_len && g_extra_used && i + need <= EXTRA_PAGES;) {
+    for (uint32_t i = 0; g_extra_len && g_extra_used && i + need <= pages;) {
         uint32_t k = 0;
         while (k < need && !g_extra_used[i + k]) k++;
         if (k == need) {
             memset(g_extra_used + i, 1, need);
             g_extra_len[i] = need, at = EXTRA_BASE + i * EXTRA_PAGE;
             g_extra_bytes += need * EXTRA_PAGE;
+            if (g_extra_bytes > g_extra_most) g_extra_most = g_extra_bytes;
             break;
         }
-        i = (i + k + step) / step * step;  // (past the used page)
+        k += g_extra_len[i + k] ? g_extra_len[i + k] : 1;  // (past the used block)
+        i = (i + k + step - 1) / step * step;
     }
     uint64_t total = g_extra_bytes;
     pthread_mutex_unlock(&g_extra_lock);
-    if (at) plat_commit(at, need * EXTRA_PAGE);
+    if (at && !plat_commit(at, need * EXTRA_PAGE)) { extra_free(at); return 0; }  // (Windows: RAM and page file full)
     static uint64_t told;
     if (at && total > told + (256ull << 20)) {
         told = total;
@@ -283,7 +297,11 @@ static uint64_t extra_alloc(uint64_t size, uint64_t align) {
 static void extra_free(uint64_t p) {
     uint32_t i = (uint32_t)((p - EXTRA_BASE) / EXTRA_PAGE);
     pthread_mutex_lock(&g_extra_lock);
-    if (g_extra_len && g_extra_len[i]) {
+    uint32_t n = g_extra_len ? g_extra_len[i] : 0;
+    pthread_mutex_unlock(&g_extra_lock);
+    if (n * EXTRA_PAGE >= EXTRA_GIVE_BACK) plat_decommit(p, n * EXTRA_PAGE);  // (before anyone else can have it)
+    pthread_mutex_lock(&g_extra_lock);
+    if (n) {
         memset(g_extra_used + i, 0, g_extra_len[i]);
         g_extra_bytes -= g_extra_len[i] * EXTRA_PAGE;
         g_extra_len[i] = 0;
@@ -354,6 +372,10 @@ static bool extra_wanted(Cpu *c, uint64_t self, uint64_t size) {
     return !gpu_size(size, gpu) && !gpu;
 }
 uint64_t heaps_extra_bytes(void) { return g_extra_bytes; }
+static void extra_full(uint64_t size) {
+    FATAL("the game's memory is full: %llu MB more asked for, %llu MB in use outside its heap, %llu MB of RAM free\n",
+          (unsigned long long)(size >> 20), (unsigned long long)(g_extra_bytes >> 20), (unsigned long long)(plat_available_ram() >> 20));
+}
 HLE_FUNC("_ZNK2nn3mem17StandardAllocator9GetSizeOfEPKv", heap_std_size_of) {
     if (extra_has(c->x[1])) { c->x[0] = extra_size_of(c->x[1]); return; }
     CALL("_ZNK2nn3mem17StandardAllocator9GetSizeOfEPKv");
@@ -398,6 +420,7 @@ HLE_FUNC("_ZN2nn3mem17StandardAllocator8AllocateEm", heap_std_alloc) {
     std_check("standard allocation", self, c->x[0], size, lr);
     ov_alloc(self, c->x[0], size, lr);
     if (!c->x[0] && size) fail_once("standard allocation", lr, size);
+    if (!c->x[0] && size && extra_on(self)) extra_full(size);
 }
 
 HLE_FUNC("_ZN2nn3mem17StandardAllocator8AllocateEmm", heap_std_alloc_a) {
@@ -416,6 +439,7 @@ HLE_FUNC("_ZN2nn3mem17StandardAllocator8AllocateEmm", heap_std_alloc_a) {
     std_check("standard allocation (aligned)", self, c->x[0], size, lr);
     ov_alloc(self, c->x[0], size, lr);
     if (!c->x[0] && size) fail_once("standard allocation (aligned)", lr, size);
+    if (!c->x[0] && size && extra_on(self)) extra_full(size);
 }
 
 // nn::mem::StandardAllocator::Reallocate(void *p, size_t size): only checked (RECOMP_LOG_HEAPS's range check)
@@ -472,5 +496,5 @@ void heaps_log_free(Cpu *c, bool now) {
     if (a_max) c->x[0] = g_big_heap, guest_call(c, a_max), m = c->x[0];
     *c = keep;
     extern uint64_t renderer_present_count(void);
-    LOG("[memory] frame %llu: %llu MB free, largest %llu MB, outside it %llu MB\n", (unsigned long long)renderer_present_count(), (unsigned long long)(f >> 20), (unsigned long long)(m >> 20), (unsigned long long)(g_extra_bytes >> 20));
+    LOG("[memory] frame %llu: %llu MB free, largest %llu MB, outside it %llu MB (at most %llu)\n", (unsigned long long)renderer_present_count(), (unsigned long long)(f >> 20), (unsigned long long)(m >> 20), (unsigned long long)(g_extra_bytes >> 20), (unsigned long long)(g_extra_most >> 20));
 }

@@ -23,8 +23,11 @@ bool plat_reserve_guest(uint64_t lo, uint64_t hi);
 // GUEST_LO..GUEST_HI). False: the window isn't free (main.c re-execs for a fresh layout).
 bool plat_reserve_guest_space(uint64_t lo, uint64_t hi);
 // Make sure [addr, addr+size) inside the guest window is backed (before the OS itself writes there, e.g.
-// file reads); a no-op where the whole window is backed from the start.
-void plat_commit(uint64_t addr, uint64_t size);
+// file reads); a no-op where the whole window is backed from the start. False: the system has no memory left for it.
+bool plat_commit(uint64_t addr, uint64_t size);
+// The opposite: what [addr, addr+size) inside the guest window holds is given back to the system (whole 64 KB pages; zeros
+// if touched again).
+void plat_decommit(uint64_t addr, uint64_t size);
 // In-place reboot: every page of [lo, hi) back to zero (and unbacked), the window still claimed.
 bool plat_reset_guest(uint64_t lo, uint64_t hi);
 // Pages of [addr, addr+size) in the guest window the CPU wrote since the last call over them (write tracking: Windows
