@@ -1651,7 +1651,15 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         set_reg(c, d, t);
     } else if (OPM(0x5c98000000000000ull, 0xfff8000000000000ull) || OPM(0x4c98000000000000ull, 0xfff8000000000000ull) ||
                OPM(0x3898000000000000ull, 0xfef8000000000000ull)) {  // MOV
-        set_reg(c, d, B(false));
+        if (c->stencil_fetch && (w >> 48 & 0xfff8) == 0x4c98 && bits(w, 34, 5) == 4 && bits(w, 20, 14) == 0x90 / 4) {
+            // the outline's thickness, in pixels: as many more as the view (View.ViewSizeAndInvSize) is larger than the
+            // Switch's 1920x1080 - it was half as thick at 4K. In a smaller one as the game's, as on a handheld Switch
+            char vw[32], vh[32];
+            cbuf_ref(c, 3, 118 * 16, NULL, vw), cbuf_ref(c, 3, 118 * 16 + 4, NULL, vh);
+            sprintf(t, "as_type<uint>(as_type<float>(%s) * fmax(fmin(as_type<float>(%s) / 1920.0f, as_type<float>(%s) / 1080.0f), 1.0f))",
+                    B(false), vw, vh);
+            set_reg(c, d, t);
+        } else set_reg(c, d, B(false));
     } else if (OPM(0x0100000000000000ull, 0xfff0000000000000ull)) {  // MOV32I
         sprintf(t, "0x%08xu", (uint32_t)bits(w, 20, 32));
         set_reg(c, d, t);
