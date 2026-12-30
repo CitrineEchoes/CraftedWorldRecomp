@@ -2582,6 +2582,8 @@ static int whose(Cpu *c, uint64_t block, uint64_t causer, uint64_t by) {
     }
     return 0;
 }
+void yoshi_eggs_begin(void);
+void yoshi_eggs_tick(Cpu *c, uint64_t machine);
 static void actor_event(Cpu *c) {
     GuestFn orig = dispatch_lookup(YP_ACTOR_EVENT);
     uint64_t a = c->x[0], p = c->x[2];
@@ -2592,7 +2594,14 @@ static void actor_event(Cpu *c) {
         if (log_on()) LOG("[players] a help block hit by player %d (%s, %s): %s\n", id, name_of(rd(p + 8)), name_of(rd(p + 0x18)), name_of(c->x[1]));
         if (id) g_hit_block = a, g_hit_player = id;
     }
+    static uint32_t machine;  // (the capsule machine's class, by its name: hle/yoshi_eggs.c)
+    uint64_t k = rd(a + 0x10);
+    uint32_t kind = rd32(k + 0x18);
+    if (!machine && !strcmp(name_of(k), "GachaSymbol_C")) machine = kind;
+    bool eggs = machine && kind == machine && !strcmp(name_of(c->x[1]), "ReceiveTick");
+    if (machine && kind == machine && !strcmp(name_of(c->x[1]), "ReceiveBeginPlay")) yoshi_eggs_begin();
     orig(c);
+    if (eggs) yoshi_eggs_tick(c, a);
 }
 static void block_tick(Cpu *c) {
     uint64_t a = c->x[0];
