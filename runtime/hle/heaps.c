@@ -541,6 +541,20 @@ HLE_FUNC("_ZN2nn3mem17StandardAllocator4FreeEPv", heap_std_free) {
     CALL("_ZN2nn3mem17StandardAllocator4FreeEPv");
 }
 
+// What the game's own heap has free, in bytes (for the textures' budget, yoshi.c). RECOMP_HEAP_LESS=<MB> (tests): that much less.
+uint64_t heaps_free(Cpu *c) {
+    static uint64_t a_free;
+    static int64_t less = -1;
+    if (less < 0) less = getenv("RECOMP_HEAP_LESS") ? (int64_t)atoi(getenv("RECOMP_HEAP_LESS")) << 20 : 0;
+    if (!a_free) a_free = loader_find_symbol("_ZNK2nn3mem17StandardAllocator16GetTotalFreeSizeEv");
+    if (!a_free || !g_big_heap) return ~0ull;  // (not known: no limit from here)
+    Cpu keep = *c;
+    c->x[0] = g_big_heap, guest_call(c, a_free);
+    uint64_t f = c->x[0];
+    *c = keep;
+    return f > (uint64_t)less ? f - (uint64_t)less : 0;
+}
+
 // (debug) RECOMP_LOG_MEMORY=1: what the game's own heap (its largest StandardAllocator) has free, and its largest free
 // piece, every so many calls (yoshi.c: once a frame)
 void heaps_log_free(Cpu *c, bool now) {

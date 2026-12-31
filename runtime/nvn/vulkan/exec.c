@@ -9895,7 +9895,7 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
             e_has_view = e->has_view, e_base = e->has_view && (e->view.setmask & 1) ? e->view.base_level : 0;
             // Per-frame memo: ~2400 lookups per overworld frame recomputed the view (format / range math, cache
             // probe). The first lookup of a frame still runs vk_view (upload check); a view that may have been
-            // destroyed (eviction, image re-created) bumps vk_view_gen. RECOMP_VK_NO_TEX_MEMO=1 disables.
+            // destroyed (image re-created) bumps vk_view_gen. RECOMP_VK_NO_TEX_MEMO=1 disables.
             extern uint32_t vk_view_gen;
             extern uint64_t vk_frame_counter(void);
             static int nomemo = -1;

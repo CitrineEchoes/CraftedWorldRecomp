@@ -1571,17 +1571,31 @@ void renderer_upload_rgba(NvnTexture *t, const void *rgba, uint32_t w, uint32_t 
 }
 
 // ================================================================== views
-#define VIEW_TAB 16384
-typedef struct { TexBackend *b; uint64_t k1, k2; VkImageView view; } ViewEnt;
-static ViewEnt view_tab[VIEW_TAB];
+// Every view made is kept until its image goes. (It was a table of 16384 that destroyed one to make room for another when it
+// was full. vk_dummy_view keeps its views for good: with 15000 textures alive - 21:9 at 200 %, the game's heap full - one of
+// them was destroyed, and the next draw with a black texture ended the game inside NVIDIA's driver, 2026-12-30.)
+#define VIEW_BUCKETS 32768  // (a power of two)
+#define VIEW_BLOCK 4096     // entries made at a time; they never move
+typedef struct { TexBackend *b; uint64_t k1, k2; VkImageView view; uint32_t bucket, next; } ViewEnt;  // (next: 1 + an entry, 0 = none)
+static ViewEnt **view_blocks;
+static uint32_t view_nblocks, view_n, view_free, view_head[VIEW_BUCKETS];  // (view_free: entries given back, by next)
+static ViewEnt *view_ent(uint32_t i) { return &view_blocks[i / VIEW_BLOCK][i % VIEW_BLOCK]; }
 
 // Views may still be referenced by submitted or pending work: destroyed once that has completed.
 void vk_views_forget(TexBackend *b) { views_forget(b); }
 uint32_t vk_view_gen;  // bumped whenever a cached view may be destroyed (exec.c's per-frame texture memo)
 static void views_forget(TexBackend *b) {
     vk_view_gen++;
-    for (int i = 0; i < VIEW_TAB; i++)
-        if (view_tab[i].b == b) { defer((Dead){.view = view_tab[i].view}); view_tab[i].b = NULL; view_tab[i].view = VK_NULL_HANDLE; }
+    for (uint32_t i = 0; i < view_n; i++) {
+        ViewEnt *e = view_ent(i);
+        if (!e->b || e->b != b) continue;
+        uint32_t *p = &view_head[e->bucket];
+        while (*p != i + 1) p = &view_ent(*p - 1)->next;
+        *p = e->next;
+        defer((Dead){.view = e->view});
+        *e = (ViewEnt){.next = view_free};
+        view_free = i + 1;
+    }
 }
 
 VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uint32_t lv0, uint32_t nlv, uint32_t ly0,
@@ -1589,11 +1603,11 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
     uint64_t k1 = (uint64_t)type | (uint64_t)fmt << 8 | (uint64_t)lv0 << 40 | (uint64_t)nlv << 48 | (uint64_t)aspect << 56;
     uint64_t k2 = (uint64_t)ly0 | (uint64_t)nly << 16 | (uint64_t)sw.r << 32 | (uint64_t)sw.g << 40 | (uint64_t)sw.b << 48 | (uint64_t)sw.a << 56;
     uint64_t h = ((uint64_t)(uintptr_t)b * 0x9E3779B97F4A7C15ull) ^ (k1 * 0xC2B2AE3D27D4EB4Full) ^ (k2 * 0x165667B19E3779F9ull);
-    uint32_t slot = (uint32_t)(h ^ (h >> 32)) & (VIEW_TAB - 1);
-    for (int probe = 0; probe < 16; probe++, slot = (slot + 1) & (VIEW_TAB - 1)) {
-        ViewEnt *e = &view_tab[slot];
+    uint32_t bucket = (uint32_t)(h ^ (h >> 32)) & (VIEW_BUCKETS - 1);
+    for (uint32_t i = view_head[bucket]; i;) {
+        ViewEnt *e = view_ent(i - 1);
         if (e->b == b && e->k1 == k1 && e->k2 == k2) return e->view;
-        if (!e->b) break;
+        i = e->next;
     }
     extern uint64_t prof_views_created;
     prof_views_created++;
@@ -1611,9 +1625,17 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
         if (nfail++ < 20) LOG("[vk] view failed: type %d fmt %d (image fmt %d) levels %u+%u layers %u+%u\n", type, fmt, b->format, lv0, nlv, ly0, nly);
         return VK_NULL_HANDLE;
     }
-    ViewEnt *e = &view_tab[slot];
-    if (e->b) { defer((Dead){.view = e->view}); vk_view_gen++; }  // evict (16 probes taken)
-    *e = (ViewEnt){b, k1, k2, v};
+    uint32_t i = view_free;
+    if (i) view_free = view_ent(i - 1)->next;
+    else {
+        if (view_n == view_nblocks * VIEW_BLOCK) {
+            view_blocks = realloc(view_blocks, (view_nblocks + 1) * sizeof *view_blocks);
+            view_blocks[view_nblocks++] = calloc(VIEW_BLOCK, sizeof(ViewEnt));
+        }
+        i = ++view_n;
+    }
+    *view_ent(i - 1) = (ViewEnt){b, k1, k2, v, bucket, view_head[bucket]};
+    view_head[bucket] = i;
     return v;
 }
 

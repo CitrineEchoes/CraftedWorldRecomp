@@ -783,12 +783,14 @@ static void ym_var(Cpu *c, YmVar *v, bool on, float value) {
 // The textures' budget. The engine gives them 600 MB (r.Streaming.PoolSize) and counts in it images that grow with the
 // resolution: 434 MB in use at 1080p, 1003 at 6880 x 2880, where nothing was left and textures stayed at their blurriest
 // (2026-12-30). So it grows with the picture past 1080p, as far as the GPU has memory to spare: it goes up with over 1 GB
-// free and comes down after three seconds below 512 MB. At 1080p and below: the game's. RECOMP_TEXTURE_BUDGET=0: always the game's.
+// free and comes down after three seconds below 512 MB. The same with what the game's own heap has free: the textures are
+// in it, and with it full the tables the shaders read fall outside, where they can't (spikes out of the characters, polygons
+// over the whole picture). At 1080p and below: the game's. RECOMP_TEXTURE_BUDGET=0: always the game's.
 #define YM_TEXTURES_IN_USE 0x700681e304ull  // KB, as the engine counts them
 #define YM_BUDGET 600
 #define YM_BUDGET_PER_MPIXEL 60
-static int ym_texture_budget(void) {
-    extern uint64_t vk_free_memory(void);
+static int ym_texture_budget(Cpu *c) {
+    extern uint64_t vk_free_memory(void), heaps_free(Cpu *c);
     static int on = -1, more, low;
     static uint32_t size;
     static uint64_t next;  // (once a second: with the memory full a frame can take that long)
@@ -807,7 +809,8 @@ static int ym_texture_budget(void) {
     next = now + 1000000000ull;
     double over = (double)(size >> 16) * (size & 0xFFFF) / 1e6 - 1920 * 1080 / 1e6;
     int want = over > 0 ? (int)(over * YM_BUDGET_PER_MPIXEL) / 64 * 64 : 0, was = more;
-    int room = (int)(vk_free_memory() >> 20), used = *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10;
+    uint64_t card = vk_free_memory() >> 20, heap = want || more ? heaps_free(c) >> 20 : ~0ull;
+    int room = (int)(card < heap ? card : heap), used = *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10;
     if (more > want) more = want;
     low = room < 512 ? low + 1 : 0;
     // (three seconds of it: at a change of scene the old one's images are there beside the new for a moment)
@@ -816,7 +819,7 @@ static int ym_texture_budget(void) {
         more = least > 0 ? least / 64 * 64 : 0;
     }
     else if (more < want && room > 1024) more = (more + room - 1024 < want ? more + room - 1024 : want) / 64 * 64;
-    if (more != was) LOG("[yoshi] textures' budget: %d MB (%d MB in use, %d MB of the GPU's memory free)\n", YM_BUDGET + more, used, room);
+    if (more != was) LOG("[yoshi] textures' budget: %d MB (%d MB in use, %d MB free in the %s)\n", YM_BUDGET + more, used, room, card < heap ? "GPU's memory" : "game's heap");
     return YM_BUDGET + more;
 }
 static void ym_settings(Cpu *c) {
@@ -832,7 +835,7 @@ static void ym_settings(Cpu *c) {
     bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
     ym_var(c, &dof, g_settings.background_blur == BBLUR_OFF, 0);
     ym_var(c, &bloom, !g_settings.glow, 0);
-    int budget = ym_texture_budget();
+    int budget = ym_texture_budget(c);
     ym_var(c, &textures, budget != YM_BUDGET, (float)budget);
     ym_var(c, &blur, g_settings.motion_blur != MBLUR_GAME, g_settings.motion_blur == MBLUR_HIGH ? 4 : 0);
     ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
