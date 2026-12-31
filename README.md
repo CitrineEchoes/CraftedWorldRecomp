@@ -207,12 +207,6 @@ with an AI tool, must credit CaptainRecomp with a link to its repository in thei
 *Yoshi's Crafted World* and *Nintendo Switch* are trademarks of Nintendo. This is an unofficial, non-commercial fan project, not
 affiliated with or endorsed by Nintendo. The licence covers this project's code only. The icon is this project's own drawing.
 
-## Credits and inspiration
-
-I'm glad if this project helps you! If you use this repository as a reference, or take inspiration from how I implemented a
-feature for your own (even if you rewrite the code from scratch or with AI), a mention or a link in your credits would be greatly
-appreciated. It helps a lot to make visible the time and testing behind it.
-
 ## Donations
 
 Thank you for wanting to support it! This project is made purely for fun and I don't accept donations. If you want to give something
