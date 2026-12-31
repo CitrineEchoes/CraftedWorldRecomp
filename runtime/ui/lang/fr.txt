@@ -624,6 +624,11 @@ The game couldn't start ||| Le jeu n'a pas pu démarrer
 It can't write to its folder ||| Il ne peut pas écrire dans son dossier
 Move it to a folder of yours, for example Documents, and try again. ||| Déplacez-le dans un de vos dossiers, par exemple Documents, et réessayez.
 Open the game again ||| Rouvrir le jeu
+This PC may not be able to run the game ||| Ce PC ne pourra peut-être pas faire tourner le jeu
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| Le jeu a besoin d'une carte graphique dédiée, ou de 16 Go de RAM avec une puce graphique intégrée. Vous pouvez l'installer quand même, mais cela peut prendre des heures et le jeu se fermera très probablement au démarrage.
+Continue anyway ||| Continuer quand même
+This PC's graphics can't use enough memory ||| La puce graphique de ce PC ne peut pas utiliser assez de mémoire
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| Le jeu a besoin d'une carte graphique dédiée, ou de 16 Go de RAM avec une puce graphique intégrée.
 The graphics card's memory is full ||| La mémoire de la carte graphique est pleine
 Lower the internal resolution in Esc > Graphics and close other programs. ||| Baissez la résolution interne dans Échap > Graphismes et fermez d'autres programmes.
 Your PC ran out of memory ||| Votre PC n'a plus de mémoire

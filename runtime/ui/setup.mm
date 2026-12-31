@@ -65,6 +65,7 @@ void *ui_metal_device(void);
 bool vk_frame_begin(const float clear[4]);
 void vk_frame_end(const char *shot_path);
 void *vk_frame_cmd(void);
+unsigned vk_integrated_short(void);
 int vk_prepare_install(void (*progress)(int phase, int done, int total), volatile int *cancel);
 #endif
 void ui_window_init(void);
@@ -1350,6 +1351,22 @@ static void step_game(float x, float w, int ck, const GameCheck &c, const std::s
     if (pg_button("Choose a .nup file", ImVec2(bx, y), fw, !busy, false)) g_want_dialog = DLG_GAME_FILE;
     if (pg_button("Continue", ImVec2(bx + fw + gap, y), bw, go, go)) g_confirm = true;
 }
+// Before anything else, on a PC whose graphics can't use enough memory for the game (owner 2026-12-30: said before the hours
+// of work, not after them, and the player may go on all the same)
+static std::atomic<bool> g_warn_pc{false};
+static void step_warn_pc(void) {
+    int r = page_say(IC_ERROR, "This PC may not be able to run the game", "This PC's graphics can't use enough memory",
+                     "The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start.",
+                     NULL, "Continue anyway", "Close");
+    if (r == 1) {
+        LOG("[setup] the warning about this PC's graphics: continued\n");
+        g_warn_pc = false;
+    } else if (r == 2) {
+        SDL_Event e = {};
+        e.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&e);
+    }
+}
 static bool dest_room(const GameCheck &c, double dlc_gb, const std::string &dest, double *have) {
     *have = free_gb(dest.c_str());
     return *have < 0 || *have >= c.need_gb + dlc_gb;
@@ -1450,18 +1467,20 @@ void setup_draw(float scale, void *font_v, void *font_big_v) {
     int st = g_state.load();
     static int shown = -1;
     bool confirm = ck == CK_OK && c.installed.empty() && g_confirm.load();
-    pg_page_changed(&shown, st * 100 + (st == ST_IDLE ? ck * 10 + (confirm ? 9 : dck) : 0));
+    bool warn = st == ST_IDLE && g_warn_pc.load();
+    pg_page_changed(&shown, warn ? 1000 : st * 100 + (st == ST_IDLE ? ck * 10 + (confirm ? 9 : dck) : 0));
 
     int step = st == ST_DONE ? 3 : st == ST_BUSY || st == ST_FAILED ? 2 : confirm ? 1 : 0;
     double have;
     bool err = st == ST_FAILED || (st == ST_IDLE && (step == 0 ? ck == CK_BAD : !dest_room(c, dlc_gb, dest, &have)));
-    if (!g_code_only) pg_steps(padx, step, err);
+    if (!g_code_only && !warn) pg_steps(padx, step, err);
     if (st == ST_BUSY) step_busy(x, w);
     else if (st == ST_FAILED) step_failed(x, w, head, hint);
     else if (st == ST_DONE) { if (!g_code_only) step_done(x, w); }
+    else if (warn) step_warn_pc();
     else if (confirm) step_confirm(x, w, c, game, dlc_gb, dest, notice);
     else step_game(x, w, ck, c, game, dck, dlc);
-    bool back = st == ST_IDLE && confirm;
+    bool back = st == ST_IDLE && confirm && !warn;
     if (back && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) g_confirm = false;
     pg_footer(scale, padx, back ? 4 : st == ST_FAILED ? 5 : 3, st == ST_BUSY ? tr(g_code_only ? "If you close this window, the update stops." : "If you close this window, the installation stops.") : NULL, true);
     ImGui::PopFont();
@@ -1481,6 +1500,12 @@ bool setup_run(const char *root) {
         g_code_only = true;  // a new version of the app: the files are there, its game code isn't
         start_work();
     }
+#ifndef __APPLE__
+    if (unsigned mb = g_code_only ? 0 : vk_integrated_short()) {
+        LOG("[setup] this PC's graphics can use %u MB, too little for the game: the player is asked\n", mb);
+        g_warn_pc = true;
+    }
+#endif
     menu_setup_mode(true);
     pads_open();
     // (tests) the choices as given
@@ -1509,7 +1534,7 @@ bool setup_run(const char *root) {
             menu_handle_event(&e);
         }
         menu_apply_window_requests(w);
-        if (test_confirm && g_ck.load() == CK_OK && g_dlc_ck.load() != CK_BUSY) {
+        if (test_confirm && !g_warn_pc.load() && g_ck.load() == CK_OK && g_dlc_ck.load() != CK_BUSY) {
             pthread_mutex_lock(&g_lock);
             (g_check.installed.empty() ? g_confirm : g_want_adopt) = true, test_confirm = false;  // (or Use this folder)
             pthread_mutex_unlock(&g_lock);

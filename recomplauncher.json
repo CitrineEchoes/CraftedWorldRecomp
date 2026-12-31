@@ -159,5 +159,16 @@
       "defaults": {"show_hidden_clouds": "0"}
     }
   ],
-  "system": {"windows": {"version": "10", "graphics": {"vulkan": "1.3"}}, "linux": {"glibc": "2.35", "graphics": {"vulkan": "1.3"}}}
+  "system": {
+    "windows": {"version": "10", "graphics": {"vulkan": "1.3"}},
+    "linux": {"glibc": "2.35", "graphics": {"vulkan": "1.3"}},
+    "minimum": {
+      "cpu": "A 64-bit processor",
+      "gpu": "A graphics card with Vulkan 1.3",
+      "ram": "8 GB with a dedicated graphics card\n16 GB with integrated graphics",
+      "storage": "12 GB"
+    },
+    "recommended": {"cpu": "4 cores or more, with AVX2", "ram": "16 GB"},
+    "notes": "With integrated graphics and 8 GB of RAM on Windows, the graphics can't use enough memory and the game closes at the start. Setting it up takes several minutes; on an old processor with 2 cores it can take hours."
+  }
 }

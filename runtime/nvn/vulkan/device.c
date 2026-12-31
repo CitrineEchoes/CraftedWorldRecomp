@@ -225,6 +225,21 @@ static int gpu_score(uint32_t i, const VkPhysicalDeviceProperties *p) {
     return p->deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
 }
 
+// Integrated graphics that can't use enough memory for the game: what they can use in MB, or 0 (a dedicated card, or enough).
+// On Windows they get half the PC's RAM, and the game's heap is 3220 MB of it: with 8 GB, the first big textures don't fit
+// and the game closes at the start (an Intel HD 620, 2026-12-30). The setup says so before hours of work (setup.mm), and the
+// error does (textures.c). Once the device is chosen. RECOMP_GPU_MEMORY_MB=<MB> (tests): as integrated graphics with that much.
+unsigned vk_integrated_short(void) {
+    const char *e = getenv("RECOMP_GPU_MEMORY_MB");
+    if (!g_vk.phys || (!e && g_vk.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) return 0;
+    VkPhysicalDeviceMemoryProperties pm;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &pm);
+    uint64_t most = 0;
+    for (uint32_t h = 0; h < pm.memoryHeapCount; h++) if (pm.memoryHeaps[h].size > most) most = pm.memoryHeaps[h].size;
+    most = e ? strtoull(e, NULL, 10) : most >> 20;
+    return most < VK_GAME_HEAP_MB + 1024 ? (unsigned)most : 0;
+}
+
 // Whether the card gpu_score picks is NVIDIA's (before the instance: a short-lived one of our own, without Streamline)
 static bool chosen_gpu_is_nvidia(void) {
     VkApplicationInfo ai = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_3};

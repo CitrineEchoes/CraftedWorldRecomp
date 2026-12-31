@@ -61,7 +61,9 @@ some bugs and keep a copy of your `save/` folder.
 - Linux (x86-64) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
 - Or Windows 11 (x86-64); with AMD cards it is experimental
 - A graphics card with Vulkan 1.3 and an up-to-date driver
-- A 64-bit processor (AVX2 recommended) and 8 GB of RAM (16 GB recommended)
+- A 64-bit processor (AVX2 recommended), with 4 cores or more recommended
+- 8 GB of RAM with a dedicated graphics card (16 GB recommended). **With integrated graphics, 16 GB:** on Windows with 8 GB, the
+  graphics can't use enough memory and the game closes at the start (the installer warns you, and lets you go on)
 - About 12 GB of free space
 - Your own copy of the game, version 1.0.0, as a `.nup` file or a folder with `exefs` and `romfs`
 
@@ -86,7 +88,8 @@ neither. It doesn't compare every file, so a damaged `romfs` isn't noticed at th
    ./CraftedWorldRecomp-*-linux-x86_64.AppImage
    ```
 3. Choose your game's folder, or drop it on the window.
-4. Press **Install**. It copies the game's data, builds its code and prepares the shaders. It takes several minutes, once.
+4. Press **Install**. It copies the game's data, builds its code and prepares the shaders. It takes several minutes, once;
+   on an old processor with 2 cores it can take hours.
 5. Press **Play**. From then on, opening the AppImage starts the game.
 
 More about Steam, updates and problems at start: [docs/linux.md](docs/linux.md).

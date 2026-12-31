@@ -741,6 +741,11 @@ The game couldn't start ||| 游戏无法启动
 It can't write to its folder ||| 无法写入它的文件夹
 Move it to a folder of yours, for example Documents, and try again. ||| 请把它移到你自己的文件夹（例如“文档”）后重试。
 Open the game again ||| 重新打开游戏
+This PC may not be able to run the game ||| 这台电脑可能无法运行本游戏
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| 本游戏需要独立显卡；若使用集成显卡，则需要 16 GB 内存。你仍可继续安装，但可能需要数小时，而且游戏很可能在启动时关闭。
+Continue anyway ||| 仍然继续
+This PC's graphics can't use enough memory ||| 这台电脑的显卡可用内存不足
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| 本游戏需要独立显卡；若使用集成显卡，则需要 16 GB 内存。
 The graphics card's memory is full ||| 显卡内存已满
 Lower the internal resolution in Esc > Graphics and close other programs. ||| 在 Esc > 图形 中降低内部分辨率，并关闭其他程序。
 Your PC ran out of memory ||| 电脑内存不足

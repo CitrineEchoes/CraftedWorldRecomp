@@ -539,10 +539,16 @@ static void create_image(NvnTexture *t, TexBackend *b) {
                     (unsigned long long)(pm.memoryHeaps[h].size >> 20), (unsigned long long)(bud[h].budget >> 20),
                     (unsigned long long)(bud[h].usage >> 20), (unsigned long long)(bud[h].statistics.blockBytes >> 20));
         }
-        if (r2 == VK_ERROR_OUT_OF_DEVICE_MEMORY || r2 == VK_ERROR_OUT_OF_HOST_MEMORY)
+        if (r2 == VK_ERROR_OUT_OF_DEVICE_MEMORY || r2 == VK_ERROR_OUT_OF_HOST_MEMORY) {
+            // (integrated graphics that never had enough for the game: no setting helps)
+            unsigned most = vk_integrated_short();
+            if (most)
+                FATAL("not enough graphics memory in this PC for a texture (%ux%u): its integrated graphics can use %u MB, and the "
+                      "game itself takes %u MB of them.\n", t->width, t->height, most, VK_GAME_HEAP_MB);
             FATAL("out of memory for a texture (%ux%u): the PC's memory (with integrated graphics: RAM and page file) is "
                   "full. Close other programs, lower the internal resolution, or "
                   "let the system manage a larger page file.\n", t->width, t->height);
+        }
         VK_CHECK(r2);
         depthfmt = false;
     }

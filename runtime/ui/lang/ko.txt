@@ -785,6 +785,11 @@ The game couldn't start ||| 게임을 시작할 수 없습니다
 It can't write to its folder ||| 게임 폴더에 쓸 수 없습니다
 Move it to a folder of yours, for example Documents, and try again. ||| 문서와 같은 본인 폴더로 옮긴 뒤 다시 시도하세요.
 Open the game again ||| 게임 다시 열기
+This PC may not be able to run the game ||| 이 PC에서는 게임이 실행되지 않을 수 있습니다
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| 이 게임에는 외장 그래픽 카드가 필요하며, 내장 그래픽이라면 RAM 16GB가 필요합니다. 그래도 설치할 수 있지만 몇 시간이 걸릴 수 있고, 게임이 시작할 때 종료될 가능성이 높습니다.
+Continue anyway ||| 그래도 계속
+This PC's graphics can't use enough memory ||| 이 PC의 그래픽이 사용할 수 있는 메모리가 부족합니다
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| 이 게임에는 외장 그래픽 카드가 필요하며, 내장 그래픽이라면 RAM 16GB가 필요합니다.
 The graphics card's memory is full ||| 그래픽 카드 메모리가 가득 찼습니다
 Lower the internal resolution in Esc > Graphics and close other programs. ||| Esc > 그래픽에서 내부 해상도를 낮추고 다른 프로그램을 닫으세요.
 Your PC ran out of memory ||| PC의 메모리가 부족합니다

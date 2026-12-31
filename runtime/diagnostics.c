@@ -470,7 +470,11 @@ static void classify(bool crashed, char *head, size_t hn, char *advice, size_t a
     const char *f = fatal ? strstr(msg, " failed: -") : NULL;
     if (f) vk = atoi(f + 9);
     const char *mem_advice = "Close other programs, or let the system manage a larger page file / swap.";
-    if (fatal && (has(msg, "out of memory for a texture") || vk == -2 || has(msg, "OUT_OF_DEVICE_MEMORY"))) {
+    if (fatal && has(msg, "not enough graphics memory in this PC")) {
+        snprintf(head, hn, "This PC's integrated graphics can't use enough memory for the game");
+        snprintf(advice, an, "The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. Lowering the "
+                 "resolution doesn't help.");
+    } else if (fatal && (has(msg, "out of memory for a texture") || vk == -2 || has(msg, "OUT_OF_DEVICE_MEMORY"))) {
         snprintf(head, hn, "Out of graphics memory (VRAM)");
         snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs. With integrated graphics, "
                  "graphics memory is the PC's RAM and page file.");
@@ -540,6 +544,7 @@ void diagnostics_reason(char *head, size_t hn, char *advice, size_t an, char *de
 // happened and what to do, in English as tr() takes them
 void diagnostics_plain(const char *reason, const char **what, const char **todo) {
     static const struct { const char *in, *what, *todo; } k[] = {
+        {"integrated graphics can't use", "This PC's graphics can't use enough memory", "The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics."},
         {"graphics memory", "The graphics card's memory is full", "Lower the internal resolution in Esc > Graphics and close other programs."},
         {"resolution needs more", "Your PC ran out of memory", "Lower the internal resolution in Esc > Graphics and close other programs."},
         {"Out of memory", "Your PC ran out of memory", "Close other programs and try again."},
