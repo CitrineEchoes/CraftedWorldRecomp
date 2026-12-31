@@ -149,11 +149,7 @@ Show hardware names ||| Mostrar nombres del equipo
 The names of the graphics card and the processor. ||| Los nombres de la tarjeta gráfica y del procesador.
 Show upscaler and resolution ||| Mostrar escalador y resolución
 The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| El escalador y el suavizado de bordes en uso, y la resolución interna del juego junto a su tamaño en pantalla.
-Optimizations ||| Optimizaciones
-On + Boost ||| Activado + Boost
-Low latency (NVIDIA Reflex) ||| Baja latencia (NVIDIA Reflex)
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Menos retardo entre lo que pulsas y la imagen: el juego empieza cada fotograma lo más tarde posible en vez de poner varios en cola. Boost, además, mantiene alta la velocidad de la gráfica. Siempre activado con la generación de fotogramas de DLSS. Se aplica la próxima vez que se inicie el juego.
-NVIDIA graphics cards only: not available with this one. ||| Solo para tarjetas NVIDIA: no disponible con esta.
 Shaders ||| Shaders
 No ||| No
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Sí: los shaders del juego y los estados guardados mientras juegas se compilan la próxima vez que se inicie (una ventana muestra el progreso; unos minutos). Úsalo tras actualizar el controlador de la gráfica o visitar zonas nuevas. No: nada extra al iniciar.
@@ -181,6 +177,7 @@ Up to date ||| Al día
 Downloading %.0f%% ||| Descargando %.0f%%
 %s installed ||| %s instalada
 Didn't work ||| No funcionó
+RecompLauncher keeps this up to date. ||| RecompLauncher mantiene esto actualizado.
 Check for updates ||| Buscar actualizaciones
 Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| Descarga %s de GitHub y la pone sobre los archivos del programa de esta instalación. Los archivos del juego, las partidas y los ajustes se quedan. Al reiniciar, el código del juego se vuelve a preparar para la versión nueva si hace falta (unos minutos, una sola vez).
 Download and install ||| Descargar e instalar
@@ -329,8 +326,12 @@ Delete ||| Supr
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  escribir      B  borrar      Start / +  Aceptar      (%d / %d)
 Compiling pipelines  %d / %d ||| Compilando pipelines  %d / %d
 Compiling shaders  %d / %d ||| Compilando shaders  %d / %d
-That isn't a folder ||| Eso no es una carpeta
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Elige la carpeta que tiene dentro exefs y romfs. No se pueden usar archivos NSP ni XCI.
+That file can't be used ||| Ese archivo no se puede usar
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Elige un archivo .nup o la carpeta que tiene dentro exefs y romfs. No se pueden usar archivos NSP ni XCI.
+That .nup file can't be read ||| No se puede leer ese archivo .nup
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| Está dañado o incompleto. Elige otro, o la carpeta que tiene dentro exefs y romfs.
+The .nup file doesn't have the complete game. Choose another one. ||| El archivo .nup no tiene el juego completo. Elige otro.
+Choose a .nup file with your own copy of the game. ||| Elige un archivo .nup con tu propia copia del juego.
 That folder has an NSP or XCI file ||| Esa carpeta tiene un archivo NSP o XCI
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| Esos no se pueden usar. Elige una carpeta que tenga dentro exefs y romfs.
 That folder can't be read ||| No se puede leer esa carpeta
@@ -367,7 +368,7 @@ Game files incomplete ||| Archivos del juego incompletos
 Choose your game again. ||| Vuelve a elegir tu juego.
 Compiling shaders... ||| Compilando los shaders...
 not here ||| no está aquí
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Aún no hay archivos del juego: elige tu juego extraído (la carpeta con exefs y romfs).
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| Aún no hay archivos del juego: elige tu juego (un archivo .nup, o la carpeta con exefs y romfs).
 Ready to play ||| Listo para jugar
 Setup didn't start ||| La instalación no empezó
 Try again. ||| Vuelve a intentarlo.
@@ -404,9 +405,11 @@ Save and close ||| Guardar y cerrar
 Choose another folder ||| Elegir otra carpeta
 No usable game in %s ||| No hay un juego válido en %s
 Checking your game... ||| Comprobando tu juego...
-Drop your game's folder here ||| Suelta aquí la carpeta de tu juego
+Drop your game's folder or .nup here ||| Suelta aquí la carpeta de tu juego o el .nup
 This takes a moment ||| Tarda un momento
-or select to browse for it ||| o pulsa para buscarla
+or select to browse for the folder ||| o pulsa para buscar la carpeta
+Choose a .nup file ||| Elegir un archivo .nup
+Choose another copy ||| Elegir otra copia
 Installs to ||| Se instala en
 It takes several minutes and is done only once. ||| Tarda varios minutos y solo se hace una vez.
 You can keep using your PC. ||| Puedes seguir usando tu PC.
@@ -487,6 +490,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| Mejoras de calidad de vida
 Always show red coins ||| Mostrar siempre monedas rojas
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| Las monedas rojas que parecen doradas hasta que las recoges se ven rojas desde el principio. El resto del nivel no cambia. Cambia al instante.
+Always show hidden clouds ||| Mostrar siempre nubes ocultas
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| Las nubes aladas que están ocultas hasta que pasa Yoshi se ven desde el principio. El resto del nivel no cambia. Cambia al instante.
 Bloom ||| Resplandor
 Calibrate HDR ||| Calibrar HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Tres pasos que ajustan el HDR a tu pantalla: hasta dónde llega su brillo, el brillo del juego y el de los menús.
@@ -585,7 +590,7 @@ On the keyboard: {Q} + {E} ||| En el teclado: {Q} + {E}
 Press {A} when you're ready ||| Presiona {A} cuando estén listos
 P%d ||| J%d
 Choose your game ||| Elige tu juego
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| La carpeta de tu propia copia, con exefs y romfs. Solo se lee en este PC: no se cambia ni se sube nada.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| Tu propia copia: su carpeta con exefs y romfs, o un archivo .nup. Solo se lee en este PC: no se cambia ni se sube nada.
 Ready to install? ||| ¿Todo listo para instalar?
 Choose a folder on another drive. ||| Elige una carpeta en otro disco.
 Needs %.0f GB ||| Necesita %.0f GB
@@ -640,6 +645,11 @@ The game couldn't start ||| El juego no pudo arrancar
 It can't write to its folder ||| No puede escribir en su carpeta
 Move it to a folder of yours, for example Documents, and try again. ||| Muévelo a una carpeta tuya, por ejemplo Documentos, e inténtalo de nuevo.
 Open the game again ||| Volver a abrir el juego
+This PC may not be able to run the game ||| Es posible que esta PC no pueda con el juego
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| El juego necesita una tarjeta gráfica dedicada, o 16 GB de RAM con gráficos integrados. Puedes instalarlo de todos modos, pero puede tardar horas y lo más probable es que el juego se cierre al empezar.
+Continue anyway ||| Continuar de todos modos
+This PC's graphics can't use enough memory ||| Los gráficos de esta PC no pueden usar suficiente memoria
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| El juego necesita una tarjeta gráfica dedicada, o 16 GB de RAM con gráficos integrados.
 The graphics card's memory is full ||| Se llenó la memoria de la tarjeta gráfica
 Lower the internal resolution in Esc > Graphics and close other programs. ||| Baja la resolución interna en Esc > Gráficos y cierra otros programas.
 Your PC ran out of memory ||| Tu PC se quedó sin memoria
@@ -670,3 +680,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| El juego ya está instalado ahí
 It is used as it is: nothing is copied again. ||| Se usa tal como está: no se copia nada de nuevo.
 Use this folder ||| Usar esta carpeta
+Mods ||| Mods
+Nothing the game can use ||| No hay nada que el juego pueda usar
+It needs a romfs folder or a .pak file. ||| Necesita una carpeta romfs o un archivo .pak.
+Only code: not supported ||| Solo código: no compatible
+Mods that change the game's code (exefs) don't work here. ||| Los mods que cambian el código del juego (exefs) no funcionan aquí.
+Damaged file ||| Archivo dañado
+Copy it again. ||| Vuelve a copiarlo.
+Made for another version ||| Hecho para otra versión
+Its .pak file can't be read by this game. ||| Este juego no puede leer su archivo .pak.
+Too many files ||| Demasiados archivos
+It has more files than can be loaded. ||| Tiene más archivos de los que se pueden cargar.
+%s and %d more ||| %s y %d más
+Changes the texts in: %s ||| Cambia los textos en: %s
+It has models or levels: there may be stutter the first time they appear. ||| Trae modelos o niveles: puede haber tirones la primera vez que aparecen.
+It has code as well, which isn't loaded. ||| También trae código, que no se carga.
+The change couldn't be saved. ||| No se pudo guardar el cambio.
+No mods ||| No hay mods
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copia ahí la carpeta o el archivo .pak de cada mod. Se cargan la próxima vez que se inicie el juego.
+Open the mods folder ||| Abrir la carpeta de mods
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Cierra el juego y lo vuelve a abrir con los cambios. Se perderá lo avanzado desde la última vez que se guardó.
+Start without mods ||| Empezar sin mods
+If a mod could be the cause, start without mods this time. ||| Si la causa puede ser un mod, empieza sin mods esta vez.
+texts: English ||| inglés
+texts: Spanish ||| español
+texts: German ||| alemán
+texts: French ||| francés
+texts: Italian ||| italiano
+texts: Dutch ||| neerlandés
+texts: Portuguese ||| portugués
+texts: Russian ||| ruso
+texts: Japanese ||| japonés
+texts: Korean ||| coreano
+texts: Chinese ||| chino

@@ -37,6 +37,7 @@ void updater_check(void);    // check now (background)
 void updater_install(void);  // download and install the available release (background)
 void updater_restart(void);  // start the new version and end this one (after UPD_READY)
 void updater_status(UpdStatus *out);
+bool updater_by_launcher(void);  // started by RecompLauncher (RECOMPLAUNCHER=1), which installs the updates: all of the above do nothing
 const char *updater_repo(void);  // "owner/name" or ""
 
 #ifdef __cplusplus

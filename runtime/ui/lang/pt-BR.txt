@@ -123,6 +123,7 @@ Skip the start-up controller screen ||| Pular a tela inicial de controles
 Menu ||| Menu
 Folder ||| Pasta
 This version ||| Esta versão
+RecompLauncher keeps this up to date. ||| O RecompLauncher mantém isto atualizado.
 Check for updates ||| Procurar atualizações
 Looks for a newer release on the project's GitHub page. ||| Procura uma versão mais nova na página do projeto no GitHub.
 Check now ||| Procurar agora
@@ -161,7 +162,6 @@ Your screen's resolution lets the temporal upscaler choose its usual input size.
 Smooths jagged edges of the game image before it is scaled to the window. SMAA: finds the edges and blends only along them, so textures stay sharp (the better look). FXAA: one quick pass that softens every high-contrast edge - the lightest on the GPU, a little softer. Most useful at a lower internal resolution. (MSAA isn't offered: the game lights its scene in several full-screen passes after the geometry, where MSAA has nothing to work on - a higher internal resolution, 2x and up, is the supersampling that works.) ||| Suaviza as bordas serrilhadas da imagem do jogo antes de ela ser ajustada à janela. SMAA: encontra as bordas e mistura só ao longo delas, então as texturas continuam nítidas (o melhor visual). FXAA: uma passada rápida que suaviza toda borda de alto contraste - a mais leve para a GPU, um pouco mais suave. Mais útil com resolução interna menor. (MSAA não é oferecido: o jogo ilumina a cena em várias passadas de tela inteira depois da geometria, onde o MSAA não tem no que atuar - uma resolução interna maior, 2x ou mais, é o supersampling que funciona.)
 Smooths jagged edges. Off: the sharpest picture, with stair-stepped edges. Original: the game's own smoothing (FXAA), as on the Switch - quick, and it softens the whole picture a little. SMAA: instead of the game's, blends only along the edges it finds, so textures stay sharper. Changes at once. ||| Suaviza as bordas serrilhadas. Desligado: a imagem mais nítida, com bordas em degraus. Original: a suavização do próprio jogo (FXAA), como no Switch; é rápida e suaviza um pouco a imagem toda. SMAA: no lugar da do jogo, mistura só ao longo das bordas que encontra, e as texturas ficam mais nítidas. Muda na hora.
 Not available on this PC (greyed out): ||| Indisponível neste PC (em cinza):
-Low latency (NVIDIA Reflex) ||| Baixa latência (NVIDIA Reflex)
 Texture detail ||| Detalhe das texturas
 Switch ||| Switch
 High ||| Alto
@@ -207,10 +207,8 @@ Adaptive (Relaxed) ||| Adaptativo (Relaxed)
 Smooth color gradients ||| Gradientes de cor suaves
 Fixes color banding: in night skies, fog, water and dark rooms the game's colors change in visible steps (bands or rings) instead of a smooth fade - on the Switch too. On: the game's picture is kept in more precise colors until it reaches the screen, with a fine, invisible grain there that hides the steps. Costs almost nothing. Off: the picture exactly as on the Switch. ||| Corrige o banding de cores: em céus noturnos, neblina, água e salas escuras as cores do jogo mudam em degraus visíveis (faixas ou anéis) em vez de um degradê suave - no Switch também. Ligado: a imagem do jogo é mantida em cores mais precisas até chegar à tela, com um grão fino e invisível ali que esconde os degraus. Custa quase nada. Desligado: a imagem exatamente como no Switch.
 Experimental ||| Experimental
-Optimizations ||| Otimizações
 Shaders - advanced ||| Shaders - avançado
 Preload area shaders (more RAM) ||| Pré-carregar shaders (mais RAM)
-NVIDIA graphics cards only: not available with this one. ||| Só placas de vídeo NVIDIA: indisponível com esta.
 \n\nApplies when the game starts again. ||| \n\nAplica-se quando o jogo iniciar novamente.
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Menos atraso entre seu comando e a imagem: o jogo começa cada quadro o mais tarde possível em vez de enfileirar quadros. O Boost também mantém os clocks da GPU altos. Sempre ligado com a geração de quadros do DLSS. Aplica-se na próxima vez que o jogo iniciar.
 Bindings apply to the game only. Menus keep a fixed layout (A / Cross or Enter selects, B / Circle or Esc goes back), and the in-game menu always opens with F1 or Esc, or the controller's Create + Options (View + Menu, - and +) pressed together - so this page can't be locked out. The game's button icons follow the controller bindings. ||| Os mapeamentos valem só para o jogo. Os menus mantêm um layout fixo (A / Cross ou Enter seleciona, B / Circle ou Esc volta), e o menu do jogo sempre abre com F1 ou Esc, ou Create + Options (View + Menu, - e +) do controle juntos - então esta página nunca fica inacessível. Os ícones de botão do jogo seguem os mapeamentos do controle.
@@ -401,7 +399,6 @@ How the picture is upscaled to the window. Off: the game renders plainly at the 
 FSR 1 RCAS sharpening. 0% bypasses the pass. ||| Nitidez RCAS do FSR 1. Em 0% ela não é aplicada.
 Keeps ground, roads and walls seen at a shallow angle sharp into the distance. Only surface textures are raised; shadows and screen effects keep the game's setting. Original: the level the game asks for, as on the Switch. ||| Mantém nítidos ao longe o chão, os caminhos e as paredes vistos de lado. Só melhora as texturas das superfícies; as sombras e os efeitos de tela ficam como no jogo. Original: o nível que o jogo pede, como no Switch.
 Surface textures use a sharper level of detail: crisper ground, walls and clothing at a distance and at high resolutions. High: half a level sharper, Ultra: a full level. Fine patterns can shimmer a little more without anti-aliasing. Original: as on the Switch. ||| As texturas usam um nível de detalhe mais fino: chão, paredes e roupas mais nítidos ao longe e em resoluções altas. Alto: meio nível mais nítido; Ultra: um nível inteiro. Padrões finos podem cintilar um pouco mais sem antisserrilhado. Original: como no Switch.
-On + Boost ||| Ligado + Boost
 No ||| Não
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Sim: os shaders do jogo e os estados gravados enquanto você joga são compilados da próxima vez que o jogo iniciar (uma janela mostra o progresso; alguns minutos). Use depois de atualizar o driver ou de visitar áreas novas. Não: nada extra ao iniciar.
 5.1 surround ||| Surround 5.1
@@ -463,8 +460,12 @@ Delete ||| Delete
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  digitar      B  apagar      Start / +  OK      (%d / %d)
 Compiling pipelines  %d / %d ||| Compilando pipelines  %d / %d
 Compiling shaders  %d / %d ||| Compilando shaders  %d / %d
-That isn't a folder ||| Isso não é uma pasta
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Escolha a pasta que tem exefs e romfs dentro. Arquivos NSP e XCI não podem ser usados.
+That file can't be used ||| Esse arquivo não pode ser usado
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Escolha um arquivo .nup ou a pasta que tem exefs e romfs dentro. Arquivos NSP e XCI não podem ser usados.
+That .nup file can't be read ||| Não é possível ler esse arquivo .nup
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| Ele está danificado ou incompleto. Escolha outro, ou a pasta que tem exefs e romfs dentro.
+The .nup file doesn't have the complete game. Choose another one. ||| O arquivo .nup não tem o jogo completo. Escolha outro.
+Choose a .nup file with your own copy of the game. ||| Escolha um arquivo .nup com a sua própria cópia do jogo.
 That folder has an NSP or XCI file ||| Essa pasta tem um arquivo NSP ou XCI
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| Eles não podem ser usados. Escolha uma pasta que tenha exefs e romfs dentro.
 That folder can't be read ||| Não é possível ler essa pasta
@@ -501,7 +502,7 @@ Game files incomplete ||| Arquivos do jogo incompletos
 Choose your game again. ||| Escolha o seu jogo de novo.
 Compiling shaders... ||| Compilando os shaders...
 not here ||| não está aqui
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Ainda não há arquivos do jogo: escolha o seu jogo extraído (a pasta com exefs e romfs).
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| Ainda não há arquivos do jogo: escolha o seu jogo (um arquivo .nup, ou a pasta com exefs e romfs).
 Ready to play ||| Pronto para jogar
 Setup didn't start ||| A instalação não começou
 Try again. ||| Tente de novo.
@@ -526,9 +527,11 @@ Save and close ||| Salvar e fechar
 Choose another folder ||| Escolher outra pasta
 No usable game in %s ||| Nenhum jogo utilizável em %s
 Checking your game... ||| Verificando o seu jogo...
-Drop your game's folder here ||| Solte aqui a pasta do seu jogo
+Drop your game's folder or .nup here ||| Solte aqui a pasta do seu jogo ou o .nup
 This takes a moment ||| Isso leva um momento
-or select to browse for it ||| ou pressione para procurá-la
+or select to browse for the folder ||| ou pressione para procurar a pasta
+Choose a .nup file ||| Escolher um arquivo .nup
+Choose another copy ||| Escolher outra cópia
 Installs to ||| Instala em
 It takes several minutes and is done only once. ||| Leva vários minutos e só é feito uma vez.
 You can keep using your PC. ||| Você pode continuar usando o PC.
@@ -608,6 +611,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| Melhorias de conforto
 Always show red coins ||| Sempre mostrar moedas vermelhas
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| As moedas vermelhas que parecem douradas até serem pegas ficam vermelhas desde o início. O resto da fase não muda. Muda na hora.
+Always show hidden clouds ||| Sempre mostrar nuvens ocultas
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| As nuvens aladas que ficam ocultas até o Yoshi passar aparecem desde o início. O resto da fase não muda. Muda na hora.
 Bloom ||| Brilho difuso
 Calibrate HDR ||| Calibrar HDR
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Três passos que ajustam o HDR à sua tela: até onde vai o brilho dela, o brilho do jogo e o dos menus.
@@ -669,7 +674,7 @@ On the keyboard: {Q} + {E} ||| No teclado: {Q} + {E}
 Press {A} when you're ready ||| Aperte {A} quando estiverem prontos
 P%d ||| J%d
 Choose your game ||| Escolha seu jogo
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| A pasta com a sua própria cópia, com exefs e romfs. Ela só é lida neste PC: nada é alterado nem enviado.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| A sua própria cópia: a pasta com exefs e romfs, ou um arquivo .nup. Ela só é lida neste PC: nada é alterado nem enviado.
 Ready to install? ||| Tudo pronto para instalar?
 Choose a folder on another drive. ||| Escolha uma pasta em outro disco.
 Needs %.0f GB ||| Precisa de %.0f GB
@@ -736,6 +741,11 @@ The game couldn't start ||| O jogo não conseguiu iniciar
 It can't write to its folder ||| Ele não consegue gravar na própria pasta
 Move it to a folder of yours, for example Documents, and try again. ||| Mova-o para uma pasta sua, por exemplo Documentos, e tente de novo.
 Open the game again ||| Abrir o jogo de novo
+This PC may not be able to run the game ||| Talvez este PC não consiga rodar o jogo
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| O jogo precisa de uma placa de vídeo dedicada, ou de 16 GB de RAM com vídeo integrado. Você pode instalar mesmo assim, mas isso pode levar horas e o mais provável é que o jogo feche ao iniciar.
+Continue anyway ||| Continuar mesmo assim
+This PC's graphics can't use enough memory ||| O vídeo deste PC não consegue usar memória suficiente
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| O jogo precisa de uma placa de vídeo dedicada, ou de 16 GB de RAM com vídeo integrado.
 The graphics card's memory is full ||| A memória da placa de vídeo encheu
 Lower the internal resolution in Esc > Graphics and close other programs. ||| Diminua a resolução interna em Esc > Gráficos e feche outros programas.
 Your PC ran out of memory ||| Seu PC ficou sem memória
@@ -766,3 +776,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| O jogo já está instalado aí
 It is used as it is: nothing is copied again. ||| Ele é usado como está: nada é copiado de novo.
 Use this folder ||| Usar esta pasta
+Mods ||| Mods
+Nothing the game can use ||| Nada que o jogo possa usar
+It needs a romfs folder or a .pak file. ||| Precisa de uma pasta romfs ou de um arquivo .pak.
+Only code: not supported ||| Só código: não compatível
+Mods that change the game's code (exefs) don't work here. ||| Mods que mudam o código do jogo (exefs) não funcionam aqui.
+Damaged file ||| Arquivo danificado
+Copy it again. ||| Copie-o de novo.
+Made for another version ||| Feito para outra versão
+Its .pak file can't be read by this game. ||| Este jogo não consegue ler o arquivo .pak dele.
+Too many files ||| Arquivos demais
+It has more files than can be loaded. ||| Tem mais arquivos do que é possível carregar.
+%s and %d more ||| %s e mais %d
+Changes the texts in: %s ||| Muda os textos em: %s
+It has models or levels: there may be stutter the first time they appear. ||| Tem modelos ou fases: pode haver engasgos na primeira vez que aparecem.
+It has code as well, which isn't loaded. ||| Também tem código, que não é carregado.
+The change couldn't be saved. ||| Não foi possível salvar a mudança.
+No mods ||| Nenhum mod
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Copie para lá a pasta ou o arquivo .pak de cada mod. Eles são carregados na próxima vez que o jogo iniciar.
+Open the mods folder ||| Abrir a pasta de mods
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Fecha o jogo e o abre de novo com as mudanças. O progresso desde o último salvamento será perdido.
+Start without mods ||| Iniciar sem mods
+If a mod could be the cause, start without mods this time. ||| Se a causa puder ser um mod, inicie sem mods desta vez.
+texts: English ||| inglês
+texts: Spanish ||| espanhol
+texts: German ||| alemão
+texts: French ||| francês
+texts: Italian ||| italiano
+texts: Dutch ||| holandês
+texts: Portuguese ||| português
+texts: Russian ||| russo
+texts: Japanese ||| japonês
+texts: Korean ||| coreano
+texts: Chinese ||| chinês

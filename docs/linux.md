@@ -5,7 +5,7 @@ Debian 12, Fedora 36, Arch, ...).
 
 You need a graphics card with a Vulkan 1.3 driver (Mesa RADV / ANV / NVK, or NVIDIA's), a 64-bit x86 CPU (AVX2
 recommended; older ones work, slower), 8 GB of RAM, about 12 GB of free space to install, and the extracted **`exefs`**
-and **`romfs`** folders of your own copy of Yoshi's Crafted World, version 1.0.0.
+and **`romfs`** folders (or a `.nup` file) of your own copy of Yoshi's Crafted World, version 1.0.0.
 
 So far it has been tested on an NVIDIA card only.
 
@@ -13,10 +13,10 @@ So far it has been tested on an NVIDIA card only.
 
 Put the AppImage in a folder of its own, where you can write: by default the game is installed next to it.
 
-    chmod +x CraftedWorldRecomp-0.1.2-linux-x86_64.AppImage
-    ./CraftedWorldRecomp-0.1.2-linux-x86_64.AppImage
+    chmod +x CraftedWorldRecomp-0.2.0-linux-x86_64.AppImage
+    ./CraftedWorldRecomp-0.2.0-linux-x86_64.AppImage
 
-The installer asks for your game's folder and shows what it will install and where. Then
+The installer asks for your game (its folder or a `.nup` file) and shows what it will install and where. Then
 it copies the game data, builds the game code for your PC and prepares the shaders. It does this once and takes several
 minutes.
 

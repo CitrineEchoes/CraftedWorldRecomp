@@ -18,7 +18,11 @@ void plat_sleep_until_ns(uint64_t t) {
     struct timespec ts = {(time_t)(t / 1000000000ull), (long)(t % 1000000000ull)};
     nanosleep(&ts, NULL);
 }
-void plat_commit(uint64_t addr, uint64_t size) { (void)addr, (void)size; }
+void plat_nap_ns(uint64_t ns) {
+    struct timespec ts = {(time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull)};
+    nanosleep(&ts, NULL);
+}
+bool plat_commit(uint64_t addr, uint64_t size) { (void)addr, (void)size; return true; }
 void plat_thread_guest_priority(bool high) { (void)high; }
 const char *plat_symbol(uint64_t pc, uint64_t *offset) { (void)pc, *offset = 0; return NULL; }
 void plat_print_backtrace(void) {}

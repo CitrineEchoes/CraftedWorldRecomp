@@ -3951,6 +3951,16 @@ static void compile_program(void *arg) {
             if (!sv || !sf) { free(sv); free(sf); prog_failed(p); return; }
         }
     } else {
+        {   // (a version the preparation didn't make: which one, so it can - pc_pak_global)
+            static _Atomic int told;
+            bool nv_ = !vk_spirv_has_key(vk_spirv_source_key(p->vi->msl, STAGE_VERTEX));
+            bool nf_ = !vk_spirv_has_key(vk_spirv_source_key(p->fi->msl, STAGE_FRAGMENT));
+            if ((nv_ || nf_) && atomic_fetch_add(&told, 1) < 60)
+                LOG("[shader] not prepared, made now (frame %llu): %s%s of vs=%llx fs=%llx - outputs %08x, layer %d, target kinds %d%d%d%d\n",
+                    (unsigned long long)renderer_present_count(), nv_ ? "vertex" : "", nf_ ? nv_ ? " and fragment" : "fragment" : "",
+                    (unsigned long long)p->code[0], (unsigned long long)p->code[1], p->vi->out_mask, p->vkey.layer_from_last,
+                    p->fkey.rt_kind[0], p->fkey.rt_kind[1], p->fkey.rt_kind[2], p->fkey.rt_kind[3]);
+        }
         sv = vk_glsl_to_spirv(p->vi->msl, STAGE_VERTEX, "vs", &nv);
         p->spv_key[0] = vk_spirv_last_key;
         sf = sv ? vk_glsl_to_spirv(p->fi->msl, STAGE_FRAGMENT, "fs", &nf) : NULL;
@@ -5947,7 +5957,9 @@ static void make_shader_libs(Prog *p, bool cached_only) {
 
 // ---- shader preparation: translate the game archives and prepare their pipeline libraries before a fresh install boots.
 typedef struct { uint64_t spv[2]; } PrepItem;
-// huge: bit 0 the huge shader, bit 1 for the driver's own disk cache only, bits 4-7 fill modes, bit 8 only those (pc_fills)
+// huge: bit 0 the huge shader, bit 1 for the driver's own disk cache only, bit 2 its vertex shader sets gl_Layer,
+// bits 4-7 fill modes, bit 8 only those (pc_fills)
+#define PREP_LAYER 4u
 typedef struct { PrepItem program; uint32_t local[3], huge; } FullPrepItem;
 #define PREP_FILLS_SHIFT 4
 #define PREP_FILLS_ONLY 0x100u
@@ -6115,7 +6127,9 @@ static void *pm_worker(void *arg) {
         // an Intel N150). RECOMP_PREP_HUGE=1: built here too.
         static int prep_huge = -1;
         if (prep_huge < 0) prep_huge = getenv("RECOMP_PREP_HUGE") && atoi(getenv("RECOMP_PREP_HUGE"));
-        if (p->huge && !prep_huge && !item->local[0]) {
+        if ((item->huge & PREP_LAYER) && !g_vk_output_layer) {
+            ok = true;  // (this GPU can't: the game doesn't ask for it either, draw_)
+        } else if (p->huge && !prep_huge && !item->local[0]) {
             static _Atomic int said;
             if (!atomic_exchange(&said, 1)) LOG("[prep] the huge shader is left for the game to build when it draws it\n");
             ok = true;
@@ -6236,7 +6250,8 @@ static void compute_smem_fit(char *glsl, uint32_t bytes) {
     snprintf(num, sizeof num, "%5u", words - 1);
     for (char *m = glsl; (m = strstr(m, "& 12287u")) != NULL; m += 8) memcpy(m + 2, num, 5);  // (smem index masks)
 }
-typedef struct { PcStage stages[2]; uint32_t local[3]; bool known; uint16_t file; } PcProg;  // (known: compiled for the GPU, pc_add; file: pc_files)
+typedef struct { PcStage stages[2]; uint32_t local[3]; bool known; uint8_t version; uint16_t file; } PcProg;  // (known: compiled for the GPU, pc_add; version: PC_*; file: pc_files)
+enum { PC_PLAIN, PC_LAYER, PC_UINT };  // (PC_LAYER: ShaderKey.layer_from_last; PC_UINT: the first target holds unsigned integers)
 static const char *pc_files[4096];  // (the game's files the programs came from: RECOMP_PREP_LIST_VARIANTS logs them)
 static int pc_nfiles;
 
@@ -6479,12 +6494,13 @@ static bool prep_file_wanted(const char *name, uint64_t size) {
     return bsearch(&id, pi_want, (size_t)pi_nwant, sizeof *pi_want, u64_cmp) != NULL;
 }
 
-static bool pc_add(PcStage first, PcStage second, const uint32_t local[3]) {
+static bool pc_add_version(PcStage first, PcStage second, const uint32_t local[3], uint8_t version) {
     if (!first.size || (!second.size && !local)) return true;
     if (second.size) pi_add(variant_code_hash(first.code, first.size, STAGE_VERTEX), pc_cur_file);  // (prep_index)
     uint64_t h = hash_words(first.size, first.code, first.size);
     h = hash_words(h ^ second.size, second.code, second.size);
     if (local) h = hash_words(h, local, 3 * sizeof *local);
+    if (version) h = hash_words(h, &(uint64_t){version}, 8);
     h |= 1;
     uint32_t slot = (uint32_t)(h >> 32) & (PC_SEEN_SIZE - 1);
     while (pc_seen[slot] && pc_seen[slot] != h) slot = (slot + 1) & (PC_SEEN_SIZE - 1);
@@ -6504,7 +6520,7 @@ static bool pc_add(PcStage first, PcStage second, const uint32_t local[3]) {
     if (second.size) memcpy(code + f1, second.code, f2);
     PcProg *prog = &pc_progs[pc_n++];
     *prog = (PcProg){.stages = {{code, first.size, first.smem, first.csize}, {code + f1, second.size, 0, second.size ? second.csize : 0}},
-                     .file = (uint16_t)(pc_nfiles ? pc_nfiles - 1 : 0)};
+                     .version = version, .file = (uint16_t)(pc_nfiles ? pc_nfiles - 1 : 0)};
     if (pc_all < 0) pc_all = !getenv("RECOMP_PRECOMPILE_ALL") || atoi(getenv("RECOMP_PRECOMPILE_ALL"));
     if (local || pc_all || pc_file_all) prog->known = true;
     else {  // (hashed as a draw hashes it: prog_code_hash, the first 2 KB of each stage up to its constants)
@@ -6518,6 +6534,7 @@ static bool pc_add(PcStage first, PcStage second, const uint32_t local[3]) {
     pc_seen[slot] = h;
     return true;
 }
+static bool pc_add(PcStage first, PcStage second, const uint32_t local[3]) { return pc_add_version(first, second, local, PC_PLAIN); }
 
 static bool pc_read_stage(const uint8_t *code, uint32_t size, const uint8_t *ctl, uint32_t ctlsz,
                           uint32_t stage, PcStage *out, uint32_t local[3]) {
@@ -6711,6 +6728,73 @@ static void pc_pak_progress(int permille) {
 static bool pc_pak_stage(const UpakShader *s, PcStage *out, uint32_t local[3]) {
     return pc_read_stage(s->code, s->code_size, s->ctl, s->ctl_size, s->kind == UPAK_CS ? 3 : s->kind == UPAK_VS ? 0 : 1, out, local);
 }
+// The engine's own shaders (GlobalShaderCache: full-screen passes, the interface) are the exception: the engine does draw
+// a fragment shader of theirs with a vertex shader that leaves out something it reads, and what is left out is a constant
+// in the translation - another version, made while playing (2026-12-29, a new user's first level: a frame of 31 ms). So
+// each of them once more for every different set of outputs of that file's vertex shaders that leaves something out, and
+// its vertex shaders as they are drawn into a volume texture too (ShaderKey.layer_from_last: the first one at the start),
+// and its fragment shaders into a target of unsigned integers (one of them, R16_UINT, in the opening: rt_kind 2; which
+// ones write integers isn't in the shader). ~2,000 programs.
+static bool pc_pak_global(const UpakShaders *u, int file, int *added) {
+    const int *l = u->of_file + u->file_start[file];
+    int n = u->file_start[file + 1] - u->file_start[file], nsets = 0, plain = -1;
+    int *sets = malloc(sizeof *sets * (size_t)(n + 1));  // (a vertex shader for each different set of outputs)
+    if (!sets) return false;
+    for (int i = 0; i < n; i++) {
+        const UpakShader *s = &u->shaders[l[i]];
+        if (s->kind == UPAK_FS && !s->varyings && (plain < 0 || s->code_size < u->shaders[plain].code_size)) plain = l[i];
+        if (s->kind != UPAK_VS) continue;
+        int k = 0;
+        while (k < nsets && u->shaders[sets[k]].varyings != s->varyings) k++;
+        if (k == nsets) sets[nsets++] = l[i];
+    }
+    bool ok = true;
+    uint32_t local[3];
+    PcStage a, b;
+    int before = pc_n;
+    for (int i = 0; ok && i < n; i++) {
+        const UpakShader *s = &u->shaders[l[i]];
+        if (s->kind == UPAK_VS && s->varyings && plain >= 0 && pc_pak_stage(s, &a, local) && pc_pak_stage(&u->shaders[plain], &b, local))
+            ok = pc_add_version(a, b, NULL, PC_LAYER);
+        for (int k = 0; ok && s->kind == UPAK_FS && k < nsets; k++)
+            if ((s->varyings & ~u->shaders[sets[k]].varyings) && pc_pak_stage(&u->shaders[sets[k]], &a, local) && pc_pak_stage(s, &b, local))
+                ok = pc_add(a, b, NULL);
+        for (int k = 0; ok && s->kind == UPAK_FS && k < nsets; k++)
+            if (!(s->varyings & ~u->shaders[sets[k]].varyings)) {
+                if (pc_pak_stage(&u->shaders[sets[k]], &a, local) && pc_pak_stage(s, &b, local)) ok = pc_add_version(a, b, NULL, PC_UINT);
+                break;
+            }
+    }
+    *added += pc_n - before;
+    free(sets);
+    return ok;
+}
+// The materials' are drawn as they fit, all but a few: every combination would be 16,700 programs more, twice the wait, so
+// only what the names in the files leave possible (unreal_pak.c file_pairs: 226,000 of their copies fit the vertex shader
+// the engine draws them with). ~900 programs. compile_program logs a version nobody prepared.
+static bool pc_pak_pairs(const UpakShaders *u, int *added) {
+    uint32_t local[3];
+    PcStage a, b;
+    int before = pc_n, sets[64], nsets = 0;  // (a vertex shader for each different set of outputs of the engine's own)
+    for (int f = 0; f < u->files; f++)
+        for (int i = u->file_start[f]; u->global[f] && i < u->file_start[f + 1]; i++) {
+            const UpakShader *s = &u->shaders[u->of_file[i]];
+            int k = 0;
+            while (k < nsets && u->shaders[sets[k]].varyings != s->varyings) k++;
+            if (s->kind == UPAK_VS && k == nsets && nsets < 64) sets[nsets++] = u->of_file[i];
+        }
+    bool ok = true;
+    for (int i = 0; ok && i < u->npairs; i++) {
+        const UpakShader *fs = &u->shaders[u->pairs[i][0]];
+        int one = u->pairs[i][1], n = one < 0 ? nsets : 1;
+        for (int k = 0; ok && k < n; k++) {
+            const UpakShader *vs = &u->shaders[one < 0 ? sets[k] : one];
+            if ((fs->varyings & ~vs->varyings) && pc_pak_stage(vs, &a, local) && pc_pak_stage(fs, &b, local)) ok = pc_add(a, b, NULL);
+        }
+    }
+    *added += pc_n - before;
+    return ok;
+}
 static bool pc_scan_pak(int nt) {
     uint64_t off, size, t0 = plat_now_ns();
     if (!romfs_locate("extracted/romfs.bin", ".pak", &off, &size)) { LOG("[precompile] no .pak in extracted/romfs.bin\n"); return false; }
@@ -6765,6 +6849,11 @@ static bool pc_scan_pak(int nt) {
         if (pc_pak_stage(frag ? &u.shaders[with] : s, &a, local) && pc_pak_stage(frag ? s : &u.shaders[with], &b, local)) ok = pc_add(a, b, NULL), alone++;
         else unfit++;
     }
+    int versions = 0, paired = 0;
+    for (int f = 0; ok && f < u.files; f++) if (u.global[f]) ok = pc_pak_global(&u, f, &versions);
+    ok = ok && pc_pak_pairs(&u, &paired);
+    LOG("[precompile] the materials' shaders: %d programs more, with something left out (%d pairs by their names, %d files without)\n", paired, u.npairs, u.unnamed);
+    LOG("[precompile] the engine's own shaders: %d programs more, versions with something left out, into a volume or into integers\n", versions);
     LOG("[precompile] the game's .pak: %d different shaders (%ld copies in %d files) as %d programs, %d of them with another file's shader; %d left out; %.1f s\n",
         u.count, u.copies, u.files, pc_n, alone, unfit, (plat_now_ns() - t0) / 1e9);
     free(used);
@@ -6830,8 +6919,11 @@ static void *pc_worker(void *arg) {
             tr_known = !(e && !strcmp(e, "all")) && pc_all <= 0 && d && !atoi(d);
         }
         if (tr_known && !pp->known) continue;
-        ShaderKey fk = fkey;
-        ShaderInfo *vi = pc_translate(&stages[0], STAGE_VERTEX, &vkey), *fi = NULL;
+        ShaderKey vk = vkey, fk = fkey;
+        vk.layer_from_last = pp->version == PC_LAYER;
+        if (pp->version == PC_UINT) fk.rt_kind[0] = 2;
+        const ShaderKey fk0 = fk;  // (as the game looks it up: without vs_out_mask)
+        ShaderInfo *vi = pc_translate(&stages[0], STAGE_VERTEX, &vk), *fi = NULL;
         if (vi && vi->msl) {
             fk.vs_out_mask = vi->out_mask;
             fi = pc_translate(&stages[1], STAGE_FRAGMENT, &fk);
@@ -6844,8 +6936,8 @@ static void *pc_worker(void *arg) {
             uint64_t kv = vk_spirv_last_key;
             uint32_t *sf = sv ? vk_glsl_to_spirv(fi->msl, STAGE_FRAGMENT, "fs", &nf) : NULL;
             uint64_t kf = vk_spirv_last_key;
-            if (sv && sf) pc_items[atomic_fetch_add(&pc_items_n, 1)] = (FullPrepItem){.program = {{kv, kf}}, .huge = huge | (pp->known ? 0u : 2u)};
-            if (sv && sf) tcache_put_setup(&vkey, &fkey, stages[0].code, stages[0].size, stages[1].code, stages[1].size, vi, fi,
+            if (sv && sf) pc_items[atomic_fetch_add(&pc_items_n, 1)] = (FullPrepItem){.program = {{kv, kf}}, .huge = huge | (pp->known ? 0u : 2u) | (vi->writes_layer ? PREP_LAYER : 0u)};
+            if (sv && sf) tcache_put_setup(&vk, &fk0, stages[0].code, stages[0].size, stages[1].code, stages[1].size, vi, fi,
                                            kv, kf, sv, nv, sf, nf, huge);
             if (sv && sf) pc_list_variants(pp, &vkey, &fkey, fi);
             const char *want = getenv("RECOMP_PREP_DUMP");  // (=<SPIR-V key>, a developer's: that shader's GLSL -> build/)
@@ -9789,13 +9881,21 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
         NvnTexEntry *e = &((NvnTexEntry *)st.tpool->entries)[tic];
         // (frame interpolation: the frame's entry - the game rewrites the pool while replays run)
         if (g_interp_log && stage < 2) e = (NvnTexEntry *)interp_texentry(stage, i, e, sizeof *e);
+        NvnTexEntry stencil;
+        if (e->tex && e->tex->ds_mode == 1) {  // (a stencil: read from the texture that is drawn into)
+            stencil = *e;
+            stencil.tex = vk_stencil_owner(e->tex);
+            if (!stencil.has_view) memset(&stencil.view, 0, sizeof stencil.view), stencil.has_view = true;
+            if (!(stencil.view.setmask & 16)) stencil.view.setmask |= 16, stencil.view.ds_mode = 1;
+            e = &stencil;
+        }
         if (e->tex) {
             sampled_texture = e->tex;
             read_fmt = e->has_view && (e->view.setmask & 4) ? e->view.format : e->tex->format;
             e_has_view = e->has_view, e_base = e->has_view && (e->view.setmask & 1) ? e->view.base_level : 0;
             // Per-frame memo: ~2400 lookups per overworld frame recomputed the view (format / range math, cache
             // probe). The first lookup of a frame still runs vk_view (upload check); a view that may have been
-            // destroyed (eviction, image re-created) bumps vk_view_gen. RECOMP_VK_NO_TEX_MEMO=1 disables.
+            // destroyed (image re-created) bumps vk_view_gen. RECOMP_VK_NO_TEX_MEMO=1 disables.
             extern uint32_t vk_view_gen;
             extern uint64_t vk_frame_counter(void);
             static int nomemo = -1;
@@ -10078,22 +10178,24 @@ static bool gpu_buffer(uint64_t a, uint64_t n) {
 #define SMEM_ONE_MAX (4u << 20)  // (the grid grows with the resolution: over 1 MB at 3200 x 2000, 39 ms a frame - 2026-12-23)
 static VkBuffer smem_buf;
 static VmaAllocation smem_mem;
+static uint64_t smem_size = SMEM_SIZE;  // (more when the light grid's table is over SMEM_ONE_MAX: light_list_begin)
 static VkBufferCopy smem_in[16];  // game memory -> smem_buf
 static bool smem_out[16];         // (written: copied back)
 static struct { VkBuffer buf; uint64_t base; } smem_at[16];  // (the heap's buffer each is copied from, and its start: a window of its own)
 static int smem_n;
 static uint32_t smem_used;
-static struct { VkBuffer buf; VmaAllocation mem; uint64_t size; } llist;  // (the light list's own, larger buffer)
+static struct { VkBuffer buf; VmaAllocation mem; uint64_t size, retry; } llist;  // (the light list's own, larger buffer)
 static NvnTexture *smem_list;  // this dispatch's light list: everything it writes goes through llist
+static NvnTexture *smem_first;  // the light grid's own table beside the list, whatever its size, lights or not
 static VkDescriptorBufferInfo smem_info(void) {
     if (!smem_buf) {
-        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = SMEM_SIZE,
+        VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = smem_size,
                                  .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         VK_CHECK(vmaCreateBuffer(g_vk.vma, &bi, &ai, &smem_buf, &smem_mem, NULL));
     }
-    return smem_list ? (VkDescriptorBufferInfo){llist.buf, 0, llist.size} : (VkDescriptorBufferInfo){smem_buf, 0, SMEM_SIZE};
+    return smem_list ? (VkDescriptorBufferInfo){llist.buf, 0, llist.size} : (VkDescriptorBufferInfo){smem_buf, 0, smem_size};
 }
 // The light grid's list of links (64 times the size of the grid's first links: 16 MB at 2560x1600, 33 MB at 4K). With
 // lights on the screen its stores to the PC's memory took 12 ms of a 19 ms frame on an RTX 5060 (the opening, as Kamek
@@ -10102,12 +10204,14 @@ static VkDescriptorBufferInfo smem_info(void) {
 // 11 ms at 4K. The copy costs that in every frame, and without lights the dispatch takes 0.04 ms: only while the list's counter (the
 // 4-byte buffer beside it, as the GPU left it a frame or two ago) says it is used, and half a second after. Not copied
 // in: what the dispatch doesn't write is past the counter or never linked to. Cards with memory of their own only.
+// The grid's table is copied at any size, lights or not, as smaller ones always were: it is over SMEM_ONE_MAX at 4K at 200 %
+// (6.5 MB), and left in the PC's memory it took 230 ms of a 350 ms frame there (2026-12-30).
 // RECOMP_LIGHT_LIST=0: off.
 static void light_list_begin(const ShaderInfo *si) {
     static int on = -1;
     static uint64_t until;
     static struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];
-    smem_list = NULL;
+    smem_list = smem_first = NULL;
     if (on < 0) {
         const char *e = getenv("RECOMP_LIGHT_LIST"), *sm = getenv("RECOMP_VK_SMEM");
         on = (!e || atoi(e)) && (!sm || atoi(sm)) && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
@@ -10125,16 +10229,23 @@ static void light_list_begin(const ShaderInfo *si) {
         else if (n > nl) first = list, nf = nl, list = t, nl = n;
         else first = t, nf = n;
     }
-    if (!counter || !first || (nl != nf * 64 && nl != nf * 8) || nl <= SMEM_ONE_MAX || nf > SMEM_ONE_MAX) return;
+    if (!counter || !first || (nl != nf * 64 && nl != nf * 8) || nl <= SMEM_ONE_MAX) return;
     uint64_t ga = list->addr - HEAP_BASE, now = renderer_present_count();
-    if ((ga & 3) || ga + nl > gmem_limit()) return;
     if (*(const volatile uint32_t *)(uintptr_t)counter->addr) until = now + 30;
-    if (now >= until) return;
     for (int i = 0; i < 4; i++)
         if (old[i].buf && old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, old[i].buf, old[i].mem), old[i].buf = VK_NULL_HANDLE;
+    if (nf > SMEM_ONE_MAX && nf + SMEM_SIZE > smem_size && nf + SMEM_SIZE <= g_vk.props.limits.maxStorageBufferRange) {
+        int k = 0;
+        while (k < 4 && old[k].buf) k++;
+        if (k == 4) return;
+        if (smem_buf) old[k].buf = smem_buf, old[k].mem = smem_mem, old[k].seq = vk_pending_seq(), smem_buf = VK_NULL_HANDLE;
+        smem_size = nf + SMEM_SIZE;  // (made in smem_info)
+    }
+    if (nf <= SMEM_ONE_MAX || nf + SMEM_SIZE <= smem_size) smem_first = first;
+    if (now >= until || (ga & 3) || ga + nl > gmem_limit()) return;
     uint64_t need = nl + nf + 4096;
     if (need > g_vk.props.limits.maxStorageBufferRange) return;
-    if (llist.size < need) {  // (the first time, or a higher resolution)
+    if (llist.size < need || vk_back_to_card(llist.mem, llist.size, &llist.retry)) {  // (the first time, a higher resolution, or the card has room again)
         int k = 0;
         while (k < 4 && old[k].buf) k++;
         if (k == 4) return;
@@ -10154,7 +10265,7 @@ static void light_list_begin(const ShaderInfo *si) {
 static bool smem_takes(uint64_t ga, uint64_t bytes) {
     static int on = -1;
     if (on < 0) on = !getenv("RECOMP_VK_SMEM") || atoi(getenv("RECOMP_VK_SMEM"));
-    return on && !g_on_cq && (bytes <= SMEM_ONE_MAX || (smem_list && smem_list->addr - HEAP_BASE == ga));
+    return on && !g_on_cq && (bytes <= SMEM_ONE_MAX || (smem_list && smem_list->addr - HEAP_BASE == ga) || (smem_first && smem_first->addr - HEAP_BASE == ga));
 }
 static void smem_row(uint64_t ga, uint64_t bytes, bool written, uint32_t row[4]) {
     bytes = (bytes + 3) & ~3ull;
@@ -11183,7 +11294,7 @@ static struct {
     VkDescriptorSetLayout set;
     VkPipelineLayout layout;
     VkPipeline decide, draw;
-    VkBuffer buf; VmaAllocation mem; uint64_t size;
+    VkBuffer buf; VmaAllocation mem; uint64_t size, retry;
     struct { VkBuffer buf; VmaAllocation mem; uint64_t seq; } old[4];  // (smaller ones, until the GPU is done with them)
 } blur;
 static void blur_build(void *arg) {
@@ -11232,10 +11343,11 @@ static void blur_build(void *arg) {
 static bool blur_room(uint64_t size) {
     for (int i = 0; i < 4; i++)
         if (blur.old[i].buf && blur.old[i].seq <= vk_completed_seq()) vmaDestroyBuffer(g_vk.vma, blur.old[i].buf, blur.old[i].mem), blur.old[i].buf = VK_NULL_HANDLE;
-    if (blur.size >= size) return true;
+    if (blur.size >= size && !vk_back_to_card(blur.mem, blur.size, &blur.retry)) return true;
     int at = 0;
     while (at < 4 && blur.old[at].buf) at++;
     if (at == 4) return false;
+    if (blur.size > size) size = blur.size;
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};

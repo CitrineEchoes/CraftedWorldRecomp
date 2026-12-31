@@ -149,11 +149,7 @@ Show hardware names ||| Hardwarenamen tonen
 The names of the graphics card and the processor. ||| De namen van de videokaart en de processor.
 Show upscaler and resolution ||| Opschaling en resolutie tonen
 The upscaler and anti-aliasing in use, and the game's internal resolution next to its size on screen. ||| De gebruikte opschaling en anti-aliasing, en de interne resolutie van het spel naast de grootte op het scherm.
-Optimizations ||| Optimalisaties
-On + Boost ||| Aan + Boost
-Low latency (NVIDIA Reflex) ||| Lage latentie (NVIDIA Reflex)
 Less delay between your input and the picture: the game starts each frame as late as it can instead of queuing frames ahead. Boost also keeps the GPU clocks up. Always on with DLSS frame generation. Applies the next time the game starts. ||| Minder vertraging tussen je invoer en het beeld: het spel begint elk beeld zo laat mogelijk in plaats van er meerdere klaar te zetten. Boost houdt ook de kloksnelheid van de videokaart hoog. Altijd aan met de beeldgeneratie van DLSS. Gaat in als het spel opnieuw start.
-NVIDIA graphics cards only: not available with this one. ||| Alleen voor NVIDIA-kaarten: niet beschikbaar met deze.
 Shaders ||| Shaders
 No ||| Nee
 Yes: the game's shader archives and the pipeline states recorded during play are compiled the next time the game starts (a window shows the progress; a few minutes). Use after a driver update or after visiting new areas. No: nothing extra at start. ||| Ja: de shaders van het spel en de toestanden die tijdens het spelen zijn bewaard, worden bij de volgende start gecompileerd (een venster toont de voortgang; enkele minuten). Nuttig na een update van het stuurprogramma of na een bezoek aan nieuwe gebieden. Nee: niets extra bij het starten.
@@ -181,6 +177,7 @@ Up to date ||| Bijgewerkt
 Downloading %.0f%% ||| Downloaden %.0f%%
 %s installed ||| %s geïnstalleerd
 Didn't work ||| Mislukt
+RecompLauncher keeps this up to date. ||| RecompLauncher houdt dit up-to-date.
 Check for updates ||| Updates zoeken
 Downloads %s from GitHub and puts it over this install's program files. Your game files, saves and settings stay. After the restart the game code is rebuilt for the new version if it needs to be (a few minutes, once). ||| Downloadt %s van GitHub en vervangt de programmabestanden van deze installatie. Je spelbestanden, opgeslagen spellen en instellingen blijven. Na de herstart wordt de spelcode zo nodig voor de nieuwe versie voorbereid (enkele minuten, eenmalig).
 Download and install ||| Downloaden en installeren
@@ -329,8 +326,12 @@ Delete ||| Delete
 A  type      B  delete      Start / +  OK      (%d / %d) ||| A  typen      B  wissen      Start / +  OK      (%d / %d)
 Compiling pipelines  %d / %d ||| Pipelines compileren  %d / %d
 Compiling shaders  %d / %d ||| Shaders compileren  %d / %d
-That isn't a folder ||| Dat is geen map
-Choose the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Kies de map waar exefs en romfs in zitten. NSP- en XCI-bestanden kunnen niet worden gebruikt.
+That file can't be used ||| Dat bestand kan niet worden gebruikt
+Choose a .nup file, or the folder that has exefs and romfs inside. NSP and XCI files can't be used. ||| Kies een .nup-bestand, of de map waar exefs en romfs in zitten. NSP- en XCI-bestanden kunnen niet worden gebruikt.
+That .nup file can't be read ||| Dat .nup-bestand kan niet worden gelezen
+It is damaged or incomplete. Choose another one, or the folder that has exefs and romfs inside. ||| Het is beschadigd of onvolledig. Kies een ander, of de map waar exefs en romfs in zitten.
+The .nup file doesn't have the complete game. Choose another one. ||| Het .nup-bestand bevat niet het volledige spel. Kies een ander.
+Choose a .nup file with your own copy of the game. ||| Kies een .nup-bestand met je eigen kopie van het spel.
 That folder has an NSP or XCI file ||| In die map zit een NSP- of XCI-bestand
 Those can't be used. Choose a folder that has exefs and romfs inside. ||| Die kunnen niet worden gebruikt. Kies een map waar exefs en romfs in zitten.
 That folder can't be read ||| Die map kan niet worden gelezen
@@ -367,7 +368,7 @@ Game files incomplete ||| Spelbestanden onvolledig
 Choose your game again. ||| Kies je spel opnieuw.
 Compiling shaders... ||| Shaders compileren...
 not here ||| niet hier
-No game files yet: choose your extracted game (the folder with exefs and romfs). ||| Nog geen spelbestanden: kies je uitgepakte spel (de map met exefs en romfs).
+No game files yet: choose your game (a .nup file, or the folder with exefs and romfs). ||| Nog geen spelbestanden: kies je spel (een .nup-bestand, of de map met exefs en romfs).
 Ready to play ||| Klaar om te spelen
 Setup didn't start ||| De installatie is niet gestart
 Try again. ||| Probeer het opnieuw.
@@ -404,9 +405,11 @@ Save and close ||| Opslaan en sluiten
 Choose another folder ||| Andere map kiezen
 No usable game in %s ||| Geen bruikbaar spel in %s
 Checking your game... ||| Je spel wordt gecontroleerd...
-Drop your game's folder here ||| Sleep de map van je spel hierheen
+Drop your game's folder or .nup here ||| Sleep de map van je spel of de .nup hierheen
 This takes a moment ||| Dit duurt even
-or select to browse for it ||| of druk om ernaar te zoeken
+or select to browse for the folder ||| of druk om de map te zoeken
+Choose a .nup file ||| Kies een .nup-bestand
+Choose another copy ||| Andere kopie kiezen
 Installs to ||| Wordt geïnstalleerd in
 It takes several minutes and is done only once. ||| Het duurt enkele minuten en gebeurt maar één keer.
 You can keep using your PC. ||| Je kunt je pc gewoon blijven gebruiken.
@@ -487,6 +490,8 @@ The bars the game puts over and under the picture in its scenes. Off: the scene 
 Quality of life ||| Speelgemak
 Always show red coins ||| Rode munten altijd tonen
 The red coins that look like golden ones until you take them are red from the start. The rest of the level doesn't change. Changes at once. ||| Rode munten die op gouden lijken tot je ze pakt, zijn meteen rood. De rest van het level blijft gelijk. Verandert meteen.
+Always show hidden clouds ||| Verborgen wolken altijd tonen
+The winged clouds that stay hidden until Yoshi goes by are in sight from the start. The rest of the level doesn't change. Changes at once. ||| De gevleugelde wolken die verborgen blijven tot Yoshi langskomt, zijn meteen te zien. De rest van het level blijft gelijk. Verandert meteen.
 Bloom ||| Bloom
 Calibrate HDR ||| HDR kalibreren
 Three steps that set HDR for your display: how bright it goes, how bright the game is and how bright the menus are. ||| Drie stappen die HDR op je scherm afstemmen: hoe fel het wordt, hoe fel het spel is en hoe fel de menu's zijn.
@@ -550,7 +555,7 @@ On the keyboard: {Q} + {E} ||| Op het toetsenbord: {Q} + {E}
 Press {A} when you're ready ||| Druk op {A} als jullie klaar zijn
 P%d ||| S%d
 Choose your game ||| Kies je spel
-The folder with your own copy, with exefs and romfs. It is only read on this PC: nothing is changed or uploaded. ||| De map met je eigen kopie, met exefs en romfs. Die wordt op deze pc alleen gelezen: er wordt niets gewijzigd of geüpload.
+Your own copy: its folder with exefs and romfs, or a .nup file. It is only read on this PC: nothing is changed or uploaded. ||| Je eigen kopie: de map met exefs en romfs, of een .nup-bestand. Die wordt op deze pc alleen gelezen: er wordt niets gewijzigd of geüpload.
 Ready to install? ||| Klaar om te installeren?
 Choose a folder on another drive. ||| Kies een map op een andere schijf.
 Needs %.0f GB ||| Vereist %.0f GB
@@ -619,6 +624,11 @@ The game couldn't start ||| Het spel kon niet starten
 It can't write to its folder ||| Het kan niet in zijn map schrijven
 Move it to a folder of yours, for example Documents, and try again. ||| Verplaats het naar een eigen map, bijvoorbeeld Documenten, en probeer het opnieuw.
 Open the game again ||| Spel opnieuw openen
+This PC may not be able to run the game ||| Deze pc kan het spel misschien niet aan
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. You can install it anyway, but that may take hours and the game will most likely close at the start. ||| Het spel heeft een aparte grafische kaart nodig, of 16 GB RAM bij een geïntegreerde grafische chip. Je kunt het toch installeren, maar dat kan uren duren en het spel sluit zich hoogstwaarschijnlijk bij het starten.
+Continue anyway ||| Toch doorgaan
+This PC's graphics can't use enough memory ||| De grafische chip van deze pc kan niet genoeg geheugen gebruiken
+The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. ||| Het spel heeft een aparte grafische kaart nodig, of 16 GB RAM bij een geïntegreerde grafische chip.
 The graphics card's memory is full ||| Het geheugen van de grafische kaart is vol
 Lower the internal resolution in Esc > Graphics and close other programs. ||| Verlaag de interne resolutie via Esc > Grafisch en sluit andere programma's.
 Your PC ran out of memory ||| Je pc heeft geen geheugen meer
@@ -649,3 +659,36 @@ Off (the default). On if the system drive is small and the game is on a fast one
 The game is already installed there ||| Het spel is daar al geïnstalleerd
 It is used as it is: nothing is copied again. ||| Het wordt gebruikt zoals het is: er wordt niets opnieuw gekopieerd.
 Use this folder ||| Deze map gebruiken
+Mods ||| Mods
+Nothing the game can use ||| Niets wat het spel kan gebruiken
+It needs a romfs folder or a .pak file. ||| Er is een romfs-map of een .pak-bestand nodig.
+Only code: not supported ||| Alleen code: niet ondersteund
+Mods that change the game's code (exefs) don't work here. ||| Mods die de code van het spel wijzigen (exefs) werken hier niet.
+Damaged file ||| Beschadigd bestand
+Copy it again. ||| Kopieer het opnieuw.
+Made for another version ||| Gemaakt voor een andere versie
+Its .pak file can't be read by this game. ||| Dit spel kan het .pak-bestand niet lezen.
+Too many files ||| Te veel bestanden
+It has more files than can be loaded. ||| De mod heeft meer bestanden dan er geladen kunnen worden.
+%s and %d more ||| %s en nog %d
+Changes the texts in: %s ||| Wijzigt de teksten in: %s
+It has models or levels: there may be stutter the first time they appear. ||| Bevat modellen of levels: het kan haperen als ze voor het eerst verschijnen.
+It has code as well, which isn't loaded. ||| Bevat ook code, die niet wordt geladen.
+The change couldn't be saved. ||| De wijziging kon niet worden opgeslagen.
+No mods ||| Geen mods
+Copy each mod's folder or .pak file there. They are loaded the next time the game starts. ||| Kopieer de map of het .pak-bestand van elke mod daarheen. Ze worden geladen als het spel weer start.
+Open the mods folder ||| De modsmap openen
+Closes the game and opens it again with the changes. Progress since your last save will be lost. ||| Sluit het spel en opent het opnieuw met de wijzigingen. De voortgang sinds je laatste opslag gaat verloren.
+Start without mods ||| Starten zonder mods
+If a mod could be the cause, start without mods this time. ||| Als een mod de oorzaak kan zijn, start dan deze keer zonder mods.
+texts: English ||| Engels
+texts: Spanish ||| Spaans
+texts: German ||| Duits
+texts: French ||| Frans
+texts: Italian ||| Italiaans
+texts: Dutch ||| Nederlands
+texts: Portuguese ||| Portugees
+texts: Russian ||| Russisch
+texts: Japanese ||| Japans
+texts: Korean ||| Koreaans
+texts: Chinese ||| Chinees

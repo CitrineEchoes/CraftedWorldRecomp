@@ -43,11 +43,11 @@ python3 tools/wincross/sysroot.py
 echo "== 2/5 LGPL FFmpeg"
 in_build tools/build_deps_windows.sh
 
-echo "== 3/5 zig for Windows, its runtime built ahead of time; the upscaler runtimes"
+echo "== 3/5 zig for Windows, its runtime built ahead of time"
 GENFLAGS=$(in_build make -s "${MAKEVARS[@]}" print-genflags)
 in_build bash -c "ZIG_TARGET=x86_64-windows ZIG_DIR=build/wincross/zig tools/fetch_zig.sh &&
     ZIG_TARGET=x86_64-linux ZIG_LIBC_OS=windows ZIG_DIR=build/wincross/zig-linux tools/fetch_zig.sh &&
-    ZIG_DIR=build/wincross/zig ZIG_HOST=build/wincross/zig-linux tools/zig_slim.sh $GENFLAGS && bash tools/fetch_upscalers.sh && bash tools/fetch_renhdrum.sh"
+    ZIG_DIR=build/wincross/zig ZIG_HOST=build/wincross/zig-linux tools/zig_slim.sh $GENFLAGS && bash tools/fetch_renhdrum.sh"
 
 echo "== 4/5 the game code generator (Python 3.12 for Windows)"
 P=build/wincross/python

@@ -10,7 +10,7 @@ APP_CONFIG = CraftedWorldConfiguration
 APP_CONFIG_NAME = CraftedWorldRecomp Configuration
 # Folders and identifiers: ~/.local/share/<id>, ~/.config/<id>, ~/.cache/<id>; io.github.<id> on macOS
 APP_ID = craftedworldrecomp
-APP_VERSION = 0.1.2
+APP_VERSION = 0.2.0
 
 # The game: its name and its program id (in its exefs/main.npdm)
 APP_GAME = Yoshi's Crafted World

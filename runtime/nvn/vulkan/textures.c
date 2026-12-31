@@ -339,6 +339,9 @@ void vk_collect_dead(void) {
 
 static __thread bool t_prefetch;  // (vk_tex_prefetch, below) uploading ahead of a first use
 static void count_image(TexBackend *b);  // (the menu's memory estimates: below)
+static int g_in_ram;  // images in the PC's memory because the card was full (vk_tex_back_to_card)
+static bool card_memory(void);
+static bool in_pc_memory(VmaAllocation mem);
 // The same format with / without sRGB; itself if there is none
 static VkFormat srgb_twin(VkFormat f) {
     switch (f) {
@@ -536,10 +539,16 @@ static void create_image(NvnTexture *t, TexBackend *b) {
                     (unsigned long long)(pm.memoryHeaps[h].size >> 20), (unsigned long long)(bud[h].budget >> 20),
                     (unsigned long long)(bud[h].usage >> 20), (unsigned long long)(bud[h].statistics.blockBytes >> 20));
         }
-        if (r2 == VK_ERROR_OUT_OF_DEVICE_MEMORY || r2 == VK_ERROR_OUT_OF_HOST_MEMORY)
+        if (r2 == VK_ERROR_OUT_OF_DEVICE_MEMORY || r2 == VK_ERROR_OUT_OF_HOST_MEMORY) {
+            // (integrated graphics that never had enough for the game: no setting helps)
+            unsigned most = vk_integrated_short();
+            if (most)
+                FATAL("not enough graphics memory in this PC for a texture (%ux%u): its integrated graphics can use %u MB, and the "
+                      "game itself takes %u MB of them.\n", t->width, t->height, most, VK_GAME_HEAP_MB);
             FATAL("out of memory for a texture (%ux%u): the PC's memory (with integrated graphics: RAM and page file) is "
                   "full. Close other programs, lower the internal resolution, or "
                   "let the system manage a larger page file.\n", t->width, t->height);
+        }
         VK_CHECK(r2);
         depthfmt = false;
     }
@@ -638,11 +647,70 @@ static void count_image(TexBackend *b) {
     VmaAllocationInfo info;
     vmaGetAllocationInfo(g_vk.vma, b->mem, &info);
     b->mem_bytes = info.size;
+    if (card_memory() && in_pc_memory(b->mem)) b->in_ram = true, g_in_ram++;
     b->mem_kind = b->shadow ? 1 : b->scalable ? 0 : 2;
     atomic_fetch_add(&g_tex_bytes[b->mem_kind], (int64_t)b->mem_bytes);
 }
 
+// ---- out of the PC's memory again
+// At a change of scene the game makes the new one's targets two frames before it lets go of the old one's. When both don't
+// fit, the allocator puts what is left over in the PC's memory, and there it stayed with the card half empty: 1.1 GB at 4K at 200 %
+// on an 8 GB card, every use of it a trip over PCIe (2026-12-30). Now it moves to the card once there is room. Cards with
+// memory of their own only. RECOMP_BACK_TO_CARD=0: off.
+static bool card_memory(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_BACK_TO_CARD");
+        on = (!e || atoi(e)) && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && vk_tex_memory_usage() != VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+    }
+    return on;
+}
+static bool in_pc_memory(VmaAllocation mem) {
+    VkMemoryPropertyFlags f = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    if (mem) vmaGetAllocationMemoryProperties(g_vk.vma, mem, &f);
+    return !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+}
+static bool card_has_room(uint64_t bytes) {  // (and 256 MB to spare: what moves mustn't push the next thing out)
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(g_vk.vma, &mp);
+    VmaBudget bud[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(g_vk.vma, bud);
+    int h = -1;
+    for (uint32_t i = 0; i < mp->memoryHeapCount; i++)
+        if ((mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (h < 0 || mp->memoryHeaps[i].size > mp->memoryHeaps[h].size)) h = (int)i;
+    return h >= 0 && bud[h].usage + bytes + (256ull << 20) <= bud[h].budget;
+}
+// What the GPU still has to give before images go elsewhere: its card's memory, or with integrated graphics the PC's RAM
+// (the game and the system live there too: 3 GB of it aren't counted). For the textures' budget (hle/yoshi.c).
+uint64_t vk_free_memory(void) {
+    if (!g_vk.vma) return 0;
+    if (g_vk.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+        uint64_t ram = plat_available_ram(), keep = 3ull << 30;
+        return ram > keep ? ram - keep : 0;
+    }
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(g_vk.vma, &mp);
+    VmaBudget bud[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(g_vk.vma, bud);
+    int h = -1;
+    for (uint32_t i = 0; i < mp->memoryHeapCount; i++)
+        if ((mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (h < 0 || mp->memoryHeaps[i].size > mp->memoryHeaps[h].size)) h = (int)i;
+    static int64_t most = -1;  // RECOMP_CARD_MEMORY=<MB> (tests): as on a card with that much
+    if (most < 0) most = getenv("RECOMP_CARD_MEMORY") ? (int64_t)atoi(getenv("RECOMP_CARD_MEMORY")) << 20 : 0;
+    if (h >= 0 && most && bud[h].budget > (uint64_t)most) bud[h].budget = most;
+    return h >= 0 && bud[h].budget > bud[h].usage ? bud[h].budget - bud[h].usage : 0;
+}
+#define BACK_RETRY 120  // presents before the next try, when what was made again landed in the PC's memory once more
+bool vk_back_to_card(VmaAllocation mem, uint64_t bytes, uint64_t *retry) {
+    if (!mem || !card_memory() || !in_pc_memory(mem)) return false;
+    uint64_t now = renderer_present_count();
+    if (now < *retry || !card_has_room(bytes)) return false;
+    *retry = now + BACK_RETRY;
+    return true;
+}
+
 static void destroy_image(TexBackend *b) {
+    if (b->in_ram) b->in_ram = false, g_in_ram--;
     if (b->mem && b->mem_bytes) atomic_fetch_sub(&g_tex_bytes[b->mem_kind], (int64_t)b->mem_bytes);
     b->mem_bytes = 0;
     views_forget(b);
@@ -774,6 +842,49 @@ static TexBackend *tex_backend(NvnTexture *t) {
     t->backend = b;
     live_add(t, b);
     return b;
+}
+
+// After a present (device.c backend_present, the render lock held): some of the images in the PC's memory, the largest first, made again on
+// the card with what they hold. What was recorded so far is submitted before, as the copies go in front of what is recorded next.
+void vk_tex_back_to_card(void) {
+    static uint64_t retry;
+    if (!g_in_ram || !card_memory() || renderer_present_count() < retry) return;
+    uint64_t moved = 0;
+    int n = 0;
+    while (g_in_ram && n < 32 && moved < (256ull << 20)) {
+        NvnTexture *t = NULL;
+        uint64_t size = 0;
+        for (int i = 0; i < g_nlive; i++) {
+            TexBackend *b = g_live[i]->backend;
+            if (b && b->in_ram && b->mem_bytes > size && card_has_room(b->mem_bytes)) t = g_live[i], size = b->mem_bytes;
+        }
+        if (!t) break;
+        TexBackend *b = t->backend;
+        if (b->scalable && (b->sx != tex_factor(b, t, false) || b->sy != tex_factor(b, t, true))) break;  // (about to be made again anyway)
+        if (!n) vk_submit_extra(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
+        VkImage old = b->image;
+        TexBackend was = *b;
+        destroy_image(b);
+        create_image(t, b);
+        if (b->format == was.format && b->width == was.width && b->height == was.height && b->depth == was.depth && b->layers == was.layers &&
+            b->levels == was.levels && b->samples == was.samples && b->aspect == was.aspect) {
+            VkCommandBuffer cb = vk_upload_cmd();
+            VkImageCopy c[16];
+            uint32_t lv = 0;
+            for (; lv < b->levels && lv < 16; lv++)
+                c[lv] = (VkImageCopy){.srcSubresource = {b->aspect, lv, 0, b->layers}, .dstSubresource = {b->aspect, lv, 0, b->layers},
+                                      .extent = {level_w(b, lv), level_h(b, lv), b->depth >> lv ? b->depth >> lv : 1}};
+            vk_full_barrier(cb);
+            vkCmdCopyImage(cb, old, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, lv, c);
+            vk_full_barrier(cb);
+        } else if (!b->gpu_owned && b->uploaded) b->uploaded = false, b->checked_frame = 0;
+        n++, moved += size;
+        if (b->in_ram) { retry = renderer_present_count() + BACK_RETRY; break; }
+    }
+    if (!n) return;
+    static int nlog;
+    if (nlog++ < 20) LOG("[vk] back on the card: %d images, %llu MB; %d still in the PC's memory (frame %llu)\n", n, (unsigned long long)(moved >> 20),
+                         g_in_ram, (unsigned long long)renderer_present_count());
 }
 
 static void twin_forget(NvnTexture *t);
@@ -1466,17 +1577,31 @@ void renderer_upload_rgba(NvnTexture *t, const void *rgba, uint32_t w, uint32_t 
 }
 
 // ================================================================== views
-#define VIEW_TAB 16384
-typedef struct { TexBackend *b; uint64_t k1, k2; VkImageView view; } ViewEnt;
-static ViewEnt view_tab[VIEW_TAB];
+// Every view made is kept until its image goes. (It was a table of 16384 that destroyed one to make room for another when it
+// was full. vk_dummy_view keeps its views for good: with 15000 textures alive - 21:9 at 200 %, the game's heap full - one of
+// them was destroyed, and the next draw with a black texture ended the game inside NVIDIA's driver, 2026-12-30.)
+#define VIEW_BUCKETS 32768  // (a power of two)
+#define VIEW_BLOCK 4096     // entries made at a time; they never move
+typedef struct { TexBackend *b; uint64_t k1, k2; VkImageView view; uint32_t bucket, next; } ViewEnt;  // (next: 1 + an entry, 0 = none)
+static ViewEnt **view_blocks;
+static uint32_t view_nblocks, view_n, view_free, view_head[VIEW_BUCKETS];  // (view_free: entries given back, by next)
+static ViewEnt *view_ent(uint32_t i) { return &view_blocks[i / VIEW_BLOCK][i % VIEW_BLOCK]; }
 
 // Views may still be referenced by submitted or pending work: destroyed once that has completed.
 void vk_views_forget(TexBackend *b) { views_forget(b); }
 uint32_t vk_view_gen;  // bumped whenever a cached view may be destroyed (exec.c's per-frame texture memo)
 static void views_forget(TexBackend *b) {
     vk_view_gen++;
-    for (int i = 0; i < VIEW_TAB; i++)
-        if (view_tab[i].b == b) { defer((Dead){.view = view_tab[i].view}); view_tab[i].b = NULL; view_tab[i].view = VK_NULL_HANDLE; }
+    for (uint32_t i = 0; i < view_n; i++) {
+        ViewEnt *e = view_ent(i);
+        if (!e->b || e->b != b) continue;
+        uint32_t *p = &view_head[e->bucket];
+        while (*p != i + 1) p = &view_ent(*p - 1)->next;
+        *p = e->next;
+        defer((Dead){.view = e->view});
+        *e = (ViewEnt){.next = view_free};
+        view_free = i + 1;
+    }
 }
 
 VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uint32_t lv0, uint32_t nlv, uint32_t ly0,
@@ -1484,11 +1609,11 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
     uint64_t k1 = (uint64_t)type | (uint64_t)fmt << 8 | (uint64_t)lv0 << 40 | (uint64_t)nlv << 48 | (uint64_t)aspect << 56;
     uint64_t k2 = (uint64_t)ly0 | (uint64_t)nly << 16 | (uint64_t)sw.r << 32 | (uint64_t)sw.g << 40 | (uint64_t)sw.b << 48 | (uint64_t)sw.a << 56;
     uint64_t h = ((uint64_t)(uintptr_t)b * 0x9E3779B97F4A7C15ull) ^ (k1 * 0xC2B2AE3D27D4EB4Full) ^ (k2 * 0x165667B19E3779F9ull);
-    uint32_t slot = (uint32_t)(h ^ (h >> 32)) & (VIEW_TAB - 1);
-    for (int probe = 0; probe < 16; probe++, slot = (slot + 1) & (VIEW_TAB - 1)) {
-        ViewEnt *e = &view_tab[slot];
+    uint32_t bucket = (uint32_t)(h ^ (h >> 32)) & (VIEW_BUCKETS - 1);
+    for (uint32_t i = view_head[bucket]; i;) {
+        ViewEnt *e = view_ent(i - 1);
         if (e->b == b && e->k1 == k1 && e->k2 == k2) return e->view;
-        if (!e->b) break;
+        i = e->next;
     }
     extern uint64_t prof_views_created;
     prof_views_created++;
@@ -1506,9 +1631,17 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
         if (nfail++ < 20) LOG("[vk] view failed: type %d fmt %d (image fmt %d) levels %u+%u layers %u+%u\n", type, fmt, b->format, lv0, nlv, ly0, nly);
         return VK_NULL_HANDLE;
     }
-    ViewEnt *e = &view_tab[slot];
-    if (e->b) { defer((Dead){.view = e->view}); vk_view_gen++; }  // evict (16 probes taken)
-    *e = (ViewEnt){b, k1, k2, v};
+    uint32_t i = view_free;
+    if (i) view_free = view_ent(i - 1)->next;
+    else {
+        if (view_n == view_nblocks * VIEW_BLOCK) {
+            view_blocks = realloc(view_blocks, (view_nblocks + 1) * sizeof *view_blocks);
+            view_blocks[view_nblocks++] = calloc(VIEW_BLOCK, sizeof(ViewEnt));
+        }
+        i = ++view_n;
+    }
+    *view_ent(i - 1) = (ViewEnt){b, k1, k2, v, bucket, view_head[bucket]};
+    view_head[bucket] = i;
     return v;
 }
 
@@ -1549,6 +1682,22 @@ VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, const Shader
             return VK_NULL_HANDLE;
     }
     return vk_image_view(b, type, vf, level, 1, 0, 1, IDENTITY, VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
+// A depth texture's stencil is read through a second texture in the same memory, made with NVN's depth-stencil mode 1
+// (Unreal's CustomStencil): the picture is in the one the game draws into, not in an image of its own. (Yoshi: the outline
+// of what an egg is aimed at was missing, owner 2026-12-29)
+NvnTexture *vk_stencil_owner(NvnTexture *t) {
+    if (t->ds_mode != 1 || !renderer_format_has_stencil(t->format)) return t;
+    NvnTexture *any = NULL;
+    for (int i = 0; i < g_nlive; i++) {
+        NvnTexture *o = g_live[i];
+        if (o == t || o->addr != t->addr || o->ds_mode == 1 || o->format != t->format || o->width != t->width || o->height != t->height ||
+            o->samples != t->samples || !o->backend) continue;
+        if (((TexBackend *)o->backend)->gpu_owned) return o;
+        any = o;
+    }
+    return any ? any : t;
 }
 
 // render: attachment view (one level, one layer). Otherwise a sampled view of type want_textype (TEXTYPE_*),
@@ -1593,6 +1742,10 @@ VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool 
     }
     VkImageAspectFlags aspect = b->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : b->aspect;
     VkComponentMapping sw = IDENTITY;
+    if ((v && (v->setmask & 16) ? v->ds_mode : t->ds_mode) == 1 && (b->aspect & VK_IMAGE_ASPECT_STENCIL_BIT)) {
+        aspect = VK_IMAGE_ASPECT_STENCIL_BIT;  // (the Switch gives it in green, Vulkan in red: in all of them)
+        sw = (VkComponentMapping){VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R};
+    }
     if (!(b->aspect & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) && b->samples == 1) {
         const uint8_t *s = v && (v->setmask & 8) ? v->swizzle : t->swizzle;
         uint8_t c[4];

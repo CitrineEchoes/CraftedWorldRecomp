@@ -18,6 +18,7 @@ FF=build/deps-win/src/ffmpeg
 mkdir -p "$D"
 cp third_party/imgui/LICENSE.txt "$D/Dear-ImGui-MIT.txt"
 cp third_party/smaa/LICENSE.txt "$D/SMAA-MIT.txt"
+cp third_party/libdeflate/COPYING "$D/libdeflate-MIT.txt"
 cp third_party/fsr/LICENSE.txt "$D/AMD-FSR1-MIT.txt"
 cp third_party/ryujinx/LICENSE.txt "$D/Ryujinx-MIT.txt"
 # MSYS2 packages' licences: the folder's name has changed between package versions (VulkanMemoryAllocator /
@@ -42,10 +43,6 @@ cp "$PYHOME/LICENSE.txt" "$D/Python-PSF.txt"
 cp $SP/capstone-*.dist-info/LICENSE.TXT "$D/Capstone-BSD.txt"
 cp $SP/lz4-*.dist-info/licenses/LICENSE "$D/python-lz4-BSD.txt"
 cp "${ZIG_DIR:-build/zig}/LICENSE" "$D/Zig-MIT.txt"
-cp build/upscalers/NVIDIA-RTX-SDK-LICENSE.txt "$D/NVIDIA-RTX-SDK-LICENSE.txt"
-cp third_party/fsr3_sdk/LICENSE-SDK.md "$D/AMD-FSR-SDK-LICENSE.md"
-cp third_party/xess/LICENSE-RUNTIME.txt "$D/Intel-XeSS-LICENSE.txt"
-cp third_party/xess/third-party-programs.txt "$D/Intel-XeSS-THIRD-PARTY.txt"
 cat > "$D/README.txt" <<EOF
 ${APP_NAME} - third-party components in this release and their licences
 ==============================================================================
@@ -66,24 +63,14 @@ Program (${APP_EXE}.exe and the DLLs next to it)
 - MinGW-w64 winpthreads - winpthreads.txt; GCC runtime library (GPL 3.0 with the GCC runtime library exception) -
   GCC-runtime-library-exception.txt, GPL-3.0.txt
 - Dear ImGui (MIT) - Dear-ImGui-MIT.txt; Vulkan Memory Allocator (MIT) - VulkanMemoryAllocator-MIT.txt
+- libdeflate 1.27 (MIT) - libdeflate-MIT.txt
 - SMAA (MIT) - SMAA-MIT.txt; AMD FidelityFX Super Resolution 1 (MIT) - AMD-FSR1-MIT.txt
 - Parts of the audio renderer and of the shader translator follow an MIT-licensed project - Ryujinx-MIT.txt
 - The Roboto font, Roboto-Medium.ttf (Apache 2.0, Google) - Apache-2.0.txt
 - renhdrum.dll - RenHDrum 0.8.1 (the controllers' HD rumble; MIT or Apache 2.0, Three-Dola), unmodified, from
   https://github.com/trzz1214/RenHDrum - renhdrum/ (LICENSE-MIT, LICENSE-APACHE, NOTICE)
-
-Upscaler runtimes (unmodified, as the vendors ship them and signed by them; each loaded only when chosen in the menu)
-- nvngx_dlss.dll - NVIDIA DLSS 310.9.1, from https://github.com/NVIDIA/DLSS - NVIDIA-RTX-SDK-LICENSE.txt.
-  This software contains source code provided by NVIDIA Corporation.
-- amd_fidelityfx_loader_vk.dll, amd_fidelityfx_upscaler_vk.dll, amd_fidelityfx_framegeneration_vk.dll - AMD
-  FidelityFX SDK 2.4.0 (FSR 3.1 / FSR 4, FSR frame generation), from
-  https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK - AMD-FSR-SDK-LICENSE.md
-- sl.*.dll, nvngx_dlssg.dll, NvLowLatencyVk.dll - NVIDIA Streamline 2.14.16 (DLSS frame generation, Reflex), from
-  https://github.com/NVIDIAGameWorks/Streamline - NVIDIA-RTX-SDK-LICENSE.txt (headers: MIT)
 - fsr2/ - AMD FidelityFX Super Resolution 2.2.1 shaders (GLSL), from
-  https://github.com/GPUOpen-Effects/FidelityFX-FSR2 - MIT, fsr2/LICENSE.txt (run by the recomp's own code)
-- libxess.dll - Intel XeSS 2.0.2, from https://github.com/intel/xess - Intel-XeSS-LICENSE.txt,
-  Intel-XeSS-THIRD-PARTY.txt
+  https://github.com/GPUOpen-Effects/FidelityFX-FSR2 - MIT, fsr2/LICENSE.txt
 
 Setup's tools (used once, on your PC, to build the game code from your own game files)
 - zig/ - Zig 0.17.0 (MIT) - Zig-MIT.txt - https://ziglang.org - with LLVM / Clang / LLD (Apache 2.0 with LLVM

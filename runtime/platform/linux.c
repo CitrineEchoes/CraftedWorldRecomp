@@ -106,7 +106,8 @@ bool plat_reset_guest(uint64_t lo, uint64_t hi) {
     return ok;
 }
 
-void plat_commit(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
+bool plat_commit(uint64_t addr, uint64_t size) { (void)addr; (void)size; return true; }
+void plat_decommit(uint64_t addr, uint64_t size) { madvise((void *)(uintptr_t)addr, size, MADV_DONTNEED); }
 
 int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, uint64_t *page) {  // (no write tracking)
     (void)addr; (void)size; (void)pages; (void)max; (void)page;
@@ -208,14 +209,14 @@ static void log_to_file_without_terminal(void) {
     // checkout's dev mode keeps stderr wherever it goes already; an AppImage writes the log there - Steam starts a
     // shortcut in the AppImage's folder, which the portable setup fills, so every game started from Steam had its
     // log in Steam's output and the file kept the setup's (a Steam Deck and a Legion Go 2, 2026-12-13).
-    else if (stat("extracted", &st) == 0 && S_ISDIR(st.st_mode)) {
+    else if (!rt_launcher_data() && stat("extracted", &st) == 0 && S_ISDIR(st.st_mode)) {
         const char *ai = getenv("APPIMAGE");
         if (!ai || !*ai || !getcwd(dir, sizeof dir)) return;
         in_game_folder = true;
     }
     // where the data root goes (the folder named in the installer, the program's own folder, RecompLauncher's data folder):
     // the log with the rest of what the app makes
-    else rt_launcher_data_root(dir, sizeof dir);
+    else rt_default_data_root(dir, sizeof dir);
     (void)xdg, (void)home;
     for (char *c = dir + 1; *c; c++)
         if (*c == '/') { *c = 0; mkdir(dir, 0755); *c = '/'; }

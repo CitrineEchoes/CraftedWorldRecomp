@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.2.0-F5B81C?style=flat-square">
   <img alt="Juego" src="https://img.shields.io/badge/Juego-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
@@ -15,8 +15,12 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
 
-> **Trae tu propio juego.** Necesitas tu propia copia de *Yoshi's Crafted World* para Nintendo Switch, **versión 1.0.0**, en una
-> carpeta que tenga dentro `exefs` y `romfs` (no sirven los archivos NSP ni XCI). La versión 1.0.1 no funciona.
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+> **Trae tu propio juego.** Necesitas tu propia copia de *Yoshi's Crafted World* para Nintendo Switch, **versión 1.0.0**, en un
+> archivo `.nup` o en una carpeta que tenga dentro `exefs` y `romfs` (no sirven los archivos NSP ni XCI). La versión 1.0.1 no funciona.
 > Este repositorio **no incluye archivos, código ni recursos del juego**, y no ayuda a conseguirlos. Todo lo que sale del juego se
 > crea en tu PC, a partir de tu copia.
 
@@ -26,7 +30,7 @@ El juego de Nintendo Switch *Yoshi's Crafted World*, recompilado estáticamente 
 emulador: el código ARM64 del juego se traduce antes a C, se compila para tu PC y se une a un programa con gráficos en Vulkan,
 controles de PC, un instalador y un menú de ajustes.
 
-La 0.1.2 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
+La 0.2.0 es una versión temprana, para probar. El juego es jugable, pero aún no se ha completado de principio a fin, así que puede
 haber fallos: guarda una copia de tu carpeta `save/`.
 
 ## Qué añade
@@ -36,7 +40,9 @@ haber fallos: guarda una copia de tu carpeta `save/`.
   centrados.
 - **Imagen:** resolución interna y dinámica, SMAA, escalado AMD FSR 1, nitidez, texturas más definidas, filtrado anisotrópico hasta
   16x, y las sombras, el desenfoque de fondo, el de movimiento, el resplandor y la viñeta del juego, que puedes cambiar o quitar.
-- **Accesibilidad:** se pueden quitar las barras de las cinemáticas y ver rojas desde el principio las monedas rojas disfrazadas.
+- **Accesibilidad:** se pueden quitar las barras de las cinemáticas, ver rojas desde el principio las monedas rojas disfrazadas y ver también las nubes aladas ocultas.
+- **Mods y traducciones:** pon cada uno en su propia carpeta dentro de `mods/`, tal como se hacen para la consola (con su `romfs`), o
+  un archivo `.pak` suelto. En **Esc** > **Juego** > **Mods** se activan y desactivan; los archivos de tu juego no se tocan.
 - **De uno a cuatro jugadores:** el juego tiene dos; el tercero y el cuarto los añade esta versión.
 - **Teclado y ratón, o mandos:** se puede cambiar cada botón, y el juego muestra los botones de lo que estés usando.
 - **Vibración para cada jugador,** con vibración HD en un DualSense por cable o Bluetooth.
@@ -56,9 +62,11 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 - Linux (x86-64) con glibc 2.35 o más nueva: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
 - O Windows 11 (x86-64); con tarjetas AMD es experimental
 - Una tarjeta gráfica con Vulkan 1.3 y el controlador al día
-- Un procesador de 64 bits (mejor con AVX2) y 8 GB de RAM (mejor 16 GB)
+- Un procesador de 64 bits (mejor con AVX2), mejor si tiene 4 núcleos o más
+- 8 GB de RAM con una tarjeta gráfica dedicada (mejor 16 GB). **Con gráfica integrada, 16 GB:** en Windows con 8 GB, la gráfica
+  no puede usar suficiente memoria y el juego se cierra al empezar (el instalador te avisa y te deja continuar)
 - Unos 12 GB libres
-- Tu propia copia del juego, versión 1.0.0, en una carpeta con `exefs` y `romfs`
+- Tu propia copia del juego, versión 1.0.0, en un archivo `.nup` o en una carpeta con `exefs` y `romfs`
 
 ### Versión del juego compatible
 
@@ -67,7 +75,7 @@ haber fallos: guarda una copia de tu carpeta `save/`.
 | 1.0.0 | `7253A3BBE715D092` | Sí |
 | 1.0.1 (actualización de abril de 2019) | `44AE9FD12897C702` | No |
 
-**El instalador lo comprueba** en cuanto eliges la carpeta, antes de copiar nada: busca `exefs` y `romfs`, lee el identificador de
+**El instalador lo comprueba** en cuanto la eliges, antes de copiar nada: busca `exefs` y `romfs`, lee el identificador de
 `exefs/main` y mira que esté `sdk`. Si es la versión 1.0.1, te lo dice y no sigue; si es otro juego, tampoco. No compara todos los
 archivos, así que en ese momento no detecta un `romfs` dañado.
 
@@ -80,7 +88,8 @@ archivos, así que en ese momento no detecta un `romfs` dañado.
    ./CraftedWorldRecomp-*-linux-x86_64.AppImage
    ```
 3. Elige la carpeta de tu juego o suéltala en la ventana.
-4. Pulsa **Instalar**. Copia los datos del juego, crea su código y prepara los shaders. Tarda varios minutos, una sola vez.
+4. Pulsa **Instalar**. Copia los datos del juego, crea su código y prepara los shaders. Tarda varios minutos, una sola vez;
+   en un procesador antiguo de 2 núcleos puede tardar horas.
 5. Pulsa **Jugar**. Desde entonces, abrir el AppImage inicia el juego.
 
 Más sobre Steam, actualizaciones y problemas al abrirlo (en inglés): [docs/linux.md](docs/linux.md).
@@ -109,14 +118,16 @@ la vez sus dos botones centrales. **F11** cambia entre ventana y pantalla comple
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Instalado y jugado un rato, a 60 FPS |
 | Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Jugado a 60 FPS |
 | Windows 11 | Intel, integrada | Funciona; solo pruebas cortas, por debajo de 60 FPS a una resolución alta |
-| Windows | AMD | **Experimental:** la 0.1.2 trae un arreglo para los polígonos enormes y los pocos FPS, aún sin probar en una tarjeta real |
+| Windows | AMD | **Experimental:** desde la 0.1.2 hay un arreglo para los polígonos enormes y los pocos FPS, aún sin probar en una tarjeta real |
 
 ## Qué esperar
 
 - Solo funciona la [versión 1.0.0 del juego](#versión-del-juego-compatible).
 - El modo de tres y cuatro jugadores se ha probado sobre todo con mandos simulados, y pocos niveles hasta el final.
 - La vibración HD solo se ha probado con mandos simulados. Con varios DualSense por cable, solo la tiene el primero.
-- No hay eShop, amiibo, HDR ni mods.
+- No hay eShop, amiibo ni HDR.
+- Los mods que cambian el código del juego (`exefs`) no pueden funcionar, porque el código está recompilado. Los hechos para la
+  versión 1.0.1 puede que tampoco.
 - Si el juego se cierra solo, muestra qué pasó y dónde está el informe. Para crear uno: **Esc** > **Juego** > **Informar de un
   problema**. Adjúntalo en tu [issue](https://github.com/CitrineEchoes/CraftedWorldRecomp/issues); nada se envía solo.
 - **Nunca** compartas la carpeta de instalación ni adjuntes archivos del juego: son de Nintendo.
@@ -145,7 +156,7 @@ Documentación (en inglés):
 - [Linux](docs/linux.md): instalar, actualizar, Steam y compilar el código
 - [Windows](docs/BUILD-windows.md): compilar
 - [Informes de errores](docs/CRASH-REPORTS.md): qué contienen y cómo se crean
-- [Notas de la versión](docs/release-notes/0.1.2.md)
+- [Notas de la versión](docs/release-notes/0.2.0.md)
 
 ## Créditos y licencia
 

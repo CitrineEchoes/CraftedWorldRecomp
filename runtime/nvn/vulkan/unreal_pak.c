@@ -150,7 +150,8 @@ static bool zlib_unpack(const uint8_t *in, size_t n, uint8_t *out, size_t size) 
 }
 
 // ---- the index
-typedef struct { uint64_t off, size; uint32_t method, nblocks; const uint8_t *blocks; } Entry;  // (blocks: u64 start, end)
+typedef struct { uint64_t off, size; uint32_t method, nblocks; const uint8_t *blocks; bool global; uint64_t stem; int head; } Entry;  // (blocks: u64 start, end;
+// stem: the name without its ending, hashed; head: the file with its names, in Walk.heads, -1: itself)
 typedef struct { const uint8_t *p, *end; bool bad; } Cur;
 static const uint8_t *cur(Cur *c, uint64_t n) {
     if (c->bad || (uint64_t)(c->end - c->p) < n) { c->bad = true; return NULL; }
@@ -160,15 +161,19 @@ static const uint8_t *cur(Cur *c, uint64_t n) {
 }
 static uint32_t cur32(Cur *c) { const uint8_t *p = cur(c, 4); return p ? rd32(p) : 0; }
 // A string (length with its final 0; negative: UTF-16). ends: whether it ends with one of the names with shaders
-static bool cur_name(Cur *c, bool *wanted) {
+static bool cur_name(Cur *c, bool *wanted, bool *global, bool *head, uint64_t *stem) {
     int32_t n = (int32_t)cur32(c);
     uint64_t bytes = n < 0 ? 2 * (uint64_t)-(int64_t)n : (uint64_t)n;
     const char *s = (const char *)cur(c, bytes);
     if (!s) return false;
     if (wanted) {
-        const char *end = n > 0 ? s + n - 1 : s;
+        const char *end = n > 0 ? s + n - 1 : s, *dot = end;
+        while (dot > s && *dot != '.') dot--;
+        *stem = 14695981039346656037ull;
+        for (const char *p = s; p < dot; p++) *stem = (*stem ^ (uint8_t)*p) * 1099511628211ull;
+        *head = n > 8 && (!memcmp(end - 7, ".uasset", 7) || !memcmp(end - 5, ".umap", 5));
         *wanted = n > 6 && (!memcmp(end - 5, ".uexp", 5) || !memcmp(end - 5, ".umap", 5));
-        for (const char *p = s; !*wanted && p + 17 <= end; p++) *wanted = !memcmp(p, "GlobalShaderCache", 17);
+        for (const char *p = s; !*wanted && p + 17 <= end; p++) *wanted = *global = !memcmp(p, "GlobalShaderCache", 17);
     }
     return true;
 }
@@ -178,10 +183,11 @@ static bool cur_name(Cur *c, bool *wanted) {
 typedef struct {
     const char *image;
     uint64_t base;
-    const Entry *e;
+    const Entry *e, *heads;
     int n;
-    _Atomic int next, done, failed;
+    _Atomic int next, done, failed, unnamed;
     int **list;  // per entry: count, then the shaders' indices
+    int **pairs;  // per entry: file_pairs
     pthread_mutex_t lock;
     UpakShader *s;
     int count, cap;
@@ -261,29 +267,157 @@ static bool grow(uint8_t **p, size_t *cap, size_t want) {
     *p = m, *cap = want + want / 4;
     return true;
 }
+static bool entry_read(Walk *w, FILE *f, const Entry *e, uint8_t **file, size_t *file_cap, uint8_t **in, size_t *in_cap) {
+    bool ok = grow(file, file_cap, e->size + 1);
+    size_t have = 0;
+    if (ok && !e->method) {
+        ok = !seek64(f, (long long)(w->base + e->off + 53), SEEK_SET) && fread(*file, 1, e->size, f) == e->size;
+        have = e->size;
+    }
+    for (uint32_t b = 0; ok && e->method && b < e->nblocks; b++) {
+        uint64_t from = rd64(e->blocks + 16 * b), to = rd64(e->blocks + 16 * b + 8), left = e->size - have;
+        size_t out = left < 65536 ? left : 65536;
+        ok = to > from && to - from < (1u << 24) && grow(in, in_cap, to - from) && !seek64(f, (long long)(w->base + from), SEEK_SET) &&
+             fread(*in, 1, to - from, f) == to - from && zlib_unpack(*in, to - from, *file + have, out);
+        have += out;
+    }
+    return ok && have == e->size;
+}
+
+// ---- which vertex shaders a material's fragment shader is drawn with, by the engine's names
+// A material's file holds each shader with its type (TBasePassPS..., TShadowDepthVS...) and, 28 bytes before it, the mesh
+// type it is for (FLocalVertexFactory...; none: a material drawn by the engine's own passes): both as {index into the
+// names of the .uasset, 0}, last before the code. The engine draws a fragment type with the vertex type of the same name,
+// for the same mesh type.
+enum { NAME_VS = 1, NAME_PS = 2, NAME_GS = 4, NAME_MESH = 8 };
+typedef struct { const char **at; uint8_t *is; uint32_t n; } Names;  // (into the header's bytes: each ends with a 0)
+typedef struct { int shader, kind, type, mesh; uint32_t varyings; } Named;
+static bool names_read(Names *m, const uint8_t *d, size_t size) {
+    Cur c = {d, d + size, false};
+    const uint8_t *h = cur(&c, 20);
+    if (!h || rd32(h) != 0x9E2A83C1) return false;
+    cur(&c, 20 * (uint64_t)cur32(&c));  // (versions)
+    cur32(&c);
+    if (!cur_name(&c, NULL, NULL, NULL, NULL)) return false;
+    cur32(&c);
+    uint32_t n = cur32(&c), at = cur32(&c);
+    if (c.bad || at > size || n > (size - at) / 9) return false;
+    m->at = calloc((size_t)n + 1, sizeof *m->at), m->is = calloc((size_t)n + 1, 1);
+    if (!m->at || !m->is) return false;
+    c.p = d + at;
+    for (uint32_t i = 0; i < n; i++) {
+        int32_t l = (int32_t)cur32(&c);
+        const char *s = (const char *)cur(&c, l < 0 ? 2 * (uint64_t)-(int64_t)l : (uint64_t)l);
+        cur32(&c);
+        if (c.bad) return false;
+        m->at[i] = l > 0 && !s[l - 1] ? s : "";
+        if (strstr(m->at[i], "VertexFactory")) m->is[i] = NAME_MESH;
+        else if (*m->at[i] == 'F' || *m->at[i] == 'T')
+            m->is[i] = (strstr(m->at[i], "VS") ? NAME_VS : 0) | (strstr(m->at[i], "PS") ? NAME_PS : 0) | (strstr(m->at[i], "GS") ? NAME_GS : 0);
+    }
+    m->n = n;
+    return true;
+}
+static void shader_names(const Names *m, const uint8_t *g, size_t size, Named *o) {
+    int want = o->kind == UPAK_VS ? NAME_VS : o->kind == UPAK_FS ? NAME_PS : 0;
+    if (!m->n || !want || size < 36) return;
+    for (size_t q = size - 8; q >= 28; q--) {
+        uint32_t i = rd32(g + q);
+        if (!i || i >= m->n || rd32(g + q + 4) || !(m->is[i] & want)) continue;
+        uint32_t v = rd32(g + q - 28);
+        o->type = (int)i;
+        if (v < m->n && !rd32(g + q - 24) && m->is[v] == NAME_MESH) o->mesh = (int)v;
+        return;
+    }
+}
+// Whether vs is the vertex type the engine draws the fragment type ps with
+static bool type_match(const char *ps, const char *vs) {
+    char want[256];
+    const char *t;
+    if (!strcmp(ps, "FDepthOnlyPS")) return !strcmp(vs, "TDepthOnlyVS<false>") || !strcmp(vs, "TDepthOnlyVSfalse");
+    if (!strncmp(ps, "TShadowDepthPSPixelShadowDepth_", 31)) {
+        t = ps + 31;  // (the directional light's: its vertex shader outputs the depth)
+        bool flat = !strncmp(t, "NonPerspectiveCorrect", 21);
+        snprintf(want, sizeof want, "%s%s", flat ? "OutputDepth" : "", flat ? t + 21 : t);
+        if (!strncmp(vs, "TShadowDepthVSForGSVertexShadowDepth_", 37)) return !strcmp(vs + 37, want);
+        return !strncmp(vs, "TShadowDepthVSVertexShadowDepth_", 32) && !strcmp(vs + 32, want);
+    }
+    if (!(t = strstr(ps, "PS"))) return false;
+    size_t l = strlen(ps);
+    if (l >= 2 && !strcmp(ps + l - 2, "PS")) t = ps + l - 2;
+    snprintf(want, sizeof want, "%.*sVS%s", (int)(t - ps), ps, t + 2);
+    l = strlen(want);
+    if (!strncmp(ps, "TBasePassPS", 11) && l > 8 && !strcmp(want + l - 8, "Skylight")) want[l - 8] = 0;
+    return !strcmp(want, vs);
+}
+// {n, then n times: fragment, vertex or -1}. By its names where they tell; where no vertex type has the name, any of the
+// same mesh type and pass; where there is none at all, the engine's own (exec.c pc_scan_pak).
+static int *file_pairs(const Names *m, const Named *s, int n) {
+    int *out = NULL, k = 0, cap = 0;
+    for (int i = 0; i < n; i++) {
+        if (s[i].kind != UPAK_FS || !s[i].varyings || s[i].type < 0) continue;
+        const char *ps = m->at[s[i].type], *pass = strstr(ps, "ShadowDepth") ? "ShadowDepth" : strstr(ps, "BasePass") ? "BasePass" : "";
+        bool any = false;
+        for (int how = 0; how < 3 && !any; how++)
+            for (int j = 0; j < n && (how < 2 || !any); j++) {
+                int vs = -1;
+                if (how < 2) {
+                    if (s[j].kind != UPAK_VS || s[j].type < 0 || s[j].mesh != s[i].mesh) continue;
+                    const char *v = m->at[s[j].type];
+                    if (how ? strstr(v, "PositionOnly") || !strstr(v, pass) : !type_match(ps, v)) continue;
+                    any = true;
+                    if (!(s[i].varyings & ~s[j].varyings)) continue;
+                    vs = s[j].shader;
+                } else any = true;
+                bool seen = false;
+                for (int q = 0; q < k && !seen; q++) seen = out[1 + 2 * q] == s[i].shader && out[2 + 2 * q] == vs;
+                if (seen) continue;
+                if (k == cap) {
+                    int *more = realloc(out, sizeof *out * (size_t)(1 + 2 * (cap = cap ? cap * 2 : 32)));
+                    if (!more) { if (out) out[0] = k; return out; }
+                    out = more;
+                }
+                out[1 + 2 * k] = s[i].shader, out[2 + 2 * k++] = vs;
+            }
+    }
+    if (out) out[0] = k;
+    return out;
+}
+static const UpakShader *pairs_of;  // (pairs_cmp; upak_read_shaders is not called twice at a time)
+static uint32_t pair_left(const int *p) { return p[1] < 0 ? 0 : pairs_of[p[0]].varyings & ~pairs_of[p[1]].varyings; }
+static int pairs_cmp(const void *a, const void *b) {
+    const int *x = a, *y = b;
+    uint32_t p = pair_left(x), q = pair_left(y);
+    return x[0] != y[0] ? (x[0] < y[0] ? -1 : 1) : p != q ? (p < q ? -1 : 1) : (x[1] > y[1]) - (x[1] < y[1]);
+}
+static void pairs_once(UpakShaders *u) {  // (what a vertex shader leaves out makes the version: one pair for each)
+    int n = 0;
+    pairs_of = u->shaders;
+    qsort(u->pairs, (size_t)u->npairs, sizeof *u->pairs, pairs_cmp);
+    for (int i = 0; i < u->npairs; i++)
+        if (!n || u->pairs[i][0] != u->pairs[n - 1][0] || pair_left(u->pairs[i]) != pair_left(u->pairs[n - 1])) memcpy(u->pairs[n++], u->pairs[i], sizeof *u->pairs);
+    u->npairs = n;
+}
+static int entry_cmp(const void *a, const void *b) {
+    const Entry *x = a, *y = b;
+    return x->stem < y->stem ? -1 : x->stem > y->stem;
+}
+
 static void *walk_worker(void *arg) {
     Walk *w = arg;
     FILE *f = fopen(w->image, "rb");
-    uint8_t *in = NULL, *file = NULL, *one = NULL;
-    size_t in_cap = 0, file_cap = 0, one_cap = 0;
+    uint8_t *in = NULL, *file = NULL, *one = NULL, *head = NULL;
+    size_t in_cap = 0, file_cap = 0, one_cap = 0, head_cap = 0;
     if (!f) atomic_store(&w->failed, 1);
     for (int i; f && !atomic_load(&w->failed) && (i = atomic_fetch_add(&w->next, 1)) < w->n; atomic_fetch_add(&w->done, 1)) {
         const Entry *e = &w->e[i];
-        bool ok = grow(&file, &file_cap, e->size + 1);
-        size_t have = 0;
-        if (ok && !e->method) {
-            ok = !seek64(f, (long long)(w->base + e->off + 53), SEEK_SET) && fread(file, 1, e->size, f) == e->size;
-            have = e->size;
-        }
-        for (uint32_t b = 0; ok && e->method && b < e->nblocks; b++) {
-            uint64_t from = rd64(e->blocks + 16 * b), to = rd64(e->blocks + 16 * b + 8), left = e->size - have;
-            size_t out = left < 65536 ? left : 65536;
-            ok = to > from && to - from < (1u << 24) && grow(&in, &in_cap, to - from) && !seek64(f, (long long)(w->base + from), SEEK_SET) &&
-                 fread(in, 1, to - from, f) == to - from && zlib_unpack(in, to - from, file + have, out);
-            have += out;
-        }
-        if (!ok || have != e->size) { atomic_store(&w->failed, 1); break; }
+        size_t have = e->size;
+        if (!entry_read(w, f, e, &file, &file_cap, &in, &in_cap)) { atomic_store(&w->failed, 1); break; }
         int *list = NULL, n = 0, cap = 0;
+        Named *named = NULL;  // (each shader of the list, with its names)
+        Names names = {0};
+        bool read_names = false;
+        size_t after = 0;  // (the end of the shader before)
         for (size_t p = 12; p + 8 < have; p++) {
             const uint8_t *z = memchr(file + p, 0x78, have - p);
             if (!z) break;
@@ -294,18 +428,33 @@ static void *walk_worker(void *arg) {
             if (!grow(&one, &one_cap, size) || !zlib_unpack(z, packed, one, size) || !shader_parse(one, size, &s)) continue;
             if (n + 1 >= cap) {
                 int *more = realloc(list, sizeof *list * (size_t)(cap = cap ? cap * 2 : 64));
-                if (!more) break;
-                list = more;
+                if (more) list = more;
+                Named *nm = realloc(named, sizeof *named * (size_t)cap);
+                if (nm) named = nm;
+                if (!more || !nm) break;
+            }
+            if (!read_names) {  // (the first shader of the file)
+                read_names = true;
+                const Entry *h = e->head >= 0 ? &w->heads[e->head] : NULL;
+                if (!e->global && (!h || !entry_read(w, f, h, &head, &head_cap, &in, &in_cap) || !names_read(&names, head, h->size)))
+                    atomic_fetch_add(&w->unnamed, 1);
             }
             int k = shader_keep(w, &s);
-            if (k >= 0) list[++n] = k;
+            if (k >= 0) {
+                list[++n] = k;
+                named[n - 1] = (Named){.shader = k, .kind = s.kind, .varyings = s.varyings, .type = -1, .mesh = -1};
+                shader_names(&names, file + after, (size_t)(z - file) - after, &named[n - 1]);
+            }
             p += packed - 1;
+            after = (size_t)(z - file) + packed;
         }
         if (list) list[0] = n;
         w->list[i] = list;
+        if (names.n) w->pairs[i] = file_pairs(&names, named, n);
+        free(named), free(names.at), free(names.is);
     }
     if (f) fclose(f);
-    free(in), free(file), free(one);
+    free(in), free(file), free(one), free(head);
     return NULL;
 }
 
@@ -313,9 +462,9 @@ bool upak_read_shaders(const char *image, uint64_t off, uint64_t size, int threa
     memset(out, 0, sizeof *out);
     const char *why = "not readable";
     uint8_t foot[44], *index = NULL;
-    Entry *e = NULL;
+    Entry *e = NULL, *heads = NULL;
     Walk *w = NULL;
-    int n = 0;
+    int n = 0, nheads = 0;
     FILE *f = fopen(image, "rb");
     if (!f || size < 44 || seek64(f, (long long)(off + size - 44), SEEK_SET) || fread(foot, 1, 44, f) != 44) goto done;
     uint64_t ioff = rd64(foot + 8), isize = rd64(foot + 16);
@@ -325,18 +474,21 @@ bool upak_read_shaders(const char *image, uint64_t off, uint64_t size, int threa
     if (isize > (256u << 20) || ioff > size || isize > size - ioff || !(index = malloc(isize)) || seek64(f, (long long)(off + ioff), SEEK_SET) ||
         fread(index, 1, isize, f) != isize) goto done;
     Cur c = {index, index + isize, false};
-    cur_name(&c, NULL);
+    cur_name(&c, NULL, NULL, NULL, NULL);
     uint32_t files = cur32(&c);
-    if (c.bad || files > (1u << 22) || !(e = malloc(sizeof *e * (files ? files : 1)))) goto done;
+    if (c.bad || files > (1u << 22) || !(e = malloc(sizeof *e * (files ? files : 1))) || !(heads = malloc(sizeof *e * (files ? files : 1)))) goto done;
     for (uint32_t i = 0; i < files; i++) {
-        bool wanted = false;
-        cur_name(&c, &wanted);
+        bool wanted = false, global = false, head = false;
+        uint64_t stem = 0;
+        cur_name(&c, &wanted, &global, &head, &stem);
         const uint8_t *h = cur(&c, 48);
         if (!h) goto done;
-        Entry x = {.off = rd64(h), .size = rd64(h + 16), .method = rd32(h + 24)};
+        Entry x = {.off = rd64(h), .size = rd64(h + 16), .method = rd32(h + 24), .global = global, .stem = stem, .head = -1};
         if (x.method) x.nblocks = cur32(&c), x.blocks = cur(&c, 16 * (uint64_t)x.nblocks);
         const uint8_t *t = cur(&c, 5);
         if (!t) goto done;
+        // (a file's names are in the .uasset or .umap of the same name)
+        if (head && !t[0] && x.method <= 1 && (!x.method || rd32(t + 1) == 65536 || x.nblocks <= 1) && x.size <= (1u << 30) && x.off <= size) heads[nheads++] = x;
         if (!wanted) continue;
         why = "encrypted, or packed another way";
         if (t[0] || x.method > 1 || (x.method && rd32(t + 1) != 65536 && x.nblocks > 1)) goto done;
@@ -345,7 +497,14 @@ bool upak_read_shaders(const char *image, uint64_t off, uint64_t size, int threa
         if (x.size >= 0x60) e[n++] = x;
     }
     why = "out of memory";
-    if (!(w = calloc(1, sizeof *w)) || !(w->list = calloc((size_t)(n ? n : 1), sizeof *w->list))) goto done;
+    if (!(w = calloc(1, sizeof *w)) || !(w->list = calloc((size_t)(n ? n : 1), sizeof *w->list)) ||
+        !(w->pairs = calloc((size_t)(n ? n : 1), sizeof *w->pairs))) goto done;
+    qsort(heads, (size_t)nheads, sizeof *heads, entry_cmp);
+    w->heads = heads;
+    for (int i = 0; i < n; i++) {
+        const Entry *h = nheads ? bsearch(&e[i], heads, (size_t)nheads, sizeof *heads, entry_cmp) : NULL;
+        e[i].head = h ? (int)(h - heads) : -1;
+    }
     w->image = image, w->base = off, w->e = e, w->n = n;
     pthread_mutex_init(&w->lock, NULL);
     pthread_t th[64];
@@ -358,27 +517,39 @@ bool upak_read_shaders(const char *image, uint64_t off, uint64_t size, int threa
         pthread_join(th[i], NULL);
     }
     why = "a file in it isn't readable";
-    out->shaders = w->s, out->count = w->count, out->copies = w->copies;
+    out->shaders = w->s, out->count = w->count, out->copies = w->copies, out->unnamed = atomic_load(&w->unnamed);
+    int npairs = 0;
+    for (int i = 0; i < n; i++) if (w->pairs[i]) npairs += w->pairs[i][0];
+    out->pairs = malloc(sizeof *out->pairs * (size_t)(npairs + 1));
+    for (int i = 0; out->pairs && i < n; i++)
+        for (int k = 0; w->pairs[i] && k < w->pairs[i][0]; k++)
+            memcpy(out->pairs[out->npairs++], w->pairs[i] + 1 + 2 * k, sizeof *out->pairs);
+    if (out->pairs) pairs_once(out);
     long total = 0;
     int holding = 0;
     for (int i = 0; i < n; i++) if (w->list[i]) total += w->list[i][0], holding++;
     out->of_file = malloc(sizeof(int) * (size_t)(total + 1)), out->file_start = calloc((size_t)holding + 1, sizeof(int));
-    for (int i = 0; out->of_file && out->file_start && i < n; i++) {
+    out->global = calloc((size_t)holding + 1, sizeof(bool));
+    for (int i = 0; out->of_file && out->file_start && out->global && i < n; i++) {
         if (!w->list[i]) continue;
         int at = out->file_start[out->files], k = w->list[i][0];
         memcpy(out->of_file + at, w->list[i] + 1, sizeof(int) * (size_t)k);
+        out->global[out->files] = e[i].global;
         out->file_start[++out->files] = at + k;
     }
-    if (!atomic_load(&w->failed) && out->of_file && out->file_start) why = "";
+    if (!atomic_load(&w->failed) && out->of_file && out->file_start && out->global && out->pairs) why = "";
 done:
     snprintf(out->error, sizeof out->error, "%s", why);
     if (w) {
         for (int i = 0; w->list && i < n; i++) free(w->list[i]);
+        for (int i = 0; w->pairs && i < n; i++) free(w->pairs[i]);
+        free(w->pairs);
         if (w->list) pthread_mutex_destroy(&w->lock);
         free(w->list);
         free(w);
     }
     free(e);
+    free(heads);
     free(index);
     if (f) fclose(f);
     return !out->error[0];
@@ -386,6 +557,6 @@ done:
 
 void upak_free(UpakShaders *s) {
     for (int i = 0; i < s->count; i++) free(s->shaders[i].mem);
-    free(s->shaders), free(s->of_file), free(s->file_start);
+    free(s->shaders), free(s->of_file), free(s->file_start), free(s->global), free(s->pairs);
     memset(s, 0, sizeof *s);
 }

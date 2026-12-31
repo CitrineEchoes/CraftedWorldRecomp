@@ -149,7 +149,7 @@ static void create_instance(void) {
     // (asked only when Streamline would be set up: sl_glue.cpp vk_sl_init's own condition - DLSS frame generation or Reflex)
     const char *sl_env = getenv("RECOMP_SL");
     bool sl_wanted = sl_env && *sl_env ? atoi(sl_env) != 0 : g_settings.frame_gen == FG_DLSS || g_settings.low_latency != 0;
-    if (plat_configure_mode()) sl_wanted = false;  // (the configuration program draws no game frames)
+    if (plat_configure_mode() || !vk_vendor_upscalers()) sl_wanted = false;  // (the configuration program draws no game frames)
     if (!g_vk.headless && sl_wanted && chosen_gpu_is_nvidia() && vk_sl_init()) {  // (NVIDIA Streamline: its proxy sets up what DLSS-G / Reflex need)
         PFN_vkCreateInstance p = (PFN_vkCreateInstance)vk_sl_instance_proc(VK_NULL_HANDLE, "vkCreateInstance");
         if (p) create = p;
@@ -223,6 +223,21 @@ static int gpu_score(uint32_t i, const VkPhysicalDeviceProperties *p) {
     if (env && *env) { if (*env >= '0' && *env <= '9' ? atoi(env) == (int)i : strstr(p->deviceName, env) != NULL) return 100; }
     else if (g_settings.gpu[0] && !strcmp(g_settings.gpu, p->deviceName)) return 100;
     return p->deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+}
+
+// Integrated graphics that can't use enough memory for the game: what they can use in MB, or 0 (a dedicated card, or enough).
+// On Windows they get half the PC's RAM, and the game's heap is 3220 MB of it: with 8 GB, the first big textures don't fit
+// and the game closes at the start (an Intel HD 620, 2026-12-30). The setup says so before hours of work (setup.mm), and the
+// error does (textures.c). Once the device is chosen. RECOMP_GPU_MEMORY_MB=<MB> (tests): as integrated graphics with that much.
+unsigned vk_integrated_short(void) {
+    const char *e = getenv("RECOMP_GPU_MEMORY_MB");
+    if (!g_vk.phys || (!e && g_vk.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) return 0;
+    VkPhysicalDeviceMemoryProperties pm;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &pm);
+    uint64_t most = 0;
+    for (uint32_t h = 0; h < pm.memoryHeapCount; h++) if (pm.memoryHeaps[h].size > most) most = pm.memoryHeaps[h].size;
+    most = e ? strtoull(e, NULL, 10) : most >> 20;
+    return most < VK_GAME_HEAP_MB + 1024 ? (unsigned)most : 0;
 }
 
 // Whether the card gpu_score picks is NVIDIA's (before the instance: a short-lived one of our own, without Streamline)
@@ -482,6 +497,15 @@ void vk_device_fault_report(void) {
             (unsigned long long)vend[i].vendorFaultData);
 }
 
+static void log_memory(const char *what, uint32_t type, VkDeviceSize size) {
+    VkPhysicalDeviceMemoryProperties pm;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &pm);
+    bool card = pm.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    if (size >= (card ? 64ull : 8ull) << 20)
+        LOG("[vkmem] %s %llu MB of the %s memory (frame %llu)\n", what, (unsigned long long)(size >> 20), card ? "card's" : "PC's", (unsigned long long)renderer_present_count());
+}
+static void VKAPI_PTR log_memory_piece(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *u) { (void)a, (void)m, (void)u; log_memory("took", type, size); }
+static void VKAPI_PTR log_memory_freed(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *u) { (void)a, (void)m, (void)u; log_memory("gave back", type, size); }
 static void create_device(void) {
     uint32_t ne = 0;
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
@@ -739,6 +763,11 @@ static void create_device(void) {
         uint64_t mb = e && *e ? (uint64_t)atoi(e) : settings_low_memory() ? 64 : 0;
         if (mb) ai.preferredLargeHeapBlockSize = mb << 20;
     }
+    // RECOMP_LOG_MEMORY=2: what goes to the PC's memory (a full card's images too: VMA moves on to it without a word) and
+    // big pieces of the card's
+    VmaDeviceMemoryCallbacks said = {.pfnAllocate = log_memory_piece, .pfnFree = log_memory_freed};
+    const char *lm = getenv("RECOMP_LOG_MEMORY");
+    if (lm && atoi(lm) >= 2) ai.pDeviceMemoryCallbacks = &said;
     VK_CHECK(vmaCreateAllocator(&ai, &g_vk.vma));
 
     VkSemaphoreTypeCreateInfo st = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
@@ -2251,7 +2280,7 @@ void backend_present(NvnTexture *t) {
     bool handed = fd.done && fd.frame == total_frames && fd.game_w;
     if (!handed) vk_render_lock();
     backend_present_locked(t, handed);
-    if (!handed) { extern void vk_tex_prefetch(void); vk_tex_prefetch(); }
+    if (!handed) { extern void vk_tex_prefetch(void), vk_tex_back_to_card(void); vk_tex_prefetch(); vk_tex_back_to_card(); }
     if (!handed) vk_astc_gpu_check_run();  // (RECOMP_ASTC_CHECK only)
     if (!handed) vk_render_unlock();
 }
@@ -2305,6 +2334,8 @@ static void backend_present_locked(NvnTexture *t, bool handed) {
     b->presented = true;
     present_brake(present_ns, fd.game_w != NULL);
     { extern void vk_stall_watch_start(void); vk_stall_watch_start(); }
+    static _Atomic bool warmed;  // (once the game shows its first frame: its start has the disk before)
+    if (!atomic_exchange(&warmed, true)) rt_shader_files_warm();
     static const float black[4] = {0, 0, 0, 1};
     uint64_t t0 = SDL_GetTicksNS();
     pcache_autosave();
@@ -2790,7 +2821,8 @@ static bool g_prepare_skipped;  // (the player said Later: not this start)
 #ifndef PREP_ID
 #define PREP_ID "dev"
 #endif
-#define PREP_REV 4  // (4, Yoshi 2026-12-23: the shaders of its Unreal pak - none were found before)
+#define PREP_REV 5  // (5, Yoshi 2026-12-29: the other versions of the engine's own shaders, exec.c pc_pak_global)
+                    // (4, Yoshi 2026-12-23: the shaders of its Unreal pak - none were found before)
                     // (2, 0.5.2: saved translations labelled with PREP_ID - prepared once more so they match)
                     // (3, Captain Toad 2026-12-07: every program of the archives into the pipeline cache)
 // (a mark written the old way for the same shader sources: {PREP_ID "." PREP_REV, its "app <version>"} - 0.4.7 was

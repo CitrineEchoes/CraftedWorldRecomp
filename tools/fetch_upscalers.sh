@@ -1,5 +1,6 @@
 #!/bin/bash
-# The vendors' upscaler runtimes the Windows release ships next to the exe (each loaded only when chosen in the menu),
+# For development only, no release ships them (RECOMP_VENDOR_UPSCALERS=1, runtime/nvn/vulkan/dlss_probe.h): the vendors' upscaler
+# runtimes, to be copied next to the exe,
 # fetched from the vendors' own repositories at pinned revisions into build/upscalers/, each checked against its
 # sha256 and its Authenticode signature (the vendor's), with the licence it comes under:
 # - NVIDIA DLSS 310.9.1: nvngx_dlss.dll - github.com/NVIDIA/DLSS (NVIDIA RTX SDKs licence)
@@ -7,7 +8,7 @@
 #   amd_fidelityfx_upscaler_vk.dll, amd_fidelityfx_framegeneration_vk.dll -
 #   github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK
 # - Intel XeSS 2.0.2: libxess.dll - github.com/intel/xess
-# make dist copies them (and the licences: tools/dist_licenses.sh). Skipped for a file already there with its hash.
+# Skipped for a file already there with its hash.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . tools/fetch.sh

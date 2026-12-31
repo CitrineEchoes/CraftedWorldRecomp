@@ -43,7 +43,7 @@ body:
     attributes:
       label: Version
       description: Esc > Game > This version (or the AppImage's name).
-      placeholder: "0.1.2"
+      placeholder: "0.2.0"
     validations:
       required: true
   - type: dropdown

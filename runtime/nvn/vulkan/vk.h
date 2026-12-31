@@ -20,6 +20,8 @@
 #include "../maxwell/shader.h"
 
 void vk_device_fault_report(void);
+#define VK_GAME_HEAP_MB 3220u           // what the game asks for its own heap (SetHeapSize)
+unsigned vk_integrated_short(void);     // device.c
 #define VK_CHECK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { if (r_ == VK_ERROR_DEVICE_LOST) vk_device_fault_report(); \
     FATAL("%s failed: %d (%s:%d)\n", #x, r_, __FILE__, __LINE__); } } while (0)
 
@@ -120,6 +122,7 @@ VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout);
 typedef struct TexBackend {
     VkImage image;
     VmaAllocation mem;
+    bool in_ram;            // the card was full: it is in the PC's memory until there is room (textures.c vk_tex_back_to_card)
     VkFormat format;
     VkFormat guest_format;  // the format of the game's bytes when the image stores another (textures.c "Banding": half
                             // floats for its RGB10A2 screen targets): uploads and readbacks convert through a blit. 0: format
@@ -162,6 +165,9 @@ bool vk_deband(void);  // smooth gradients (textures.c "Banding"): the menu's se
 bool vk_hdr_picture(void);  // HDR output: the game's picture kept above white to the window (textures.c)
 VmaMemoryUsage vk_tex_memory_usage(void);  // the game's textures: GPU memory, or the system's (small-heap iGPUs: textures.c)
 void vk_tex_memory(uint64_t out[3]);  // the game's textures' bytes: [0] internal-resolution targets, [1] shadow maps, [2] rest
+// A buffer or image meant for the card's memory that landed in the PC's (the card was full), and the card has room now: make it
+// again. retry: the caller's, 0 at first.
+bool vk_back_to_card(VmaAllocation mem, uint64_t bytes, uint64_t *retry);
 VkFormat vk_format(uint32_t nvn_format);
 bool vk_format_alpha_one(uint32_t nvn_format);
 // View of t (optionally through an NVN texture view) for rendering or sampling.
@@ -169,6 +175,7 @@ VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool 
 VkImageView vk_storage_view(NvnTexture *t, const NvnTextureView *v, const ShaderImage *img);
 VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uint32_t lv0, uint32_t nlv, uint32_t ly0,
                           uint32_t nly, VkComponentMapping sw, VkImageAspectFlags aspect);
+NvnTexture *vk_stencil_owner(NvnTexture *t);  // (t reads a stencil: the texture that is drawn into; else t)
 VkImageView vk_dummy_view(int textype);
 VkSampler vk_sampler(NvnSamplerDesc *d);
 VkSampler vk_default_sampler(bool linear);

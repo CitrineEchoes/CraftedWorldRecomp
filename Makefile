@@ -134,6 +134,9 @@ endif
 GAMELIB_ID := $(shell (cat $(GAMELIB_SRCS); echo '$(GENFLAGS)') | tr -d '\015' | (shasum -a 256 2>/dev/null || sha256sum) | cut -c1-16)
 
 RT_OBJ   := $(patsubst runtime/%.c,$(B)/rt/%.o,$(RT_SRC))
+# libdeflate (third_party/libdeflate, MIT; only the files that unpack): runtime/hle/inflate.c
+DEFLATE_SRC := lib/deflate_decompress.c lib/utils.c lib/x86/cpu_features.c lib/arm/cpu_features.c
+DEFLATE_OBJ := $(patsubst lib/%.c,$(B)/deflate/%.o,$(DEFLATE_SRC))
 # (Windows: library headers' own paths, e.g. an assert's __FILE__ in vk_mem_alloc.h, name MSYS2's folder - which can be
 # in the builder's user folder: written as /msys64 instead; tools/dist_check_paths.sh checks the release)
 PREFIX_MAP := $(if $(filter windows,$(PLATFORM)),-ffile-prefix-map=$(shell cygpath -m / 2>/dev/null)=/msys64)
@@ -227,10 +230,14 @@ $(B)/rt/%.o: runtime/%.m $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
 
+$(B)/deflate/%.o: third_party/libdeflate/lib/%.c $(wildcard third_party/libdeflate/*.h third_party/libdeflate/lib/*.h third_party/libdeflate/lib/*/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall $(OSFLAGS) $(PREFIX_MAP) -c $< -o $@
+
 # linked to a temp file, then renamed over: a copy of the game still running keeps its (old) file - relinking in
 # place gets running copies killed by macOS (code signature of the changed pages). The temp file keeps the real name
 # (in a folder of its own): on Windows the import library records the name the game code library loads it by.
-$(EXE): $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ)
+$(EXE): $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(DEFLATE_OBJ)
 	@mkdir -p $(dir $@)link
 	$(CXX) -o $(dir $@)link/$(notdir $@) $^ $(LDFLAGS)
 	mv -f $(dir $@)link/$(notdir $@) $@
@@ -308,15 +315,48 @@ test-fs-hostfs:
 	@echo "test-fs-hostfs: a POSIX host (a temporary folder, /proc/self/fd)"; exit 2
 else
 FS_HOSTFS_TEST := $(B)/test_fs_hostfs
-$(FS_HOSTFS_TEST): $(B)/inc/project.h tests/fs_hostfs_test.c runtime/services/fs.c runtime/ipc.c runtime/ipc.h runtime/kernel.h \
-		runtime/hle.h runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/romfs_read.h
+$(FS_HOSTFS_TEST): $(B)/inc/project.h tests/fs_hostfs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c runtime/ipc.h runtime/kernel.h \
+		runtime/hle.h runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/mods.h runtime/romfs_build.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -Iruntime/nvn -I$(B)/inc $(OSFLAGS) \
-		-o $@ tests/fs_hostfs_test.c runtime/services/fs.c runtime/ipc.c -lpthread
+		-o $@ tests/fs_hostfs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c -lpthread
 
 test-fs-hostfs: $(FS_HOSTFS_TEST)
 	$(FS_HOSTFS_TEST)
 endif
+
+# The game's zlib blocks (runtime/hle/inflate.c): tests/inflate_test.c against zlib's own streams, whole and damaged. No game files
+INFLATE_TEST := $(B)/test_inflate$(if $(filter windows,$(PLATFORM)),.exe)
+$(INFLATE_TEST): $(B)/inc/project.h tests/inflate_test.c runtime/hle/inflate.c runtime/hle/inflate.h $(DEFLATE_OBJ)
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -g -Wall -Iruntime -Iruntime/nvn -I$(B)/inc $(OSFLAGS) -o $@ tests/inflate_test.c runtime/hle/inflate.c $(DEFLATE_OBJ) -lz
+.PHONY: test-inflate
+test-inflate: $(INFLATE_TEST)
+	$(INFLATE_TEST)
+
+# The player's mods (runtime/mods.c) and the tables of the image with them: tests/mods_test.c, in a temporary folder it leaves
+# where it runs. No game files.
+MODS_TEST := $(B)/test_mods$(if $(filter windows,$(PLATFORM)),.exe)
+$(MODS_TEST): $(B)/inc/project.h tests/mods_test.c runtime/mods.c runtime/mods.h runtime/romfs_build.c runtime/romfs_build.h runtime/romfs_read.c
+	@mkdir -p $(dir $@)
+	$(CC) -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -I$(B)/inc $(OSFLAGS) \
+		-o $@ tests/mods_test.c runtime/mods.c runtime/romfs_build.c runtime/romfs_read.c
+
+.PHONY: test-mods
+test-mods: $(MODS_TEST)
+	cd $(B) && $(abspath $(MODS_TEST))
+
+# The player's game as a .nup file (runtime/nup.c): tests/nup_test.c, against made-up files packed by the format's own tool.
+# NUP_TOOL: a checkout of github.com/a55uka/nup. No game files.
+NUP_TEST := $(B)/test_nup$(if $(filter windows,$(PLATFORM)),.exe)
+$(NUP_TEST): $(B)/inc/project.h tests/nup_test.c runtime/nup.c runtime/nup.h runtime/romfs_build.c runtime/romfs_build.h runtime/nxcrypto.c runtime/nxcrypto.h
+	@mkdir -p $(dir $@)
+	$(CC) -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -I$(B)/inc $(OSFLAGS) $(NUP_TEST_FLAGS) \
+		-o $@ tests/nup_test.c runtime/nup.c runtime/romfs_build.c runtime/nxcrypto.c -l:libzstd.a
+
+.PHONY: test-nup
+test-nup: $(NUP_TEST)
+	tests/nup_test.sh $(NUP_TEST) $(NUP_TOOL) $(B)/nup-test
 
 # The account nickname setting (runtime/settings.c settings_player_name; the menu's Mods tab, Player name):
 # tests/settings_player_name_test.c includes settings.c itself (its read-once values started over between checks) -
@@ -374,11 +414,11 @@ $(WIN_BSD_TEST): $(B)/inc/project.h tests/win_bsd_reboot_test.c tests/bsd_test_s
 		runtime/kernel.c $(WIN_TEST_LIBS)
 
 WIN_FS_TEST := $(B)/win_fs_test.exe
-$(WIN_FS_TEST): $(B)/inc/project.h tests/win_fs_test.c runtime/services/fs.c runtime/ipc.c runtime/ipc.h runtime/kernel.h runtime/hle.h \
-		runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/romfs_read.h
+$(WIN_FS_TEST): $(B)/inc/project.h tests/win_fs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c runtime/ipc.h runtime/kernel.h runtime/hle.h \
+		runtime/rt.h runtime/cpu.h runtime/platform.h runtime/paths.h runtime/mods.h runtime/romfs_build.h
 	@mkdir -p $(dir $@)
 	$(WIN_CC) -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format -Iruntime -Iruntime/nvn -I$(B)/inc \
-		-o $@ tests/win_fs_test.c runtime/services/fs.c runtime/ipc.c $(WIN_TEST_LIBS)
+		-o $@ tests/win_fs_test.c runtime/services/fs.c runtime/mods.c runtime/romfs_build.c runtime/ipc.c $(WIN_TEST_LIBS)
 
 WIN_WINE_TEST := $(B)/win_wine_test.exe
 $(WIN_WINE_TEST): $(B)/inc/project.h tests/win_wine_test.c
@@ -515,11 +555,10 @@ dist:
 	@[ -f build/deps-win/lib/libavcodec.dll.a ] || { echo "make deps-windows first (LGPL FFmpeg)"; exit 1; }
 	@[ -d build/helper/recompgen ] || { echo "make gen-helper first (the game code generator)"; exit 1; }
 	@[ -x $(ZIG_DIR)/zig.exe ] || { echo "tools/fetch_zig.sh first (the compiler)"; exit 1; }
-	@[ -f build/upscalers/libxess.dll ] || { echo "tools/fetch_upscalers.sh first (DLSS, FSR, XeSS runtimes)"; exit 1; }
 	@[ -f build/renhdrum/renhdrum.dll ] || { echo "tools/fetch_renhdrum.sh first (RenHDrum: the controllers' HD rumble)"; exit 1; }
 	$(MAKE) B=$(WIN_B) DEPS=$(CURDIR)/build/deps-win $(WIN_B)/$(APP_EXE).exe
 	! nm $(WIN_B)/$(APP_EXE).exe | grep ' f_70' >/dev/null  # (no game code inside)
-	$(GEN_VPY) tools/check_cpu_baseline.py $(WIN_B)/$(APP_EXE).exe --dispatched "$$($(CC) -print-file-name=libzstd.a)"  # (runs on AVX without AVX2: docs/CPU-BASELINE.md)
+	$(GEN_VPY) tools/check_cpu_baseline.py $(WIN_B)/$(APP_EXE).exe --dispatched "$$($(CC) -print-file-name=libzstd.a)" --dispatched $(WIN_B)/deflate/deflate_decompress.o  # (runs on AVX without AVX2: docs/CPU-BASELINE.md)
 	rm -rf build/dist && mkdir -p "$(DIST)/gamelib-src"
 	$(MAKE) B=$(WIN_B) $(WIN_B)/$(APP_CONFIG).exe
 	cp $(WIN_B)/$(APP_EXE).exe $(WIN_B)/$(APP_EXE).dll.a "$(DIST)/"
@@ -536,13 +575,14 @@ dist:
 	mkdir -p "$(DIST)/prompts" && cp runtime/ui/prompts/* "$(DIST)/prompts/"  # (the menu's button prompts, Kenney CC0: menu.mm)
 	mkdir -p "$(DIST)/fsr2" && cp third_party/fsr2/shaders/* third_party/fsr2/LICENSE.txt "$(DIST)/fsr2/"  # (FSR 2: runtime/nvn/vulkan/fsr2.c)
 	for f in data/pipeline-seed.bin.zst data/pipeline-seed-mesa.bin.zst data/shader-variants.bin data/shader-fills.bin; do [ ! -f "$$f" ] || cp "$$f" "$(DIST)/"; done  # (the pipeline seed: tools/make_pipeline_seed.py)
-	cp build/upscalers/*.dll "$(DIST)/"  # (loaded only when chosen in the menu)
+	cp recomplauncher.json "$(DIST)/"  # (RecompLauncher sets the game up and starts it with this; also in the AppImage)
 	cp build/renhdrum/renhdrum.dll "$(DIST)/"  # (RenHDrum: a DualSense's HD rumble, Xbox rumble - runtime/hle/renhdrum.c; as the AppImage)
 	mkdir -p "$(DIST)/licenses/renhdrum" && cp third_party/renhdrum/LICENSE-MIT third_party/renhdrum/LICENSE-APACHE third_party/renhdrum/NOTICE "$(DIST)/licenses/renhdrum/"
 	ZIG_DIR=$(ZIG_DIR) tools/dist_licenses.sh "$(DIST)"  # (every shipped component's licence and source: licenses/README.txt)
 	$(if $(WINCROSS),tools/wincross/dlls.sh $(WIN_B)/$(APP_EXE).exe build/deps-win/bin $(WINCROSS_SYSROOT)/bin,\
 	    PATH="$(CURDIR)/build/deps-win/bin:$$PATH" ldd $(WIN_B)/$(APP_EXE).exe | awk '(/ucrt64/ || /deps-win/) && !/vulkan-1/ {print $$3}') | \
 	    sort -u | xargs -I{} cp -u {} "$(DIST)/"
+	! ls "$(DIST)" | grep -iE 'xess|nvngx|fidelityfx|^sl\.|nvlowlatency'  # (143 MB of the vendors' upscalers the game doesn't use: shipped until 0.1.2)
 	! ls "$(DIST)" | grep -iE 'x264|x265|xvid|postproc'  # (no GPL codec libraries in the release)
 	tools/dist_check_paths.sh "$(DIST)"  # (no path of this machine inside: debug info, caches, logs)
 	cd build/dist && $(if $(WINCROSS),python3 -m zipfile -c,/c/Windows/System32/tar.exe -a -cf) "$(APP_NAME)-$(VERSION)-windows.zip" "$(APP_NAME)"

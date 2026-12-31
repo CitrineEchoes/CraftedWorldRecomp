@@ -58,7 +58,14 @@ static int temporal_mode(void) {
 // NVIDIA DLSS can run here (the probe found the GPU, driver and NGX runtime for it): the menu greys it out otherwise
 bool vk_dlss_available(void) { return !forced_off && atomic_load_explicit(&available, memory_order_acquire); }
 
+bool vk_vendor_upscalers(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_VENDOR_UPSCALERS"); on = e && atoi(e) != 0; }
+    return on;
+}
+
 bool vk_temporal_enabled(void) {
+    if (!vk_vendor_upscalers()) return false;
     if (g_settings.temporal_off) return false;  // (the menu's Upscale method: Off - the default)
     if (g_settings.temporal_backend == TEMPORAL_FSR3)
         return g_settings.fsr3_mode != DLSS_OFF && vk_fsr3_available();
@@ -110,7 +117,7 @@ static bool add_extensions(const VkExtensionProperties *have, uint32_t available
 void vk_dlss_probe_instance(const char **ext, uint32_t *count, uint32_t capacity) {
     // Discover the optional driver path at start, including when the selected mode is Off.
     const char *override = getenv("RECOMP_DLSS");  // tests can disable the driver path
-    forced_off = override && !strcmp(override, "0");
+    forced_off = !vk_vendor_upscalers() || (override && !strcmp(override, "0"));
     if (forced_off) return;
 #ifndef _WIN32
     (void)ext, (void)count, (void)capacity;

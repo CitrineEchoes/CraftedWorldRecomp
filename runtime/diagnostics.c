@@ -470,10 +470,17 @@ static void classify(bool crashed, char *head, size_t hn, char *advice, size_t a
     const char *f = fatal ? strstr(msg, " failed: -") : NULL;
     if (f) vk = atoi(f + 9);
     const char *mem_advice = "Close other programs, or let the system manage a larger page file / swap.";
-    if (fatal && (has(msg, "out of memory for a texture") || vk == -2 || has(msg, "OUT_OF_DEVICE_MEMORY"))) {
+    if (fatal && has(msg, "not enough graphics memory in this PC")) {
+        snprintf(head, hn, "This PC's integrated graphics can't use enough memory for the game");
+        snprintf(advice, an, "The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics. Lowering the "
+                 "resolution doesn't help.");
+    } else if (fatal && (has(msg, "out of memory for a texture") || vk == -2 || has(msg, "OUT_OF_DEVICE_MEMORY"))) {
         snprintf(head, hn, "Out of graphics memory (VRAM)");
         snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs. With integrated graphics, "
                  "graphics memory is the PC's RAM and page file.");
+    } else if (fatal && has(msg, "the game's memory is full")) {
+        snprintf(head, hn, "Out of memory (RAM): the picture's resolution needs more than there is");
+        snprintf(advice, an, "Lower the internal resolution (Graphics) and close other programs.");
     } else if (fatal && (vk == -1 || has(msg, "out of host memory") || has(msg, "out of memory") || has(msg, "cannot allocate"))) {
         snprintf(head, hn, "Out of memory (RAM)");
         snprintf(advice, an, "%s", mem_advice);
@@ -537,7 +544,9 @@ void diagnostics_reason(char *head, size_t hn, char *advice, size_t an, char *de
 // happened and what to do, in English as tr() takes them
 void diagnostics_plain(const char *reason, const char **what, const char **todo) {
     static const struct { const char *in, *what, *todo; } k[] = {
+        {"integrated graphics can't use", "This PC's graphics can't use enough memory", "The game needs a dedicated graphics card, or 16 GB of RAM with integrated graphics."},
         {"graphics memory", "The graphics card's memory is full", "Lower the internal resolution in Esc > Graphics and close other programs."},
+        {"resolution needs more", "Your PC ran out of memory", "Lower the internal resolution in Esc > Graphics and close other programs."},
         {"Out of memory", "Your PC ran out of memory", "Close other programs and try again."},
         {"device lost", "The graphics card stopped responding", "Update the graphics driver, and turn off any overclock of the graphics card."},
         {"game file is missing", "A game file is missing or can't be read", "Check that the game's folder is complete and its drive is connected."},
@@ -1065,6 +1074,31 @@ void diagnostics_last_crash_seen(void) {
 
 // The report in the file manager: Explorer with the file selected; elsewhere its folder (file managers differ in
 // how to select a file)
+bool diagnostics_open_folder(const char *path) {
+#ifdef _WIN32
+    char native[1200], command[1300];
+    snprintf(native, sizeof native, "%s", path);
+    for (char *p = native; *p; p++) if (*p == '/') *p = '\\';
+    snprintf(command, sizeof command, "explorer.exe \"%s\"", native);
+    STARTUPINFOA si = {.cb = sizeof si};
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#elif defined(__linux__)
+    // (as diagnostics_show_report: without a startup notice, sh ends at once)
+    const char *argv[] = {"/bin/sh", "-c", "unset XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; command -v xdg-open >/dev/null || exit 1; ( xdg-open \"$1\" >/dev/null 2>&1 ) &",
+                          "sh", path, NULL};
+    PlatProc p = plat_spawn(argv, NULL, false);
+    return p && plat_proc_wait(p, true) == 0;
+#else
+    const char *argv[] = {"/usr/bin/open", path, NULL};
+    PlatProc p = plat_spawn(argv, NULL, false);
+    return p && plat_proc_wait(p, true) == 0;
+#endif
+}
+
 bool diagnostics_show_report(const char *path) {
 #ifdef _WIN32
     char native[1200], command[1300];

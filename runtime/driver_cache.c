@@ -15,8 +15,11 @@
 #include <windows.h>
 #endif
 
+#include <pthread.h>
+#include <SDL3/SDL.h>
 #include "driver_cache.h"
 #include "paths.h"
+#include "platform.h"
 #include "rt.h"
 
 #ifdef __linux__
@@ -261,6 +264,14 @@ static void all_pairs(PairFn fn, void *arg) {
     }
 }
 static void note_path(char out[P]) { snprintf(out, P, "%.1100s/" NOTE, rt_cache_dir()); }
+// The file the game opens, among every program's: what was put in place last (rt_shader_files_warm)
+static void own_path(char out[P]) { snprintf(out, P, "%.1100s/driver-file.txt", rt_cache_dir()); }
+static void own_note(const char *stem) {
+    char n[P];
+    own_path(n);
+    FILE *f = fopen(n, "w");
+    if (f) fprintf(f, "%s\n", stem), fclose(f);
+}
 static void see_pair(const char *folder, const char *below, const char *stem, void *arg) {
     (void)below, (void)arg;
     if (g_seen_n >= 64) return;
@@ -317,7 +328,7 @@ void rt_driver_cache_adopt(void) {
     if (!v || *end) { remove(n); return; }
     snprintf(to, sizeof to, "%.*s/%016llx", (int)(name - from), from, v - 1);
     with_ext(b, to, "bin");
-    if (size_of(b) < 0) { remove(n); return; }  // (nothing before it: it is the one the game opens)
+    if (size_of(b) < 0) { own_note(from); remove(n); return; }  // (nothing before it: it is the one the game opens)
     with_ext(b, from, "bin");
     long long mb = size_of(b) >> 20;
     if (mb < 0) { remove(n); return; }
@@ -327,8 +338,75 @@ void rt_driver_cache_adopt(void) {
     }
     if (pair_move(from, to)) {
         LOG("[drivercache] the prepared shaders in place: %016llx, %lld MB\n", v - 1, mb);
+        own_note(to);
         remove(n);
     } else LOG("[drivercache] prepared shaders not moved into place: error %lu (tried again at the next start)\n", GetLastError());
 }
 #endif
+
+// ---- the prepared shaders in memory (rt_shader_files_warm)
+typedef struct { uint64_t left, read; int files; } Warm;
+static void warm_file(const char *path, Warm *w) {
+    enum { STEP = 1 << 20 };
+    static char buf[STEP];
+    uint64_t n = 0;
+#ifdef _WIN32
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return;
+    for (DWORD got; w->left >= STEP && ReadFile(h, buf, STEP, &got, NULL) && got; n += got, w->left -= got) SDL_DelayNS(500000);
+    CloseHandle(h);
+#else
+    // Never closed: closing it would drop the locks the driver, in this same process, holds on its file (as in_use says)
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    for (ssize_t got; w->left >= STEP && (got = pread(fd, buf, STEP, (off_t)n)) > 0; n += (uint64_t)got, w->left -= (uint64_t)got) SDL_DelayNS(500000);
+#endif
+    if (n) w->read += n, w->files++;
+}
+#ifdef __linux__
+static void warm_pair(const char *folder, const char *below, const char *stem, void *arg) {
+    (void)below;
+    char p[P], f[P + 8];
+    snprintf(p, sizeof p, "%.1400s/%.72s", folder, stem);
+    with_ext(f, p, "toc"), warm_file(f, arg);
+    with_ext(f, p, "bin"), warm_file(f, arg);
+}
+static void warm_driver(Warm *w) {
+    const char *d = driver_dir();
+    char ours[P];
+    snprintf(ours, sizeof ours, "%.1100s/driver", rt_cache_dir());
+    if (d && !strcmp(ours, d)) each_pair(d, warm_pair, w);  // (only our own folder: another holds other programs' too)
+}
+#else
+static void warm_driver(Warm *w) {
+    char n[P], stem[P] = "", b[P + 8];
+    own_path(n);
+    FILE *f = fopen(n, "r");
+    if (!f) return;
+    if (!fgets(stem, sizeof stem, f)) stem[0] = 0;
+    fclose(f);
+    stem[strcspn(stem, "\r\n")] = 0;
+    if (!stem[0]) return;
+    with_ext(b, stem, "toc"), warm_file(b, w);
+    with_ext(b, stem, "bin"), warm_file(b, w);
+}
+#endif
+static void *warm_thread(void *arg) {
+    (void)arg;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    uint64_t t0 = SDL_GetTicksNS(), ram = plat_available_ram();
+    Warm w = {.left = ram ? ram / 4 : 1ull << 30};
+    warm_driver(&w);
+    char pack[P];
+    snprintf(pack, sizeof pack, "%.1100s/shaders.pack", rt_cache_dir());
+    warm_file(pack, &w);
+    LOG("[drivercache] prepared shaders read into memory: %llu MB of %d files in %.1f s\n", (unsigned long long)(w.read >> 20), w.files,
+        (double)(SDL_GetTicksNS() - t0) / 1e9);
+    return NULL;
+}
+void rt_shader_files_warm(void) {
+    const char *e = getenv("RECOMP_WARM_SHADER_FILES");
+    pthread_t t;
+    if (!(e && !atoi(e)) && pthread_create(&t, NULL, warm_thread, NULL) == 0) pthread_detach(t);
+}
 #endif

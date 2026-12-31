@@ -38,4 +38,5 @@ void diagnostics_last_crash_seen(void);  // (the next start's notice was shown: 
 
 // Attaching a report: its text (trimmed to fit an issue comment) to the clipboard, or the file shown in the file manager
 bool diagnostics_show_report(const char *path);
+bool diagnostics_open_folder(const char *path);  // (a folder of the game's, in the file manager)
 void diagnostics_fatal_dialog(const char *message);

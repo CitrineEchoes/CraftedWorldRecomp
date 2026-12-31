@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/Version-0.1.2-F5B81C?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/Version-0.2.0-F5B81C?style=flat-square">
   <img alt="Game" src="https://img.shields.io/badge/Game-1.0.0-6CA82B?style=flat-square">
   <img alt="Linux" src="https://img.shields.io/badge/Linux-x86--64-1F6FEB?style=flat-square&logo=linux&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-x86--64-1F6FEB?style=flat-square">
@@ -15,8 +15,12 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square"></a>
 </p>
 
-> **Bring your own game.** You need your own copy of *Yoshi's Crafted World* for Nintendo Switch, **version 1.0.0**, as a folder
-> with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+> **Bring your own game.** You need your own copy of *Yoshi's Crafted World* for Nintendo Switch, **version 1.0.0**, as a `.nup`
+> file or as a folder with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
 > This repository ships **no game files, no game code and no game assets**, and does not help you obtain them. Everything that
 > comes from the game is made on your PC, from your own copy.
 > If you use this repository as a reference, or take inspiration from how I implemented a
@@ -29,7 +33,7 @@ The Nintendo Switch game *Yoshi's Crafted World*, statically recompiled into a n
 the game's ARM64 code is translated to C ahead of time, compiled for your PC, and linked to a runtime with a Vulkan renderer,
 PC controls, an installer and a settings menu.
 
-Version 0.1.2 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
+Version 0.2.0 is an early one, for testing. The game is playable, but it hasn't been played from start to finish yet, so expect
 some bugs and keep a copy of your `save/` folder.
 
 ## What it adds
@@ -38,7 +42,9 @@ some bugs and keep a copy of your `save/` folder.
 - **Screen shapes:** 16:9, 16:10, 21:9 and 32:9, with a wider camera if you want it, and the counters at the edges or centred.
 - **Picture:** internal and dynamic resolution, SMAA, AMD FSR 1 upscaling, sharpening, sharper textures, anisotropic filtering
   up to 16x, and the game's own shadows, background blur, motion blur, bloom and vignette to change or turn off.
-- **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start.
+- **Accessibility:** the bars of the cutscenes can be taken away, and the disguised red coins shown red from the start, and the hidden winged clouds shown too.
+- **Mods and translations:** put each one in its own folder inside `mods/`, as made for the console (with its `romfs`), or a
+  `.pak` file on its own. **Esc** > **Game** > **Mods** turns them on and off; your game's files aren't changed.
 - **One to four players:** the game has two; three and four are this port's addition.
 - **Keyboard and mouse, or controllers:** every button can be changed, and the game shows the buttons of what you are playing with.
 - **Vibration for each player,** with HD rumble on a DualSense by cable or Bluetooth.
@@ -58,9 +64,11 @@ some bugs and keep a copy of your `save/` folder.
 - Linux (x86-64) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch...
 - Or Windows 11 (x86-64); with AMD cards it is experimental
 - A graphics card with Vulkan 1.3 and an up-to-date driver
-- A 64-bit processor (AVX2 recommended) and 8 GB of RAM (16 GB recommended)
+- A 64-bit processor (AVX2 recommended), with 4 cores or more recommended
+- 8 GB of RAM with a dedicated graphics card (16 GB recommended). **With integrated graphics, 16 GB:** on Windows with 8 GB, the
+  graphics can't use enough memory and the game closes at the start (the installer warns you, and lets you go on)
 - About 12 GB of free space
-- Your own copy of the game, version 1.0.0, as a folder with `exefs` and `romfs`
+- Your own copy of the game, version 1.0.0, as a `.nup` file or a folder with `exefs` and `romfs`
 
 ### Supported game version
 
@@ -69,7 +77,7 @@ some bugs and keep a copy of your `save/` folder.
 | 1.0.0 | `7253A3BBE715D092` | Yes |
 | 1.0.1 (update of April 2019) | `44AE9FD12897C702` | No |
 
-**The installer checks it** as soon as you choose the folder, before copying anything: it looks for `exefs` and `romfs`, reads the
+**The installer checks it** as soon as you choose it, before copying anything: it looks for `exefs` and `romfs`, reads the
 build ID in `exefs/main` and makes sure `sdk` is there. With version 1.0.1 it tells you so and doesn't go on; with any other game,
 neither. It doesn't compare every file, so a damaged `romfs` isn't noticed at this point.
 
@@ -83,7 +91,8 @@ neither. It doesn't compare every file, so a damaged `romfs` isn't noticed at th
    ./CraftedWorldRecomp-*-linux-x86_64.AppImage
    ```
 3. Choose your game's folder, or drop it on the window.
-4. Press **Install**. It copies the game's data, builds its code and prepares the shaders. It takes several minutes, once.
+4. Press **Install**. It copies the game's data, builds its code and prepares the shaders. It takes several minutes, once;
+   on an old processor with 2 cores it can take hours.
 5. Press **Play**. From then on, opening the AppImage starts the game.
 
 More about Steam, updates and problems at start: [docs/linux.md](docs/linux.md).
@@ -112,14 +121,15 @@ controller, press its two centre buttons together. **F11** changes between windo
 | Linux (Bazzite) | AMD Radeon, Lenovo Legion Go 2 | Installed and played for a while, at 60 FPS |
 | Windows 11 | NVIDIA GeForce RTX 5060 Laptop | Played at 60 FPS |
 | Windows 11 | Intel, integrated | Works; short tests only, under 60 FPS at a high resolution |
-| Windows | AMD | **Experimental:** 0.1.2 has a fix for huge polygons and low FPS, not yet tried on a real card |
+| Windows | AMD | **Experimental:** since 0.1.2 there is a fix for huge polygons and low FPS, not yet tried on a real card |
 
 ## What to expect
 
 - Only [version 1.0.0 of the game](#supported-game-version) works.
 - Three and four players have been tested mostly with simulated controllers, and few levels to their end.
 - HD rumble has only been tested with simulated controllers. With several DualSenses by cable, only the first has it.
-- The eShop, amiibo, HDR and mods are not supported.
+- The eShop, amiibo and HDR are not supported.
+- Mods that change the game's code (`exefs`) can't work: the code is recompiled. Mods made for version 1.0.1 may not work either.
 - If the game closes by itself, it shows what happened and where the report is. To make one yourself: **Esc** > **Game** >
   **Report a problem**. Attach that file to your [issue](https://github.com/CitrineEchoes/CraftedWorldRecomp/issues); nothing is
   sent by itself.
@@ -147,7 +157,7 @@ Your own copy (exefs + romfs)
 - [Linux](docs/linux.md): installing, updating, Steam and building from source
 - [Windows](docs/BUILD-windows.md): building
 - [Crash reports](docs/CRASH-REPORTS.md): what they hold and how they are made
-- [Release notes](docs/release-notes/0.1.2.md)
+- [Release notes](docs/release-notes/0.2.0.md)
 
 The project's name and game are set in one place, `project.mk`; what is only this game's is in `runtime/hle/yoshi*.c` and
 `runtime/nvn/yoshi_*.c`.
@@ -181,6 +191,7 @@ contributors (MIT license), and on what that project credits:
 - Libraries: [SDL 3](https://libsdl.org) (zlib), [Dear ImGui](https://github.com/ocornut/imgui) (MIT),
   [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) (MIT),
   [shaderc](https://github.com/google/shaderc) (Apache 2.0), [SMAA](https://github.com/iryoku/smaa) (MIT),
+  [libdeflate](https://github.com/ebiggers/libdeflate) (MIT),
   [AMD FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT), the [Roboto](https://github.com/googlefonts/roboto)
   font (Apache 2.0), [FFmpeg](https://ffmpeg.org) (LGPL, linked dynamically).
 - In the release, to build the game code on your PC: [Zig](https://ziglang.org) (MIT) with LLVM / Clang / LLD (Apache

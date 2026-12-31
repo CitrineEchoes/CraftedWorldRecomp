@@ -780,19 +780,63 @@ static void ym_var(Cpu *c, YmVar *v, bool on, float value) {
     v->on = on, v->want = value;
     *c = save;
 }
+// The textures' budget. The engine gives them 600 MB (r.Streaming.PoolSize) and counts in it images that grow with the
+// resolution: 434 MB in use at 1080p, 1003 at 6880 x 2880, where nothing was left and textures stayed at their blurriest
+// (2026-12-30). So it grows with the picture past 1080p, as far as the GPU has memory to spare: it goes up with over 1 GB
+// free and comes down after three seconds below 512 MB. The same with what the game's own heap has free: the textures are
+// in it, and with it full the tables the shaders read fall outside, where they can't (spikes out of the characters, polygons
+// over the whole picture). At 1080p and below: the game's. RECOMP_TEXTURE_BUDGET=0: always the game's.
+#define YM_TEXTURES_IN_USE 0x700681e304ull  // KB, as the engine counts them
+#define YM_BUDGET 600
+#define YM_BUDGET_PER_MPIXEL 60
+static int ym_texture_budget(Cpu *c) {
+    extern uint64_t vk_free_memory(void), heaps_free(Cpu *c);
+    static int on = -1, more, low;
+    static uint32_t size;
+    static uint64_t next;  // (once a second: with the memory full a frame can take that long)
+    static int told = -1;
+    if (on < 0) on = !getenv("RECOMP_TEXTURE_BUDGET") || atoi(getenv("RECOMP_TEXTURE_BUDGET"));
+    if (told < 0) told = getenv("RECOMP_LOG_MEMORY") ? 1 : 0;
+    if (told) {
+        static uint64_t at;
+        uint64_t t = plat_now_ns();
+        if (t > at) at = t + 2000000000ull, LOG("[yoshi] textures: %d MB in use of %d MB\n", *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10, YM_BUDGET + more);
+    }
+    if (!on) return YM_BUDGET;
+    if (size != g_ym_have) size = g_ym_have, next = 0;
+    uint64_t now = plat_now_ns();
+    if (now < next) return YM_BUDGET + more;
+    next = now + 1000000000ull;
+    double over = (double)(size >> 16) * (size & 0xFFFF) / 1e6 - 1920 * 1080 / 1e6;
+    int want = over > 0 ? (int)(over * YM_BUDGET_PER_MPIXEL) / 64 * 64 : 0, was = more;
+    uint64_t card = vk_free_memory() >> 20, heap = want || more ? heaps_free(c) >> 20 : ~0ull;
+    int room = (int)(card < heap ? card : heap), used = *(int *)(uintptr_t)YM_TEXTURES_IN_USE >> 10;
+    if (more > want) more = want;
+    low = room < 512 ? low + 1 : 0;
+    // (three seconds of it: at a change of scene the old one's images are there beside the new for a moment)
+    if (more && low >= 3) {  // (from what they really take)
+        int least = (used < YM_BUDGET + more ? used : YM_BUDGET + more) - YM_BUDGET - (512 - room);
+        more = least > 0 ? least / 64 * 64 : 0;
+    }
+    else if (more < want && room > 1024) more = (more + room - 1024 < want ? more + room - 1024 : want) / 64 * 64;
+    if (more != was) LOG("[yoshi] textures' budget: %d MB (%d MB in use, %d MB free in the %s)\n", YM_BUDGET + more, used, room, card < heap ? "GPU's memory" : "game's heap");
+    return YM_BUDGET + more;
+}
 static void ym_settings(Cpu *c) {
     static YmVar dof = {"r.DepthOfFieldQuality"}, bloom = {"r.BloomQuality"}, tone = {"r.Tonemapper.Quality"},
                  sharpen = {"r.Tonemapper.Sharpen"}, dyn = {"r.DynamicResolution.Quality"}, screen = {"r.ScreenPercentage"},
                  shadow = {"r.ShadowQuality"}, shadow_max = {"r.Shadow.MaxResolution"}, shadow_csm = {"r.Shadow.MaxCSMResolution"},
                  shadow_px = {"r.Shadow.TexelsPerPixel"}, shadow_spot = {"r.Shadow.TexelsPerPixelSpotlight"},
                  shadow_point = {"r.Shadow.TexelsPerPixelPointlight"}, aa = {"r.PostProcessAAQuality"},
-                 blur = {"r.MotionBlurQuality"};  // (0 none .. 4; the game's is 1. How long the trail is, the scene says)
+                 textures = {"r.Streaming.PoolSize"}, blur = {"r.MotionBlurQuality"};  // (0 none .. 4; the game's is 1. How long the trail is, the scene says)
     static const float amounts[] = {0, 0.5f, 1, 2};
     static const float filters[] = {0, 1, 0, 2, 5};  // (YSHADOW_*)
     int sh = g_settings.yoshi_shadows;
     bool big = sh == YSHADOW_SHARP || sh == YSHADOW_SOFT;
     ym_var(c, &dof, g_settings.background_blur == BBLUR_OFF, 0);
     ym_var(c, &bloom, !g_settings.glow, 0);
+    int budget = ym_texture_budget(c);
+    ym_var(c, &textures, budget != YM_BUDGET, (float)budget);
     ym_var(c, &blur, g_settings.motion_blur != MBLUR_GAME, g_settings.motion_blur == MBLUR_HIGH ? 4 : 0);
     ym_var(c, &aa, g_settings.antialias != AA_FXAA, 0);  // (its FXAA; SMAA is ours, on the finished picture)
     ym_var(c, &tone, !g_settings.vignette, 1);
@@ -823,6 +867,54 @@ static void ym_settings(Cpu *c) {
     }
     for (int i = 0; i < tests; i++) ym_var(c, &test[i], true, values[i]);
 }
+// ---- The winged clouds nobody sees until a Yoshi goes by (SecretHatenaCloudBase), in sight from the start (the menu's "Always
+// show hidden clouds"). As with the coins, the game does it in Mellow Mode: a cloud asks for the mode as it begins and is told
+// when it changes; it comes and goes with its own animation, one that waits for something else goes on waiting, one that was
+// popped stays so.
+#define YM_CLOUD_BEGIN 0x70002f8854ull    // (a cloud): its BeginPlay
+#define YM_CLOUD_TOLD_0 0x70002f94acull   // (a cloud, the mode)
+#define YM_CLOUD_TOLD_1 0x70002f9504ull   // (0x368 into the cloud)
+static void ym_cloud_begin(Cpu *c) {
+    uint64_t o = c->x[0];
+    dispatch_lookup(YM_CLOUD_BEGIN)(c);
+    if (!g_settings.show_hidden_clouds) return;
+    c->x[0] = o, c->x[1] = 1;
+    guest_call(c, YM_CLOUD_TOLD_0);
+}
+static void ym_cloud_told_0(Cpu *c) {
+    if (g_settings.show_hidden_clouds) c->x[1] = 1;
+    dispatch_lookup(YM_CLOUD_TOLD_0)(c);
+}
+static void ym_cloud_told_1(Cpu *c) {
+    if (g_settings.show_hidden_clouds) c->x[1] = 1;
+    dispatch_lookup(YM_CLOUD_TOLD_1)(c);
+}
+static void ym_hidden_clouds(Cpu *c) {  // (the option changed: those of the level are told)
+    static bool shown;
+    static int first = 1;
+    if (first) first = 0, shown = g_settings.show_hidden_clouds;
+    if (shown == g_settings.show_hidden_clouds) return;
+    shown = g_settings.show_hidden_clouds;
+    Cpu keep = *c;
+    int told = 0;
+    for (uint32_t i = 0; i < *(uint32_t *)(uintptr_t)(YM_OBJECTS + 0xc); i++) {
+        uint64_t o = *(uint64_t *)(uintptr_t)(*(uint64_t *)(uintptr_t)YM_OBJECTS + 24ull * i);
+        uint64_t cls = ym_guest(o) ? *(uint64_t *)(uintptr_t)(o + 0x10) : 0;
+        if (!ym_guest(cls) || strncmp(ym_name(cls), "SecretHatenaCloud", 17)) continue;
+        uint64_t in = *(uint64_t *)(uintptr_t)(o + 0x20);
+        cls = ym_guest(in) ? *(uint64_t *)(uintptr_t)(in + 0x10) : 0;
+        if (!ym_guest(cls) || strcmp(ym_name(cls), "Level")) continue;  // (not the class's own model)
+        uint64_t body = *(uint64_t *)(uintptr_t)(o + 0x450);  // (its beginning has it told of who touches this: none yet in the level's spare copy)
+        if (!ym_guest(body) || *(int *)(uintptr_t)(body + 0x558) <= 0) continue;
+        bool on = shown;
+        if (!on) c->x[0] = o, guest_call(c, YM_MELLOW), on = c->x[0] & 1;
+        c->x[0] = o, c->x[1] = on;
+        guest_call(c, YM_CLOUD_TOLD_0);
+        told++;
+    }
+    *c = keep;
+    LOG("[yoshi] hidden clouds %s: %d told\n", shown ? "shown" : "as the game's", told);
+}
 static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the engine asks for messages once a frame
     GuestFn orig = dispatch_lookup(g_ym_pop);
     if (orig) orig(c); else c->x[0] = 0;
@@ -839,6 +931,7 @@ static void ym_pop_message(Cpu *c) {  // nn::oe::TryPopNotificationMessage: the 
     }
     ym_covers(c);
     ym_red_coins(c);
+    ym_hidden_clouds(c);
     yoshi_players_frame(c);
     static int log_at = -1, log_n;  // RECOMP_LOG_WIDGETS_AT=<frame> (tests): RECOMP_LOG_WIDGETS's classes (a comma between) then
     if (log_at < 0) log_at = getenv("RECOMP_LOG_WIDGETS_AT") ? atoi(getenv("RECOMP_LOG_WIDGETS_AT")) : 0;
@@ -878,6 +971,8 @@ void yoshi_boot(void) {
     if (g_ym_res_ok) {
         hle_override(YM_POINT_TICK, ym_point_tick, "a camera's points on the picture"), hle_override(YM_POINT_SENT, ym_point_sent, "a camera's points on the picture");
         hle_override(YM_MELLOW_ASKED, ym_mellow_asked, "a coin asks for Mellow Mode");
+        hle_override(YM_CLOUD_BEGIN, ym_cloud_begin, "a hidden cloud begins");
+        hle_override(YM_CLOUD_TOLD_0, ym_cloud_told_0, "a hidden cloud told of Mellow Mode"), hle_override(YM_CLOUD_TOLD_1, ym_cloud_told_1, "a hidden cloud told of Mellow Mode");
         hle_override(YM_COIN_TOLD_0, ym_coin_told_0, "a coin told of Mellow Mode"), hle_override(YM_COIN_TOLD_1, ym_coin_told_1, "a coin told of Mellow Mode");
         hle_override(YM_GLOVE_PLACE, ym_glove_0, "the menus' glove"), hle_override(0x70005f9c30ull, ym_glove_1, "the menus' glove");
         hle_override(0x70005f9c34ull, ym_glove_2, "the menus' glove"), hle_override(0x70006982e4ull, ym_glove_3, "the menus' glove");

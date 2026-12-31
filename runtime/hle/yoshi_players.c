@@ -2145,7 +2145,7 @@ static void test_show(Cpu *c) {
 // language fills again: looked at when a scene begins and when that window asks for its texts.
 static void players_texts(Cpu *c) {
     static const struct { const char32_t *two, *four; } words[] = {
-        {U"2", U"2-4"}, {U"\uff12", U"\uff12\uff0d\uff14"}, {U"Two", U"2-4"}, {U"Dos", U"2-4"}, {U"Deux", U"2-4"}, {U"Due", U"2-4"},
+        {U"2", U"2-4"}, {U"\uff12", U"\uff12\uff0d\uff14"}, {U"Two", U"2-4"}, {U"Dos", U"2-4"}, {U"Dois", U"2-4"}, {U"Deux", U"2-4"}, {U"Due", U"2-4"},
         {U"Zwei", U"2-4"}, {U"Twee", U"2-4"}, {U"\u0414\u0432\u0430", U"2-4"},  // (Два)
         {U"\u3075\u305f\u308a", U"2-4\u4eba"}, {U"\ub458\uc774\uc11c", U"2-4\uba85\uc774\uc11c"},  // (ふたり, 둘이서)
         {U"\u53cc\u4eba", U"2-4\u4eba"}, {U"\u96d9\u4eba", U"2-4\u4eba"},  // (双人, 雙人)
@@ -2582,6 +2582,8 @@ static int whose(Cpu *c, uint64_t block, uint64_t causer, uint64_t by) {
     }
     return 0;
 }
+void yoshi_eggs_begin(void);
+void yoshi_eggs_tick(Cpu *c, uint64_t machine);
 static void actor_event(Cpu *c) {
     GuestFn orig = dispatch_lookup(YP_ACTOR_EVENT);
     uint64_t a = c->x[0], p = c->x[2];
@@ -2592,7 +2594,14 @@ static void actor_event(Cpu *c) {
         if (log_on()) LOG("[players] a help block hit by player %d (%s, %s): %s\n", id, name_of(rd(p + 8)), name_of(rd(p + 0x18)), name_of(c->x[1]));
         if (id) g_hit_block = a, g_hit_player = id;
     }
+    static uint32_t machine;  // (the capsule machine's class, by its name: hle/yoshi_eggs.c)
+    uint64_t k = rd(a + 0x10);
+    uint32_t kind = rd32(k + 0x18);
+    if (!machine && !strcmp(name_of(k), "GachaSymbol_C")) machine = kind;
+    bool eggs = machine && kind == machine && !strcmp(name_of(c->x[1]), "ReceiveTick");
+    if (machine && kind == machine && !strcmp(name_of(c->x[1]), "ReceiveBeginPlay")) yoshi_eggs_begin();
     orig(c);
+    if (eggs) yoshi_eggs_tick(c, a);
 }
 static void block_tick(Cpu *c) {
     uint64_t a = c->x[0];
