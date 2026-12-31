@@ -23,9 +23,11 @@
 > file or as a folder with its `exefs` and `romfs` folders inside (no NSP or XCI files). Version 1.0.1 doesn't work.
 > This repository ships **no game files, no game code and no game assets**, and does not help you obtain them. Everything that
 > comes from the game is made on your PC, from your own copy.
-> If you use this repository as a reference, or take inspiration from how I implemented a
-feature for your own (even if you rewrite the code from scratch or with AI), a mention or a link in your credits would be greatly
-appreciated. It helps a lot to make visible the time and testing behind it.
+
+> [!IMPORTANT]
+> **Using this project as a reference?** I'm glad if it helps you! If you use this repository as a reference, or take inspiration
+> from how I implemented a feature for your own (even if you rewrite the code from scratch or with AI), a mention or a link in your
+> credits would be greatly appreciated. It helps a lot to make visible the time and testing behind it.
 
 ## What is this?
 

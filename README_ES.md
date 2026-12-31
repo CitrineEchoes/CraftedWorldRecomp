@@ -24,6 +24,11 @@
 > Este repositorio **no incluye archivos, código ni recursos del juego**, y no ayuda a conseguirlos. Todo lo que sale del juego se
 > crea en tu PC, a partir de tu copia.
 
+> [!IMPORTANT]
+> **¿Usas este proyecto como referencia?** ¡Me alegra si te sirve de ayuda! Si usas este repositorio como referencia o te
+> inspiras en cómo implementé alguna función para el tuyo (aunque reescribas el código desde cero o con IA), se agradecería un
+> montón una mención o un enlace en tus créditos. Ayuda mucho a visibilizar el tiempo y las pruebas que hay detrás.
+
 ## ¿Qué es esto?
 
 El juego de Nintendo Switch *Yoshi's Crafted World*, recompilado estáticamente como un programa nativo de PC. **No** es un
@@ -170,12 +175,6 @@ repositorio en su README y en sus créditos o notas de versión (detalles en [LI
 
 *Yoshi's Crafted World* y *Nintendo Switch* son marcas de Nintendo. Este es un proyecto de fans, no oficial y sin ánimo de lucro, sin
 relación con Nintendo ni respaldo suyo. La licencia cubre solo el código de este proyecto. El icono es un dibujo propio.
-
-## Créditos e inspiración
-
-¡Me alegra si este proyecto te sirve de ayuda! Si usas este repositorio como referencia o te inspiras en cómo implementé alguna
-función para el tuyo (aunque reescribas el código desde cero o con IA), se agradecería un montón una mención o un enlace en tus
-créditos. Ayuda mucho a visibilizar el tiempo y las pruebas que hay detrás.
 
 ## Donaciones
 
